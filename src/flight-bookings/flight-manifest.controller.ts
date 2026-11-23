@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Controller,
   Get,
   Param,
@@ -77,11 +78,22 @@ export class FlightManifestController {
   @ApiNotFoundResponse({ description: 'Flight not found' })
   async exportPassengers(
     @Param('id') id: string,
-    @Query('format') format: string = 'json',
+    @Query('format') format: string | string[] = 'json',
     @CurrentUser() currentUser: AuthenticatedUser,
     @Res({ passthrough: true }) res: Response,
   ) {
-    const normalized = format?.toLowerCase() === 'csv' ? 'csv' : 'json';
+    if (Array.isArray(format)) {
+      throw new BadRequestException('Query parameter "format" must be a single value');
+    }
+
+    const rawFormat = (format || 'json').trim().toLowerCase();
+    if (rawFormat !== 'json' && rawFormat !== 'csv') {
+      throw new BadRequestException(
+        `Invalid export format '${format}'. Supported formats: json, csv`,
+      );
+    }
+    const normalized: 'json' | 'csv' = rawFormat;
+
     const result = await this.flightBookingsService.exportFlightPassengers(
       id,
       normalized,
@@ -89,10 +101,14 @@ export class FlightManifestController {
     );
 
     if (normalized === 'csv' && 'data' in result) {
+      const safeFilename = (result.filename ?? 'passengers.csv').replace(
+        /[^A-Za-z0-9._-]/g,
+        '_',
+      );
       res.setHeader('Content-Type', 'text/csv; charset=utf-8');
       res.setHeader(
         'Content-Disposition',
-        `attachment; filename="${result.filename}"`,
+        `attachment; filename="${safeFilename}"`,
       );
       return result.data;
     }
