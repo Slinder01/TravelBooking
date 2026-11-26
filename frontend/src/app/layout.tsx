@@ -1,0 +1,43 @@
+import type { Metadata, Viewport } from "next";
+import { Hanken_Grotesk } from "next/font/google";
+import "./globals.css";
+import { AuthProvider } from "@/components/providers/auth-provider";
+import { SmoothScrollProvider } from "@/components/providers/smooth-scroll-provider";
+import { VoyaToaster } from "@/components/ui/voya-toaster";
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  maximumScale: 5,
+  viewportFit: "cover",
+};
+
+const hankenGrotesk = Hanken_Grotesk({
+  variable: "--font-hanken-grotesk",
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800", "900"],
+  display: "swap",
+});
+
+export const metadata: Metadata = {
+  title: "Voya — Travel Planning & Booking",
+  description: "Direct intercontinental flights, curated stays, multi-currency itineraries, and travel stories.",
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html
+      lang="en"
+      className={`${hankenGrotesk.variable} h-full antialiased`}
+    >
+      <body className="min-h-full flex flex-col">
+        <SmoothScrollProvider>
+          <AuthProvider>
+            {children}
+            <VoyaToaster />
+          </AuthProvider>
+        </SmoothScrollProvider>
+      </body>
+    </html>
+  );
+}
