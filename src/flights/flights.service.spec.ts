@@ -72,8 +72,8 @@ describe('FlightsService', () => {
     flightNumber: 'MS777',
     departureAirportIata: 'CAI',
     arrivalAirportIata: 'BER',
-    departureTimeLocal: '2026-12-01T14:30:00',
-    arrivalTimeLocal: '2026-12-01T18:45:00',
+    departureTimeLocal: '2028-12-01T14:30:00',
+    arrivalTimeLocal: '2028-12-01T18:45:00',
     cabins: [
       {
         cabinClass: CabinClass.ECONOMY,
@@ -162,12 +162,12 @@ describe('FlightsService', () => {
       expect(result.departureAirportIata).toBe('CAI');
       expect(result.arrivalAirportIata).toBe('BER');
       expect(result.status).toBe(FlightStatus.SCHEDULED);
-      expect(result.departureDateLocal).toBe('2026-12-01');
+      expect(result.departureDateLocal).toBe('2028-12-01');
 
       // Cairo is UTC+2 in winter, so 14:30 local is 12:30 UTC
-      expect(result.departureTimeUtc.toISOString()).toBe('2026-12-01T12:30:00.000Z');
+      expect(result.departureTimeUtc.toISOString()).toBe('2028-12-01T12:30:00.000Z');
       // Berlin is UTC+1 in winter, so 18:45 local is 17:45 UTC
-      expect(result.arrivalTimeUtc.toISOString()).toBe('2026-12-01T17:45:00.000Z');
+      expect(result.arrivalTimeUtc.toISOString()).toBe('2028-12-01T17:45:00.000Z');
 
       // Check cabins initialized with 0 booked and 0 held
       expect(result.cabins).toHaveLength(2);
@@ -204,8 +204,8 @@ describe('FlightsService', () => {
     it('should reject when arrival is not after departure in UTC', async () => {
       const invalidDto: CreateFlightDto = {
         ...sampleValidDto,
-        departureTimeLocal: '2026-12-01T18:00:00',
-        arrivalTimeLocal: '2026-12-01T10:00:00', // Arrival earlier than departure
+        departureTimeLocal: '2028-12-01T18:00:00',
+        arrivalTimeLocal: '2028-12-01T10:00:00', // Arrival earlier than departure
       };
 
       await expect(service.create(invalidDto, mockModeratorUser)).rejects.toThrow(
@@ -285,8 +285,8 @@ describe('FlightsService', () => {
     it('should reject flight scheduling with invalid clock times (e.g. 25:00:00)', async () => {
       const invalidTimeDto: CreateFlightDto = {
         ...sampleValidDto,
-        departureTimeLocal: '2026-12-01T25:00:00',
-        arrivalTimeLocal: '2026-12-01T28:00:00',
+        departureTimeLocal: '2028-12-01T25:00:00',
+        arrivalTimeLocal: '2028-12-01T28:00:00',
       };
 
       await expect(service.create(invalidTimeDto, mockModeratorUser)).rejects.toThrow(
@@ -307,11 +307,11 @@ describe('FlightsService', () => {
       },
       departureAirportIata: 'CAI',
       arrivalAirportIata: 'BER',
-      departureDateLocal: '2026-12-01',
-      departureTimeLocal: '2026-12-01T14:30:00',
-      arrivalTimeLocal: '2026-12-01T18:45:00',
-      departureTimeUtc: new Date('2026-12-01T12:30:00.000Z'),
-      arrivalTimeUtc: new Date('2026-12-01T17:45:00.000Z'),
+      departureDateLocal: '2028-12-01',
+      departureTimeLocal: '2028-12-01T14:30:00',
+      arrivalTimeLocal: '2028-12-01T18:45:00',
+      departureTimeUtc: new Date('2028-12-01T12:30:00.000Z'),
+      arrivalTimeUtc: new Date('2028-12-01T17:45:00.000Z'),
       status: FlightStatus.SCHEDULED,
       cabins: [
         {
@@ -345,7 +345,7 @@ describe('FlightsService', () => {
       const query: SearchFlightsDto = {
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
         passengers: 2,
       };
 
@@ -372,7 +372,7 @@ describe('FlightsService', () => {
       const query: SearchFlightsDto = {
         origin: 'cai',
         destination: 'ber',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
         passengers: 3,
         cabinClass: CabinClass.BUSINESS,
       };
@@ -409,7 +409,7 @@ describe('FlightsService', () => {
       const query: SearchFlightsDto = {
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
         passengers: 1,
       };
 
@@ -421,7 +421,7 @@ describe('FlightsService', () => {
       const invalidQuery: SearchFlightsDto = {
         origin: 'CAI',
         destination: 'cai',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
       };
 
       await expect(service.search(invalidQuery)).rejects.toThrow(BadRequestException);
@@ -448,15 +448,15 @@ describe('FlightsService', () => {
         ...mockFlightDoc,
         _id: new Types.ObjectId(),
         flightNumber: 'MS777',
-        departureTimeUtc: new Date('2026-12-01T12:00:00.000Z'),
-        arrivalTimeUtc: new Date('2026-12-01T16:00:00.000Z'), // 240 mins
+        departureTimeUtc: new Date('2028-12-01T12:00:00.000Z'),
+        arrivalTimeUtc: new Date('2028-12-01T16:00:00.000Z'), // 240 mins
       };
       const flight2 = {
         ...mockFlightDoc,
         _id: new Types.ObjectId(),
         flightNumber: 'MS888',
-        departureTimeUtc: new Date('2026-12-01T12:00:00.000Z'),
-        arrivalTimeUtc: new Date('2026-12-01T15:00:00.000Z'), // 180 mins
+        departureTimeUtc: new Date('2028-12-01T12:00:00.000Z'),
+        arrivalTimeUtc: new Date('2028-12-01T15:00:00.000Z'), // 180 mins
       };
 
       mockFlightModel.find.mockReturnValue({
@@ -468,7 +468,7 @@ describe('FlightsService', () => {
       const query: SearchFlightsDto = {
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
         sortBy: FlightSortBy.DURATION,
       };
 
@@ -496,7 +496,7 @@ describe('FlightsService', () => {
       const query: SearchFlightsDto = {
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
       };
 
       const results = await service.search(query);
@@ -510,11 +510,11 @@ describe('FlightsService', () => {
         airlineId: { name: 'EgyptAir', iataCode: 'MS', isActive: true },
         departureAirportIata: 'CAI',
         arrivalAirportIata: 'BER',
-        departureTimeLocal: '2026-12-01T10:00:00',
-        arrivalTimeLocal: '2026-12-01T14:00:00',
-        departureTimeUtc: new Date('2026-12-01T08:00:00.000Z'),
-        arrivalTimeUtc: new Date('2026-12-01T13:00:00.000Z'),
-        departureDateLocal: '2026-12-01',
+        departureTimeLocal: '2028-12-01T10:00:00',
+        arrivalTimeLocal: '2028-12-01T14:00:00',
+        departureTimeUtc: new Date('2028-12-01T08:00:00.000Z'),
+        arrivalTimeUtc: new Date('2028-12-01T13:00:00.000Z'),
+        departureDateLocal: '2028-12-01',
         status: FlightStatus.SCHEDULED,
         cabins: [
           {
@@ -535,8 +535,8 @@ describe('FlightsService', () => {
         flightNumber: 'MS778-EARLY',
         departureAirportIata: 'BER',
         arrivalAirportIata: 'CAI',
-        departureTimeUtc: new Date('2026-12-01T11:00:00.000Z'), // before 13:00 outbound arrival!
-        arrivalTimeUtc: new Date('2026-12-01T15:00:00.000Z'),
+        departureTimeUtc: new Date('2028-12-01T11:00:00.000Z'), // before 13:00 outbound arrival!
+        arrivalTimeUtc: new Date('2028-12-01T15:00:00.000Z'),
       };
 
       const validSameDayReturn = {
@@ -545,8 +545,8 @@ describe('FlightsService', () => {
         flightNumber: 'MS778',
         departureAirportIata: 'BER',
         arrivalAirportIata: 'CAI',
-        departureTimeUtc: new Date('2026-12-01T16:00:00.000Z'), // after 13:00 outbound arrival
-        arrivalTimeUtc: new Date('2026-12-01T20:00:00.000Z'),
+        departureTimeUtc: new Date('2028-12-01T16:00:00.000Z'), // after 13:00 outbound arrival
+        arrivalTimeUtc: new Date('2028-12-01T20:00:00.000Z'),
       };
 
       mockFlightModel.find
@@ -566,8 +566,8 @@ describe('FlightsService', () => {
       const res = await service.search({
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
-        returnDate: '2026-12-01',
+        departureDate: '2028-12-01',
+        returnDate: '2028-12-01',
       });
 
       expect(res.tripType).toBe('round-trip');
@@ -581,8 +581,8 @@ describe('FlightsService', () => {
         service.search({
           origin: 'CAI',
           destination: 'BER',
-          departureDate: '2026-12-10',
-          returnDate: '2026-12-05',
+          departureDate: '2028-12-10',
+          returnDate: '2028-12-05',
         }),
       ).rejects.toThrow(BadRequestException);
 
@@ -590,7 +590,7 @@ describe('FlightsService', () => {
         service.search({
           origin: 'CAI',
           destination: 'BER',
-          departureDate: '2026-12-10',
+          departureDate: '2028-12-10',
           minPrice: 500,
           maxPrice: 200,
         }),
@@ -604,11 +604,11 @@ describe('FlightsService', () => {
         airlineId: { name: 'EgyptAir', iataCode: 'MS', isActive: true },
         departureAirportIata: 'CAI',
         arrivalAirportIata: 'BER',
-        departureTimeLocal: '2026-12-01T10:00:00',
-        arrivalTimeLocal: '2026-12-01T14:00:00',
-        departureTimeUtc: new Date('2026-12-01T08:00:00.000Z'),
-        arrivalTimeUtc: new Date('2026-12-01T13:00:00.000Z'),
-        departureDateLocal: '2026-12-01',
+        departureTimeLocal: '2028-12-01T10:00:00',
+        arrivalTimeLocal: '2028-12-01T14:00:00',
+        departureTimeUtc: new Date('2028-12-01T08:00:00.000Z'),
+        arrivalTimeUtc: new Date('2028-12-01T13:00:00.000Z'),
+        departureDateLocal: '2028-12-01',
         status: FlightStatus.SCHEDULED,
         cabins: [
           {
@@ -661,7 +661,7 @@ describe('FlightsService', () => {
       const results = await service.search({
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
         minPrice: 200,
         maxPrice: 500,
         airline: 'MS',
@@ -683,9 +683,9 @@ describe('FlightsService', () => {
         flightNumber: 'MS777',
         departureAirportIata: 'CAI',
         arrivalAirportIata: 'BER',
-        departureTimeLocal: '2026-12-01T14:30:00',
-        arrivalTimeLocal: '2026-12-01T18:45:00',
-        departureDateLocal: '2026-12-01',
+        departureTimeLocal: '2028-12-01T14:30:00',
+        arrivalTimeLocal: '2028-12-01T18:45:00',
+        departureDateLocal: '2028-12-01',
         status: FlightStatus.SCHEDULED,
       };
 
@@ -695,23 +695,23 @@ describe('FlightsService', () => {
       mockFlightModel.findOneAndUpdate.mockReturnValueOnce({
         exec: jest.fn().mockResolvedValue({
           ...doc,
-          departureTimeLocal: '2026-12-01T15:30:00',
-          arrivalTimeLocal: '2026-12-01T19:45:00',
-          departureTimeUtc: localToUtc('2026-12-01T15:30:00', 'Africa/Cairo'),
-          arrivalTimeUtc: localToUtc('2026-12-01T19:45:00', 'Europe/Berlin'),
+          departureTimeLocal: '2028-12-01T15:30:00',
+          arrivalTimeLocal: '2028-12-01T19:45:00',
+          departureTimeUtc: localToUtc('2028-12-01T15:30:00', 'Africa/Cairo'),
+          arrivalTimeUtc: localToUtc('2028-12-01T19:45:00', 'Europe/Berlin'),
         }),
       });
 
       const updated = await service.updateFlight(
         flightId,
         {
-          departureTimeLocal: '2026-12-01T15:30:00',
-          arrivalTimeLocal: '2026-12-01T19:45:00',
+          departureTimeLocal: '2028-12-01T15:30:00',
+          arrivalTimeLocal: '2028-12-01T19:45:00',
         },
         mockModeratorUser,
       );
 
-      expect(updated.departureTimeLocal).toBe('2026-12-01T15:30:00');
+      expect(updated.departureTimeLocal).toBe('2028-12-01T15:30:00');
       expect(updated.departureTimeUtc).toBeInstanceOf(Date);
 
       // Concurrent cancellation during updateFlight must reject
@@ -721,7 +721,7 @@ describe('FlightsService', () => {
       await expect(
         service.updateFlight(
           flightId,
-          { departureTimeLocal: '2026-12-01T15:30:00' },
+          { departureTimeLocal: '2028-12-01T15:30:00' },
           mockModeratorUser,
         ),
       ).rejects.toThrow(BadRequestException);

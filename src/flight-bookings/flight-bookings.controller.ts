@@ -5,12 +5,14 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Param,
   Patch,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -34,6 +36,8 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth/jwt-auth.guard';
 import { OptionalJwtAuthGuard } from '../common/guards/jwt-auth/optional-jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user/current-user.decorator';
 import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
+import { UserRole } from '../users/users-role.enum';
+import { RefundsService } from '../payments/refunds.service';
 
 @ApiTags('Flight Bookings')
 @ApiCookieAuth('access_token')
@@ -42,7 +46,19 @@ import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.
 export class FlightBookingsController {
   constructor(
     private readonly flightBookingsService: FlightBookingsService,
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
+
+  private getRefundsService(): RefundsService | null {
+    if (!this.moduleRef) {
+      return null;
+    }
+    try {
+      return this.moduleRef.get(RefundsService, { strict: false });
+    } catch {
+      return null;
+    }
+  }
 
   @Post('hold')
   @ApiOperation({
@@ -177,11 +193,74 @@ export class FlightBookingsController {
   @ApiForbiddenResponse({ description: 'Not authorized to cancel this booking' })
   @ApiNotFoundResponse({ description: 'Flight booking not found' })
   @ApiUnauthorizedResponse({ description: 'Authentication required' })
-  cancelBooking(
+  async cancelBooking(
     @Param('id') id: string,
     @Body() dto: CancelFlightBookingDto,
     @CurrentUser() currentUser?: AuthenticatedUser,
   ) {
+    const refundsService = this.getRefundsService();
+    if (
+      refundsService &&
+      currentUser &&
+      currentUser.role !== UserRole.ADMINISTRATOR
+    ) {
+      const result = await refundsService.processCancellation('flight', id, {
+        id: currentUser.id,
+        email: currentUser.email,
+        role: currentUser.role,
+      });
+
+      const trimmedReason = dto?.reason?.trim();
+      if (trimmedReason) {
+        await this.flightBookingsService.updateCancellationReason(
+          id,
+          trimmedReason,
+        );
+      }
+
+      if (
+        result &&
+        typeof result === 'object' &&
+        'cancelled' in result &&
+        'booking' in result
+      ) {
+        const booking = trimmedReason
+          ? await this.flightBookingsService.findOneById(id, currentUser)
+          : result.booking;
+        return {
+          booking,
+          refundAmount: result.refundAmount,
+          policyApplied: {
+            freeCancellationHours:
+              booking.policySnapshot?.freeCancellationHours ?? 24,
+            refundPercentage: booking.policySnapshot?.refundPercentage ?? 0,
+          },
+          refund: result.refund ?? null,
+        };
+      }
+
+      const booking = await this.flightBookingsService.findOneById(
+        id,
+        currentUser,
+      );
+      const refundDoc = result as {
+        policyApplied?: {
+          freeCancellationHours: number;
+          refundPercentage: number;
+        };
+      };
+      return {
+        booking,
+        refundAmount: booking.refundAmount ?? 0,
+        policyApplied: refundDoc?.policyApplied ?? {
+          freeCancellationHours:
+            booking.policySnapshot?.freeCancellationHours ?? 24,
+          refundPercentage: booking.policySnapshot?.refundPercentage ?? 0,
+        },
+        refund: result,
+      };
+    }
+
     return this.flightBookingsService.cancelBooking(id, dto, currentUser);
   }
 }

@@ -864,6 +864,30 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   }
 
   /**
+   * Updates the cancellation reason on an already-cancelled booking when delegated through RefundsService.
+   */
+  async updateCancellationReason(
+    id: string,
+    reason: string,
+  ): Promise<FlightBookingDocument | null> {
+    if (!Types.ObjectId.isValid(id)) {
+      return null;
+    }
+    return this.flightBookingModel
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(id),
+          status: FlightBookingStatus.CANCELLED,
+        },
+        {
+          $set: { cancellationReason: reason },
+        },
+        { new: true },
+      )
+      .exec();
+  }
+
+  /**
    * Lists all bookings for a specific flight for its assigned airline moderator or admin (FLT-29).
    */
   async getFlightBookings(
