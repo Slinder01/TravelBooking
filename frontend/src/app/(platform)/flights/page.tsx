@@ -4,6 +4,7 @@ import { FlightsSearchClient } from "@/components/flights/flights-search-client"
 import { fetchAirportsServer } from "@/lib/airports-server";
 import { fetchFlightsForSearch } from "@/lib/flights-server";
 import {
+  getDefaultFlightDates,
   LAST_FLIGHT_SEARCH_COOKIE,
   parseFlightSearchQueryString,
 } from "@/lib/flight-search-persistence";
@@ -41,13 +42,24 @@ async function FlightsSearchLoader({
     );
   }
 
+  const defaults = getDefaultFlightDates(1, 7);
+  const safeSavedDeparture =
+    savedSearch.departureDate && savedSearch.departureDate >= defaults.todayIso
+      ? savedSearch.departureDate
+      : undefined;
+  const safeSavedReturn =
+    savedSearch.returnDate &&
+    savedSearch.returnDate >= (safeSavedDeparture || defaults.departureDate)
+      ? savedSearch.returnDate
+      : undefined;
+
   const origin = readParam(resolved, "origin") || savedSearch.origin || "CAI";
   const destination = readParam(resolved, "destination") || savedSearch.destination || "DXB";
-  const departureDate = readParam(resolved, "departureDate") || savedSearch.departureDate || "2026-12-01";
+  const departureDate = readParam(resolved, "departureDate") || safeSavedDeparture || defaults.departureDate;
   const tripTypeParam =
     (readParam(resolved, "tripType") as "one-way" | "round-trip" | undefined) ||
     savedSearch.tripType;
-  const rawReturnDate = readParam(resolved, "returnDate") || savedSearch.returnDate || undefined;
+  const rawReturnDate = readParam(resolved, "returnDate") || safeSavedReturn || undefined;
   const tripType = tripTypeParam || (rawReturnDate ? "round-trip" : "one-way");
   const returnDate = tripType === "round-trip" ? rawReturnDate : undefined;
   const passengers = Math.max(

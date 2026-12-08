@@ -10,6 +10,9 @@ import { cn } from "@/lib/utils";
 export type ActiveSearchPopover = "origin" | "destination" | "dates" | "travelers" | null;
 
 function parseDisplayDate(dateStr: string): { formatted: string; year: string } {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) {
+    return { formatted: "Select date", year: "Upcoming" };
+  }
   try {
     const [y, mth, d] = dateStr.split("-").map(Number);
     const date = new Date(y, mth - 1, d);
@@ -23,6 +26,7 @@ function parseDisplayDate(dateStr: string): { formatted: string; year: string } 
 }
 
 function calculateNights(depStr: string, retStr: string): number {
+  if (!depStr || !retStr) return 7;
   try {
     const [y1, m1, d1] = depStr.split("-").map(Number);
     const [y2, m2, d2] = retStr.split("-").map(Number);

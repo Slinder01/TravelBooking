@@ -33,8 +33,6 @@ export default function LandingPage() {
           initialSearchValues={{
             origin: "CAI",
             destination: "DXB",
-            departureDate: "2026-12-01",
-            returnDate: "2026-12-08",
             tripType: "one-way",
             passengers: 1,
           }}

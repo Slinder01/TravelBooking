@@ -20,6 +20,7 @@ import {
   differenceInCalendarDays,
 } from "date-fns";
 import { CaretLeftIcon, CaretRightIcon, CheckIcon } from "@/components/ui/icons";
+import { getDefaultFlightDates } from "@/lib/flight-search-persistence";
 import { cn } from "@/lib/utils";
 
 export interface CustomFlightCalendarProps {
@@ -29,7 +30,7 @@ export interface CustomFlightCalendarProps {
   onSelectDeparture: (dateStr: string) => void;
   onSelectReturn: (dateStr: string) => void;
   onConfirm: () => void;
-  minDate?: string;      // default: "2026-11-20"
+  minDate?: string;      // defaults to local today (YYYY-MM-DD)
   className?: string;
 }
 
@@ -42,34 +43,45 @@ export function CustomFlightCalendar({
   onSelectDeparture,
   onSelectReturn,
   onConfirm,
-  minDate = "2026-11-20",
+  minDate,
   className,
 }: CustomFlightCalendarProps) {
+  const todayDate = useMemo(() => startOfDay(new Date()), []);
+
   const depDate = useMemo(() => {
     try {
-      return startOfDay(parseISO(departureDate));
+      const parsed = startOfDay(parseISO(departureDate));
+      return Number.isNaN(parsed.getTime()) ? addDays(todayDate, 1) : parsed;
     } catch {
-      return startOfDay(new Date(2026, 11, 1));
+      return addDays(todayDate, 1);
     }
-  }, [departureDate]);
+  }, [departureDate, todayDate]);
 
   const retDate = useMemo(() => {
     try {
-      return startOfDay(parseISO(returnDate));
+      const parsed = startOfDay(parseISO(returnDate));
+      return Number.isNaN(parsed.getTime()) ? addDays(todayDate, 8) : parsed;
     } catch {
-      return startOfDay(new Date(2026, 11, 8));
+      return addDays(todayDate, 8);
     }
-  }, [returnDate]);
+  }, [returnDate, todayDate]);
 
   const minSelectableDate = useMemo(() => {
+    if (!minDate) return todayDate;
     try {
-      return startOfDay(parseISO(minDate));
+      const parsed = startOfDay(parseISO(minDate));
+      if (Number.isNaN(parsed.getTime()) || isBefore(parsed, todayDate)) {
+        return todayDate;
+      }
+      return parsed;
     } catch {
-      return startOfDay(new Date(2026, 10, 20));
+      return todayDate;
     }
-  }, [minDate]);
+  }, [minDate, todayDate]);
 
-  const [currentMonth, setCurrentMonth] = useState<Date>(() => startOfMonth(depDate));
+  const [currentMonth, setCurrentMonth] = useState<Date>(() =>
+    startOfMonth(isBefore(depDate, minSelectableDate) ? minSelectableDate : depDate)
+  );
   const [activeTab, setActiveTab] = useState<"departure" | "return">("departure");
   const [hoverDate, setHoverDate] = useState<Date | null>(null);
 
@@ -295,9 +307,10 @@ export function CustomFlightCalendar({
         <button
           type="button"
           onClick={() => {
-            onSelectDeparture("2026-12-01");
-            onSelectReturn("2026-12-08");
-            setCurrentMonth(startOfMonth(new Date(2026, 11, 1)));
+            const defaults = getDefaultFlightDates(1, 7);
+            onSelectDeparture(defaults.departureDate);
+            onSelectReturn(defaults.returnDate);
+            setCurrentMonth(startOfMonth(parseISO(defaults.departureDate)));
             setActiveTab("departure");
           }}
           className="text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] transition-colors cursor-pointer py-1"

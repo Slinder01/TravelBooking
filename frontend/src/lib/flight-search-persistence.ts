@@ -12,15 +12,46 @@ const VALID_CABINS = new Set<CabinClass>([
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const IATA_RE = /^[A-Z]{3}$/;
 
+function formatLocalIsoDate(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const d = String(date.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+export function getDefaultFlightDates(
+  offsetDays = 1,
+  tripLengthDays = 7
+): {
+  todayIso: string;
+  departureDate: string;
+  returnDate: string;
+} {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dep = new Date(today);
+  dep.setDate(today.getDate() + offsetDays);
+  const ret = new Date(dep);
+  ret.setDate(dep.getDate() + tripLengthDays);
+  return {
+    todayIso: formatLocalIsoDate(today),
+    departureDate: formatLocalIsoDate(dep),
+    returnDate: formatLocalIsoDate(ret),
+  };
+}
+
 export function buildFlightSearchQueryString(
   params: Partial<FlightSearchParams>
 ): string {
   const origin = (params.origin || "CAI").trim().toUpperCase();
   const destination = (params.destination || "DXB").trim().toUpperCase();
+  const defaults = getDefaultFlightDates(1, 7);
   const departureDate =
-    params.departureDate && ISO_DATE_RE.test(params.departureDate)
+    params.departureDate &&
+    ISO_DATE_RE.test(params.departureDate) &&
+    params.departureDate >= defaults.todayIso
       ? params.departureDate
-      : "2026-12-01";
+      : defaults.departureDate;
   const passengers = Math.max(1, Number(params.passengers || 1));
   const tripType: "one-way" | "round-trip" =
     params.tripType === "round-trip" || params.tripType === "one-way"
@@ -146,6 +177,13 @@ export function getLastFlightSearchHref(): string {
   const parsed = parseFlightSearchQueryString(raw);
   if (!parsed.origin && !parsed.destination && !parsed.departureDate && !parsed.tripType) {
     return "/flights";
+  }
+  const defaults = getDefaultFlightDates(1, 7);
+  if (parsed.departureDate && parsed.departureDate < defaults.todayIso) {
+    parsed.departureDate = defaults.departureDate;
+    if (parsed.returnDate && parsed.returnDate <= defaults.departureDate) {
+      parsed.returnDate = defaults.returnDate;
+    }
   }
   return `/flights?${buildFlightSearchQueryString(parsed)}`;
 }

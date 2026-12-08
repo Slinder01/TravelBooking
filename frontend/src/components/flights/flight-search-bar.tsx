@@ -16,6 +16,7 @@ import {
 } from "@/components/flights/flight-search-bays";
 import { OFFICIAL_AIRPORTS, resolveAirportImageUrl } from "@/lib/airports-data";
 import { CABIN_LABELS } from "@/lib/flights";
+import { getDefaultFlightDates } from "@/lib/flight-search-persistence";
 import { filterAirportsByQuery, resolvePreviewAirport } from "@/lib/flights-search-utils";
 import { Airport, CabinClass, FlightSearchParams } from "@/types/flights";
 import { cn } from "@/lib/utils";
@@ -101,9 +102,11 @@ function useFlightSearchState({
   const [origin, setOrigin] = useState(initialValues?.origin || "CAI");
   const [destination, setDestination] = useState(initialValues?.destination || "DXB");
   const [departureDate, setDepartureDate] = useState(
-    initialValues?.departureDate || "2026-12-01"
+    initialValues?.departureDate || ""
   );
-  const [returnDate, setReturnDate] = useState(initialValues?.returnDate || "2026-12-08");
+  const [returnDate, setReturnDate] = useState(
+    initialValues?.returnDate || ""
+  );
   const [passengers, setPassengers] = useState(initialValues?.passengers || 1);
   const [cabinClass, setCabinClass] = useState<CabinClass>(
     initialValues?.cabinClass || "ECONOMY"
@@ -114,6 +117,16 @@ function useFlightSearchState({
   const [swapRotation, setSwapRotation] = useState(0);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (initialValues?.departureDate) return;
+    const timer = setTimeout(() => {
+      const defaults = getDefaultFlightDates(1, 7);
+      setDepartureDate((prev) => (!prev || prev < defaults.todayIso ? defaults.departureDate : prev));
+      setReturnDate((prev) => (!prev || prev <= defaults.todayIso ? defaults.returnDate : prev));
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [initialValues?.departureDate]);
 
   useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -145,11 +158,14 @@ function useFlightSearchState({
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setActivePopover(null);
+    const defaults = getDefaultFlightDates(1, 7);
+    const effectiveDep = departureDate || defaults.departureDate;
+    const effectiveRet = returnDate || defaults.returnDate;
     onSearch?.({
       origin,
       destination,
-      departureDate,
-      returnDate: tripType === "round-trip" ? returnDate : undefined,
+      departureDate: effectiveDep,
+      returnDate: tripType === "round-trip" ? effectiveRet : undefined,
       passengers,
       cabinClass,
       tripType,

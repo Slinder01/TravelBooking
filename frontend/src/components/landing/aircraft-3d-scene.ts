@@ -588,7 +588,14 @@ export function prepareAircraftModel(
     m.dispose();
   });
 
-  Object.values(materialCache).forEach((m) => {
+  const cachedMaterials: THREE.Material[] = [
+    materialCache.glass,
+    materialCache.chrome,
+    materialCache.fanUntextured,
+    ...materialCache.fanTextured.values(),
+    ...materialCache.livery.values(),
+  ];
+  cachedMaterials.forEach((m) => {
     if (!usedMaterials.has(m)) {
       disposeMaterialTextures(m, liveTextures);
       m.dispose();

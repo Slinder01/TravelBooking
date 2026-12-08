@@ -8,6 +8,7 @@ import {
   FlightDetail,
 } from "@/types/flights";
 import { OFFICIAL_AIRPORTS } from "@/lib/airports-data";
+import { getDefaultFlightDates } from "@/lib/flight-search-persistence";
 
 export const CABIN_LABELS: Record<CabinClass, string> = {
   ECONOMY: "Economy",
@@ -120,7 +121,7 @@ export function mapBackendFlight(raw: RawBackendFlight): Flight {
       : undefined;
 
   return {
-    _id: raw.id || raw._id || `flight-${raw.flightNumber || "FL-100"}-${raw.departureDateLocal || "2026-12-01"}`,
+    _id: raw.id || raw._id || `flight-${raw.flightNumber || "FL-100"}-${raw.departureDateLocal || getDefaultFlightDates().departureDate}`,
     flightNumber: raw.flightNumber || "FL 100",
     airlineId: raw.airline?._id || raw.airlineId || "",
     airlineName: raw.airline?.name || raw.airlineName || "Scheduled Airline",
@@ -128,7 +129,7 @@ export function mapBackendFlight(raw: RawBackendFlight): Flight {
     airlineLogoUrl: raw.airline?.logoUrl || undefined,
     departureAirportIata: raw.departureAirportIata || "CAI",
     arrivalAirportIata: raw.arrivalAirportIata || "DXB",
-    departureDateLocal: raw.departureDateLocal || "2026-12-01",
+    departureDateLocal: raw.departureDateLocal || getDefaultFlightDates().departureDate,
     arrivalDateLocal,
     departureTimeLocal: formatTime(raw.departureTimeLocal),
     arrivalTimeLocal: formatTime(raw.arrivalTimeLocal),
@@ -248,7 +249,7 @@ export function mapBackendFlightDetail(raw: RawFlightDetail): FlightDetail {
 
   const departureIata = raw.departureAirportIata || "CAI";
   const arrivalIata = raw.arrivalAirportIata || "DXB";
-  const departureDateLocal = raw.departureDateLocal || "2026-12-01";
+  const departureDateLocal = raw.departureDateLocal || getDefaultFlightDates().departureDate;
   const arrivalDateLocal =
     raw.arrivalTimeLocal && raw.arrivalTimeLocal.includes("T")
       ? raw.arrivalTimeLocal.split("T")[0]
@@ -301,7 +302,7 @@ export function getFallbackFlights(
 ): Flight[] {
   const orig = isReturn ? destination : origin;
   const dest = isReturn ? origin : destination;
-  const date = departureDate || "2026-12-01";
+  const date = departureDate || getDefaultFlightDates().departureDate;
 
   return [
     {
@@ -518,7 +519,7 @@ export function getFallbackFlightDetail(id: string): FlightDetail | null {
   const isReturn = id.includes("-ret-");
   const orig = isReturn ? "DXB" : "CAI";
   const dest = isReturn ? "CAI" : "DXB";
-  const fallbackList = getFallbackFlights(orig, dest, "2026-12-01", isReturn);
+  const fallbackList = getFallbackFlights(orig, dest, getDefaultFlightDates().departureDate, isReturn);
   const matched = fallbackList.find((f) => f._id === id) || fallbackList[0];
   if (!matched) return null;
 
