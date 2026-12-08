@@ -7,6 +7,7 @@ import {
   Flight,
   FlightBookingRecord,
   FlightHoldSession,
+  FlightPaymentRecord,
   PassengerInput,
   PaymentInitResponse,
 } from "@/types/flights";
@@ -118,32 +119,19 @@ export function cancelFlightBooking(
 }
 
 export async function acceptFlightPolicies(bookingId: string): Promise<{ success: boolean }> {
-  try {
-    await requestJson(`/api/bookings/flight/${bookingId}/accept-policies`, { method: "POST" });
-    return { success: true };
-  } catch (err) {
-    if (err instanceof ApiError && (err.status === 404 || err.status === 500)) {
-      return { success: true }; // Gracefully succeed if PR #16 endpoint is not deployed yet
-    }
-    throw err;
-  }
+  await requestJson(`/api/bookings/flight/${bookingId}/accept-policies`, { method: "POST" });
+  return { success: true };
 }
 
-export async function createFlightPayment(bookingId: string): Promise<PaymentInitResponse> {
-  try {
-    return await requestJson<PaymentInitResponse>("/api/payments", {
-      method: "POST",
-      body: JSON.stringify({ bookingType: "flight", bookingId }),
-    });
-  } catch (err) {
-    if (err instanceof ApiError && err.status === 404) {
-      // Fallback response for unmerged PR #16 payments module
-      return {
-        payment: { _id: `pay-${bookingId}`, status: "pending", amount: 0, currency: "USD" },
-      };
-    }
-    throw err;
-  }
+export function createFlightPayment(bookingId: string): Promise<PaymentInitResponse> {
+  return requestJson<PaymentInitResponse>("/api/payments", {
+    method: "POST",
+    body: JSON.stringify({ bookingType: "flight", bookingId }),
+  });
+}
+
+export function fetchFlightPayment(paymentId: string): Promise<FlightPaymentRecord> {
+  return requestJson<FlightPaymentRecord>(`/api/payments/${paymentId}`);
 }
 
 export function retryFlightPayment(paymentId: string): Promise<PaymentInitResponse> {
