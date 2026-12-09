@@ -3,9 +3,11 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
   OnModuleDestroy,
   OnModuleInit,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { randomBytes } from 'node:crypto';
@@ -23,7 +25,8 @@ import {
 } from '../flights/schemas/flight.schema';
 import { AirlinesService } from '../airlines/airlines.service';
 import { CreateHoldDto } from './dtos/create-hold.dto';
-import { CreateFlightBookingDto } from './dtos/create-flight-booking.dto';
+import { CreateFlightBookingDto, PassengerDto } from './dtos/create-flight-booking.dto';
+import { UpdateFlightBookingDto } from './dtos/update-flight-booking.dto';
 import { CancelFlightBookingDto } from './dtos/cancel-flight-booking.dto';
 import { UserRole } from '../users/users-role.enum';
 import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
@@ -33,7 +36,10 @@ const HOLD_SWEEP_INTERVAL_MS = 60_000;
 
 @Injectable()
 export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
+  private static readonly DIAGNOSTIC_GUEST_USER_ID = '6aff45782f58b617176dbc29';
+  private readonly logger = new Logger(FlightBookingsService.name);
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
+  private activeExpirySweep: Promise<number> | null = null;
 
   constructor(
     @InjectModel(FlightBooking.name)
@@ -45,7 +51,12 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
   onModuleInit() {
     this.sweepTimer = setInterval(() => {
-      void this.releaseExpiredHolds();
+      this.releaseExpiredHolds().catch((err: unknown) => {
+        this.logger.error(
+          'Failed to release expired flight holds during background sweep',
+          err instanceof Error ? err.stack : String(err),
+        );
+      });
     }, HOLD_SWEEP_INTERVAL_MS);
     this.sweepTimer.unref();
   }
@@ -62,9 +73,10 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
    */
   async createHold(
     dto: CreateHoldDto,
-    currentUser: AuthenticatedUser,
+    currentUser?: AuthenticatedUser,
   ): Promise<FlightBookingDocument> {
-    if (currentUser.role === UserRole.GUEST) {
+    this.requireAuthenticatedOrDiagnosticGuest(currentUser);
+    if (currentUser && currentUser.role === UserRole.GUEST) {
       throw new ForbiddenException(
         'A registered account is required to reserve flight seats',
       );
@@ -116,20 +128,28 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
           );
         }
       } catch (error) {
-        await this.releaseSeatsAtomically(
-          dto.flightId,
-          dto.cabinClass,
-          dto.passengerCount,
-          'heldSeats',
-        );
+        const legs: Array<{
+          flightId: string;
+          cabinClass: CabinClass;
+          count: number;
+          field: 'heldSeats' | 'bookedSeats';
+        }> = [
+          {
+            flightId: dto.flightId,
+            cabinClass: dto.cabinClass,
+            count: dto.passengerCount,
+            field: 'heldSeats',
+          },
+        ];
         if (returnFlight) {
-          await this.releaseSeatsAtomically(
-            dto.returnFlightId,
-            returnCabinClass,
-            dto.passengerCount,
-            'heldSeats',
-          );
+          legs.push({
+            flightId: dto.returnFlightId,
+            cabinClass: returnCabinClass,
+            count: dto.passengerCount,
+            field: 'heldSeats',
+          });
         }
+        await this.releaseBookingSeatsResilient(legs, 'createHold-return-validation');
         throw error;
       }
     }
@@ -177,8 +197,13 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         Math.min(rawHoldExpiryMs, outboundFlight.departureTimeUtc.getTime()),
       );
 
+      const effectiveUserId =
+        currentUser?.id && isValidObjectId(currentUser.id)
+          ? new Types.ObjectId(currentUser.id)
+          : new Types.ObjectId(FlightBookingsService.DIAGNOSTIC_GUEST_USER_ID);
+
       const booking = new this.flightBookingModel({
-        userId: new Types.ObjectId(currentUser.id),
+        userId: effectiveUserId,
         flightId: outboundFlight._id,
         ...(returnFlight ? { returnFlightId: returnFlight._id } : {}),
         cabinClass: dto.cabinClass,
@@ -209,20 +234,28 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
       return await booking.save();
     } catch (error) {
-      await this.releaseSeatsAtomically(
-        dto.flightId,
-        dto.cabinClass,
-        dto.passengerCount,
-        'heldSeats',
-      );
+      const legs: Array<{
+        flightId: string;
+        cabinClass: CabinClass;
+        count: number;
+        field: 'heldSeats' | 'bookedSeats';
+      }> = [
+        {
+          flightId: dto.flightId,
+          cabinClass: dto.cabinClass,
+          count: dto.passengerCount,
+          field: 'heldSeats',
+        },
+      ];
       if (returnFlight && dto.returnFlightId && returnCabinClass) {
-        await this.releaseSeatsAtomically(
-          dto.returnFlightId,
-          returnCabinClass,
-          dto.passengerCount,
-          'heldSeats',
-        );
+        legs.push({
+          flightId: dto.returnFlightId,
+          cabinClass: returnCabinClass,
+          count: dto.passengerCount,
+          field: 'heldSeats',
+        });
       }
+      await this.releaseBookingSeatsResilient(legs, 'createHold-save-rollback');
       throw error;
     }
   }
@@ -232,19 +265,58 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
    */
   async createBooking(
     dto: CreateFlightBookingDto,
-    currentUser: AuthenticatedUser,
+    currentUser?: AuthenticatedUser,
   ): Promise<FlightBookingDocument> {
-    if (currentUser.role === UserRole.GUEST) {
+    return this.submitBookingDetails(
+      dto.holdId,
+      dto,
+      [FlightBookingStatus.HELD],
+      currentUser,
+    );
+  }
+
+  /**
+   * Updates passenger & extra baggage details while a booking is still HELD or PENDING_PAYMENT (before payment clears).
+   */
+  async updatePendingBooking(
+    id: string,
+    dto: UpdateFlightBookingDto,
+    currentUser?: AuthenticatedUser,
+  ): Promise<FlightBookingDocument> {
+    return this.submitBookingDetails(
+      id,
+      dto,
+      [FlightBookingStatus.HELD, FlightBookingStatus.PENDING_PAYMENT],
+      currentUser,
+    );
+  }
+
+  private async submitBookingDetails(
+    bookingId: string,
+    dto: {
+      passengers: PassengerDto[];
+      extraBaggageKg?: number;
+      acceptPolicies?: boolean;
+    },
+    allowedStatuses: FlightBookingStatus[],
+    currentUser?: AuthenticatedUser,
+  ): Promise<FlightBookingDocument> {
+    this.requireAuthenticatedOrDiagnosticGuest(currentUser);
+    if (currentUser && currentUser.role === UserRole.GUEST) {
       throw new ForbiddenException(
         'A registered account is required to book flights',
       );
     }
 
+    if (!isValidObjectId(bookingId)) {
+      throw new BadRequestException(`Invalid booking ID format: '${bookingId}'`);
+    }
+
     await this.releaseExpiredHolds();
 
-    const hold = await this.flightBookingModel.findById(dto.holdId).exec();
+    const hold = await this.flightBookingModel.findById(bookingId).exec();
     if (!hold) {
-      throw new NotFoundException(`Seat hold '${dto.holdId}' not found`);
+      throw new NotFoundException(`Seat hold '${bookingId}' not found`);
     }
 
     this.assertBookingOwnership(hold, currentUser);
@@ -255,7 +327,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    if (hold.status !== FlightBookingStatus.HELD) {
+    if (!allowedStatuses.includes(hold.status)) {
       throw new BadRequestException(
         `Cannot submit booking details for a booking in '${hold.status}' status`,
       );
@@ -292,7 +364,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
-    const extraBaggageKg = dto.extraBaggageKg ?? 0;
+    const extraBaggageKg = dto.extraBaggageKg ?? hold.extraBaggageKg ?? 0;
     const extraBaggageFee =
       Math.round(
         extraBaggageKg * hold.policySnapshot.excessBagFeePerKg * 100,
@@ -305,7 +377,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       .findOneAndUpdate(
         {
           _id: hold._id,
-          status: FlightBookingStatus.HELD,
+          status: { $in: allowedStatuses },
           $or: [
             { holdExpiresAt: { $exists: false } },
             { holdExpiresAt: null },
@@ -341,7 +413,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
                     freeCancellationHours:
                       hold.policySnapshot.freeCancellationHours,
                     refundPercentage: hold.policySnapshot.refundPercentage,
-                    acceptedAt: now,
+                    acceptedAt: hold.policySnapshot.acceptedAt ?? now,
                   },
                 }
               : {}),
@@ -354,7 +426,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       .exec();
 
     if (!updated) {
-      const latest = await this.flightBookingModel.findById(dto.holdId).exec();
+      const latest = await this.flightBookingModel.findById(bookingId).exec();
       if (
         !latest ||
         latest.status === FlightBookingStatus.EXPIRED ||
@@ -365,7 +437,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         );
       }
       throw new ConflictException(
-        `Seat hold is no longer in '${FlightBookingStatus.HELD}' status`,
+        `Booking is no longer editable (current status: '${latest.status}')`,
       );
     }
 
@@ -377,6 +449,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
    */
   async confirmBookingAfterPayment(
     bookingId: string,
+    expectedPayment?: { amount: number; currency?: string },
   ): Promise<FlightBookingDocument> {
     if (!isValidObjectId(bookingId)) {
       throw new BadRequestException(`Invalid booking ID format: '${bookingId}'`);
@@ -387,6 +460,22 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     const booking = await this.flightBookingModel.findById(bookingId).exec();
     if (!booking) {
       throw new NotFoundException(`Flight booking '${bookingId}' not found`);
+    }
+
+    if (expectedPayment) {
+      const bookingAmount = booking.priceBreakdown?.totalPrice ?? 0;
+      const bookingCurrency = (
+        booking.priceBreakdown?.currency ?? 'USD'
+      ).toUpperCase();
+      const paidCurrency = (expectedPayment.currency ?? 'USD').toUpperCase();
+      if (
+        Math.abs(bookingAmount - expectedPayment.amount) > 0.01 ||
+        bookingCurrency !== paidCurrency
+      ) {
+        throw new ConflictException(
+          `Payment mismatch: expected ${bookingAmount} ${bookingCurrency} but received ${expectedPayment.amount} ${paidCurrency}`,
+        );
+      }
     }
 
     if (booking.status === FlightBookingStatus.CONFIRMED) {
@@ -418,6 +507,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     const now = new Date();
     const priorStatus = booking.status;
     const priorHoldExpiresAt = booking.holdExpiresAt;
+    const hadETicketCode = Boolean(booking.eTicketCode);
 
     // Atomically claim transition to CONFIRMED before moving seats so concurrent calls cannot double-commit
     const claimed = await this.flightBookingModel
@@ -496,6 +586,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
               status: priorStatus,
               ...(priorHoldExpiresAt ? { holdExpiresAt: priorHoldExpiresAt } : {}),
             },
+            ...(!hadETicketCode ? { $unset: { eTicketCode: 1 } } : {}),
           },
         )
         .exec();
@@ -518,20 +609,34 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       userId: new Types.ObjectId(currentUser.id),
     };
     if (status && status.trim()) {
-      filter.status = status.trim().toUpperCase();
+      const normalizedStatus = status.trim().toUpperCase();
+      if (
+        !Object.values(FlightBookingStatus).includes(
+          normalizedStatus as FlightBookingStatus,
+        )
+      ) {
+        throw new BadRequestException(
+          `Invalid booking status filter '${status}'`,
+        );
+      }
+      filter.status = normalizedStatus;
     }
 
     return this.flightBookingModel
       .find(filter)
       .sort({ createdAt: -1, _id: -1 })
-      .populate(
-        'flightId',
-        'flightNumber departureAirportIata arrivalAirportIata departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
-      )
-      .populate(
-        'returnFlightId',
-        'flightNumber departureAirportIata arrivalAirportIata departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
-      )
+      .populate({
+        path: 'flightId',
+        select:
+          'airlineId flightNumber departureAirportIata arrivalAirportIata departureDateLocal departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
+        populate: { path: 'airlineId', select: 'name iataCode logoUrl' },
+      })
+      .populate({
+        path: 'returnFlightId',
+        select:
+          'airlineId flightNumber departureAirportIata arrivalAirportIata departureDateLocal departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
+        populate: { path: 'airlineId', select: 'name iataCode logoUrl' },
+      })
       .exec();
   }
 
@@ -540,8 +645,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
    */
   async findOneById(
     id: string,
-    currentUser: AuthenticatedUser,
+    currentUser?: AuthenticatedUser,
   ): Promise<FlightBookingDocument> {
+    this.requireAuthenticatedOrDiagnosticGuest(currentUser);
     if (!isValidObjectId(id)) {
       throw new BadRequestException(`Invalid booking ID format: '${id}'`);
     }
@@ -553,13 +659,13 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       .populate({
         path: 'flightId',
         select:
-          'airlineId flightNumber departureAirportIata arrivalAirportIata departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
+          'airlineId flightNumber departureAirportIata arrivalAirportIata departureDateLocal departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
         populate: { path: 'airlineId', select: 'name iataCode logoUrl' },
       })
       .populate({
         path: 'returnFlightId',
         select:
-          'airlineId flightNumber departureAirportIata arrivalAirportIata departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
+          'airlineId flightNumber departureAirportIata arrivalAirportIata departureDateLocal departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
         populate: { path: 'airlineId', select: 'name iataCode logoUrl' },
       })
       .exec();
@@ -575,7 +681,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   /**
    * Generates a structured e-ticket payload for a confirmed booking (FLT-23).
    */
-  async getETicket(id: string, currentUser: AuthenticatedUser) {
+  async getETicket(id: string, currentUser?: AuthenticatedUser) {
     const booking = await this.findOneById(id, currentUser);
 
     if (booking.status !== FlightBookingStatus.CONFIRMED) {
@@ -610,8 +716,14 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
   async cancelBooking(
     id: string,
     dto: CancelFlightBookingDto,
-    currentUser: AuthenticatedUser,
+    currentUser?: AuthenticatedUser,
   ) {
+    this.requireAuthenticatedOrDiagnosticGuest(currentUser);
+    if (currentUser && currentUser.role === UserRole.GUEST) {
+      throw new ForbiddenException(
+        'A registered account is required to cancel flight bookings',
+      );
+    }
     if (!isValidObjectId(id)) {
       throw new BadRequestException(`Invalid booking ID format: '${id}'`);
     }
@@ -713,21 +825,33 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
-    await this.releaseSeatsAtomically(
-      cancelled.flightId.toString(),
-      cancelled.cabinClass,
-      cancelled.passengerCount,
-      seatField,
-    );
+    const legsToRelease: Array<{
+      flightId: string;
+      cabinClass: CabinClass;
+      count: number;
+      field: 'heldSeats' | 'bookedSeats';
+    }> = [
+      {
+        flightId: cancelled.flightId.toString(),
+        cabinClass: cancelled.cabinClass,
+        count: cancelled.passengerCount,
+        field: seatField,
+      },
+    ];
 
     if (cancelled.returnFlightId && cancelled.returnCabinClass) {
-      await this.releaseSeatsAtomically(
-        cancelled.returnFlightId.toString(),
-        cancelled.returnCabinClass,
-        cancelled.passengerCount,
-        seatField,
-      );
+      legsToRelease.push({
+        flightId: cancelled.returnFlightId.toString(),
+        cabinClass: cancelled.returnCabinClass,
+        count: cancelled.passengerCount,
+        field: seatField,
+      });
     }
+
+    await this.releaseBookingSeatsResilient(
+      legsToRelease,
+      `cancelBooking:${cancelled._id.toString()}`,
+    );
 
     return {
       booking: cancelled,
@@ -737,6 +861,30 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         refundPercentage: booking.policySnapshot.refundPercentage,
       },
     };
+  }
+
+  /**
+   * Updates the cancellation reason on an already-cancelled booking when delegated through RefundsService.
+   */
+  async updateCancellationReason(
+    id: string,
+    reason: string,
+  ): Promise<FlightBookingDocument | null> {
+    if (!Types.ObjectId.isValid(id)) {
+      return null;
+    }
+    return this.flightBookingModel
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(id),
+          status: FlightBookingStatus.CANCELLED,
+        },
+        {
+          $set: { cancellationReason: reason },
+        },
+        { new: true },
+      )
+      .exec();
   }
 
   /**
@@ -839,9 +987,21 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Finds expired HELD/PENDING_PAYMENT bookings, marks each EXPIRED atomically,
-   * and returns held seats back to flight inventory.
+   * and returns held seats back to flight inventory (coalesced across concurrent callers).
    */
   async releaseExpiredHolds(): Promise<number> {
+    if (this.activeExpirySweep) {
+      return this.activeExpirySweep;
+    }
+
+    this.activeExpirySweep = this.runExpiredHoldSweep().finally(() => {
+      this.activeExpirySweep = null;
+    });
+
+    return this.activeExpirySweep;
+  }
+
+  private async runExpiredHoldSweep(): Promise<number> {
     const now = new Date();
     const expiredCandidates = await this.flightBookingModel
       .find({
@@ -860,44 +1020,63 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     let releasedCount = 0;
 
     for (const candidate of expiredCandidates) {
-      const expired = await this.flightBookingModel
-        .findOneAndUpdate(
-          {
-            _id: candidate._id,
-            status: {
-              $in: [
-                FlightBookingStatus.HELD,
-                FlightBookingStatus.PENDING_PAYMENT,
-              ],
+      try {
+        const expired = await this.flightBookingModel
+          .findOneAndUpdate(
+            {
+              _id: candidate._id,
+              status: {
+                $in: [
+                  FlightBookingStatus.HELD,
+                  FlightBookingStatus.PENDING_PAYMENT,
+                ],
+              },
+              holdExpiresAt: { $lte: now },
             },
-            holdExpiresAt: { $lte: now },
+            { $set: { status: FlightBookingStatus.EXPIRED } },
+            { new: true },
+          )
+          .exec();
+
+        if (!expired) {
+          continue;
+        }
+
+        const legsToRelease: Array<{
+          flightId: string;
+          cabinClass: CabinClass;
+          count: number;
+          field: 'heldSeats' | 'bookedSeats';
+        }> = [
+          {
+            flightId: expired.flightId.toString(),
+            cabinClass: expired.cabinClass,
+            count: expired.passengerCount,
+            field: 'heldSeats',
           },
-          { $set: { status: FlightBookingStatus.EXPIRED } },
-          { new: true },
-        )
-        .exec();
+        ];
 
-      if (!expired) {
-        continue;
-      }
+        if (expired.returnFlightId && expired.returnCabinClass) {
+          legsToRelease.push({
+            flightId: expired.returnFlightId.toString(),
+            cabinClass: expired.returnCabinClass,
+            count: expired.passengerCount,
+            field: 'heldSeats',
+          });
+        }
 
-      await this.releaseSeatsAtomically(
-        expired.flightId.toString(),
-        expired.cabinClass,
-        expired.passengerCount,
-        'heldSeats',
-      );
+        await this.releaseBookingSeatsResilient(
+          legsToRelease,
+          `releaseExpiredHolds:${expired._id.toString()}`,
+        );
 
-      if (expired.returnFlightId && expired.returnCabinClass) {
-        await this.releaseSeatsAtomically(
-          expired.returnFlightId.toString(),
-          expired.returnCabinClass,
-          expired.passengerCount,
-          'heldSeats',
+        releasedCount += 1;
+      } catch (error: unknown) {
+        this.logger.error(
+          `Failed to expire flight hold candidate ${candidate._id?.toString?.() ?? 'unknown'}`,
+          error instanceof Error ? error.stack : String(error),
         );
       }
-
-      releasedCount += 1;
     }
 
     return releasedCount;
@@ -971,14 +1150,25 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  private isDiagnosticGuestEnabled(): boolean {
+    return (
+      process.env.NODE_ENV === 'development' &&
+      process.env.ALLOW_DIAGNOSTIC_GUEST_BOOKING === 'true'
+    );
+  }
+
+  private requireAuthenticatedOrDiagnosticGuest(
+    currentUser?: AuthenticatedUser,
+  ): void {
+    if (!currentUser && !this.isDiagnosticGuestEnabled()) {
+      throw new UnauthorizedException('Authentication required');
+    }
+  }
+
   private assertBookingOwnership(
     booking: FlightBookingDocument,
-    currentUser: AuthenticatedUser,
+    currentUser?: AuthenticatedUser,
   ): void {
-    if (currentUser.role === UserRole.ADMINISTRATOR) {
-      return;
-    }
-
     const rawUserId = booking.userId as
       | Types.ObjectId
       | { _id?: Types.ObjectId };
@@ -986,6 +1176,25 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       typeof rawUserId === 'object' && '_id' in rawUserId && rawUserId._id
         ? rawUserId._id.toString()
         : String(booking.userId);
+
+    if (!currentUser) {
+      if (
+        this.isDiagnosticGuestEnabled() &&
+        ownerId === FlightBookingsService.DIAGNOSTIC_GUEST_USER_ID
+      ) {
+        return;
+      }
+      if (!this.isDiagnosticGuestEnabled()) {
+        throw new UnauthorizedException('Authentication required');
+      }
+      throw new ForbiddenException(
+        'You do not have permission to access this flight booking',
+      );
+    }
+
+    if (currentUser.role === UserRole.ADMINISTRATOR) {
+      return;
+    }
 
     if (ownerId !== currentUser.id) {
       throw new ForbiddenException(
@@ -1121,6 +1330,43 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  private async releaseBookingSeatsResilient(
+    legs: Array<{
+      flightId: string;
+      cabinClass: CabinClass;
+      count: number;
+      field: 'heldSeats' | 'bookedSeats';
+    }>,
+    context: string,
+  ): Promise<boolean> {
+    const results = await Promise.allSettled(
+      legs.map((leg) =>
+        this.releaseSeatsAtomically(
+          leg.flightId,
+          leg.cabinClass,
+          leg.count,
+          leg.field,
+        ),
+      ),
+    );
+
+    let allSucceeded = true;
+    results.forEach((result, index) => {
+      if (result.status === 'rejected') {
+        allSucceeded = false;
+        const leg = legs[index];
+        this.logger.error(
+          `Failed to release ${leg.count} ${leg.field} on flight ${leg.flightId} (${leg.cabinClass}) during ${context}`,
+          result.reason instanceof Error
+            ? result.reason.stack
+            : String(result.reason),
+        );
+      }
+    });
+
+    return allSucceeded;
+  }
+
   private async releaseSeatsAtomically(
     flightId: string,
     cabinClass: CabinClass,
@@ -1161,6 +1407,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       .findOneAndUpdate(
         {
           _id: new Types.ObjectId(flightId),
+          status: FlightStatus.SCHEDULED,
           cabins: {
             $elemMatch: {
               cabinClass,
@@ -1223,7 +1470,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
   private escapeCsvCell(value: unknown): string {
     const raw = String(value ?? '');
-    const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+    const safe = /^(?:[\s]*[=+\-@]|[\t\r])/.test(raw) ? `'${raw}` : raw;
     if (/[",\n\r]/.test(safe)) {
       return `"${safe.replaceAll('"', '""')}"`;
     }

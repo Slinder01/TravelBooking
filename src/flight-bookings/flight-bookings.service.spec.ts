@@ -6,6 +6,7 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  UnauthorizedException,
 } from '@nestjs/common';
 import { Types } from 'mongoose';
 import { FlightBookingsService } from './flight-bookings.service';
@@ -190,6 +191,102 @@ describe('FlightBookingsService', () => {
     ).rejects.toThrow(ForbiddenException);
   });
 
+  it('createHold rejects unauthenticated caller with 401 Unauthorized by default', async () => {
+    await expect(
+      service.createHold({
+        flightId: outboundFlightId,
+        cabinClass: CabinClass.ECONOMY,
+        passengerCount: 1,
+      }),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('createHold and findOneById enforce diagnostic guest scoping when explicitly enabled in development', async () => {
+    const prevNodeEnv = process.env.NODE_ENV;
+    const prevGuestFlag = process.env.ALLOW_DIAGNOSTIC_GUEST_BOOKING;
+    process.env.NODE_ENV = 'development';
+    process.env.ALLOW_DIAGNOSTIC_GUEST_BOOKING = 'true';
+
+    try {
+      const depTime = new Date(Date.now() + 72 * 3600 * 1000);
+      const arrTime = new Date(depTime.getTime() + 3 * 3600 * 1000);
+
+      const reservedFlight = {
+        _id: new Types.ObjectId(outboundFlightId),
+        airlineId: new Types.ObjectId(airlineId),
+        flightNumber: 'MS777',
+        departureTimeUtc: depTime,
+        arrivalTimeUtc: arrTime,
+        status: FlightStatus.SCHEDULED,
+        cabins: [
+          {
+            cabinClass: CabinClass.ECONOMY,
+            seatCount: 100,
+            price: 250,
+            bookedSeats: 0,
+            heldSeats: 1,
+          },
+        ],
+      };
+
+      mockFlightModel.findOneAndUpdate.mockReturnValueOnce(
+        makeChain(reservedFlight),
+      );
+
+      const result = await service.createHold({
+        flightId: outboundFlightId,
+        cabinClass: CabinClass.ECONOMY,
+        passengerCount: 1,
+      });
+
+      expect(result).toBeDefined();
+      expect(result.userId.toString()).toBe('6aff45782f58b617176dbc29');
+      expect(result.status).toBe(FlightBookingStatus.HELD);
+
+      const otherUserBookingId = new Types.ObjectId().toString();
+      mockBookingModel.findById.mockReturnValueOnce(
+        makeChain({
+          _id: new Types.ObjectId(otherUserBookingId),
+          userId: new Types.ObjectId(userId),
+          status: FlightBookingStatus.HELD,
+        }),
+      );
+
+      await expect(service.findOneById(otherUserBookingId)).rejects.toThrow(
+        ForbiddenException,
+      );
+    } finally {
+      process.env.NODE_ENV = prevNodeEnv;
+      process.env.ALLOW_DIAGNOSTIC_GUEST_BOOKING = prevGuestFlag;
+    }
+  });
+
+  it('onModuleInit hold sweep catches and logs errors without unhandled rejections', async () => {
+    jest.useFakeTimers();
+    const loggerErrorSpy = jest
+      .spyOn((service as any).logger, 'error')
+      .mockImplementation(() => undefined);
+    const releaseSpy = jest
+      .spyOn(service, 'releaseExpiredHolds')
+      .mockRejectedValueOnce(new Error('Transient Mongo timeout'));
+
+    try {
+      service.onModuleInit();
+      await jest.advanceTimersByTimeAsync(60_000);
+
+      expect(releaseSpy).toHaveBeenCalledTimes(1);
+      expect(loggerErrorSpy).toHaveBeenCalledWith(
+        'Failed to release expired flight holds during background sweep',
+        expect.stringContaining('Transient Mongo timeout'),
+      );
+    } finally {
+      service.onModuleDestroy();
+      releaseSpy.mockRestore();
+      loggerErrorSpy.mockRestore();
+      jest.useRealTimers();
+    }
+  });
+
   it('createHold throws ConflictException when atomic capacity check fails', async () => {
     mockFlightModel.findOneAndUpdate.mockReturnValueOnce(makeChain(null));
     mockFlightModel.findById.mockReturnValueOnce(
@@ -369,6 +466,106 @@ describe('FlightBookingsService', () => {
     expect(updated.priceBreakdown.totalPrice).toBe(600);
     expect(updated.bookingReference).toMatch(/^FB-/);
     expect(updated.policySnapshot.acceptedAt).toBeInstanceOf(Date);
+  });
+
+  it('updatePendingBooking updates extra baggage and passengers on PENDING_PAYMENT while preserving bookingReference', async () => {
+    const firstAcceptedAt = new Date(Date.now() - 30_000);
+    const pendingDoc: any = {
+      _id: new Types.ObjectId(),
+      userId: new Types.ObjectId(userId),
+      flightId: new Types.ObjectId(outboundFlightId),
+      cabinClass: CabinClass.ECONOMY,
+      passengerCount: 1,
+      passengers: [
+        {
+          firstName: 'Mariam',
+          lastName: 'Hassa',
+          passportNumber: 'A12312',
+          dateOfBirth: '1995-01-10',
+        },
+      ],
+      extraBaggageKg: 0,
+      priceBreakdown: {
+        baseFarePerPassenger: 280,
+        passengerCount: 1,
+        baseTotal: 280,
+        extraBaggageKg: 0,
+        extraBaggageFee: 0,
+        totalPrice: 280,
+        currency: 'USD',
+      },
+      policySnapshot: {
+        cabinBagAllowanceKg: 8,
+        checkedBagAllowanceKg: 23,
+        excessBagFeePerKg: 20,
+        freeCancellationHours: 24,
+        refundPercentage: 80,
+        acceptedAt: firstAcceptedAt,
+      },
+      bookingReference: 'FB-KEEP1234',
+      status: FlightBookingStatus.PENDING_PAYMENT,
+      holdExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+    };
+
+    mockBookingModel.findById.mockReturnValueOnce(makeChain(pendingDoc));
+    mockBookingModel.findOneAndUpdate.mockReturnValueOnce(
+      makeChain({
+        ...pendingDoc,
+        extraBaggageKg: 30,
+        priceBreakdown: {
+          ...pendingDoc.priceBreakdown,
+          extraBaggageKg: 30,
+          extraBaggageFee: 600,
+          totalPrice: 880,
+        },
+      }),
+    );
+
+    const updated = await service.updatePendingBooking(
+      pendingDoc._id.toString(),
+      {
+        passengers: [
+          {
+            firstName: 'Mariam',
+            lastName: 'Hassan',
+            passportNumber: 'A12312',
+            dateOfBirth: '1995-01-10',
+            nationality: 'Egyptian',
+          },
+        ],
+        extraBaggageKg: 30,
+        acceptPolicies: true,
+      },
+      regularUser,
+    );
+
+    expect(updated.status).toBe(FlightBookingStatus.PENDING_PAYMENT);
+    expect(updated.bookingReference).toBe('FB-KEEP1234');
+    expect(updated.priceBreakdown.extraBaggageFee).toBe(600);
+    expect(updated.priceBreakdown.totalPrice).toBe(880);
+
+    // Rejects updating CONFIRMED bookings
+    mockBookingModel.findById.mockReturnValueOnce(
+      makeChain({ ...pendingDoc, status: FlightBookingStatus.CONFIRMED }),
+    );
+    await expect(
+      service.updatePendingBooking(
+        pendingDoc._id.toString(),
+        {
+          passengers: [
+            {
+              firstName: 'Mariam',
+              lastName: 'Hassan',
+              passportNumber: 'A12312',
+              dateOfBirth: '1995-01-10',
+            },
+          ],
+          extraBaggageKg: 10,
+          acceptPolicies: true,
+        },
+        regularUser,
+      ),
+    ).rejects.toThrow(BadRequestException);
   });
 
   it('createBooking blocks another user from claiming a hold (IDOR prevention)', async () => {
@@ -906,5 +1103,250 @@ describe('FlightBookingsService', () => {
       regularUser,
     );
     expect(result.refundAmount).toBe(300);
+  });
+
+  it('confirmBookingAfterPayment rejects payment mismatch and unsets fresh eTicketCode on commit rollback', async () => {
+    const bookingId = new Types.ObjectId();
+    const pending = {
+      _id: bookingId,
+      userId: new Types.ObjectId(userId),
+      flightId: new Types.ObjectId(outboundFlightId),
+      cabinClass: CabinClass.ECONOMY,
+      passengerCount: 1,
+      passengers: [{ firstName: 'Mariam' }],
+      status: FlightBookingStatus.PENDING_PAYMENT,
+      holdExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      bookingReference: 'FB-ABCD1234',
+      priceBreakdown: { totalPrice: 1280, currency: 'USD' },
+    };
+
+    // 1. Price tampering mismatch rejected before claiming
+    mockBookingModel.findById.mockReturnValueOnce(makeChain(pending));
+    await expect(
+      service.confirmBookingAfterPayment(bookingId.toString(), {
+        amount: 280,
+        currency: 'USD',
+      }),
+    ).rejects.toThrow(ConflictException);
+    expect(mockBookingModel.findOneAndUpdate).not.toHaveBeenCalled();
+
+    // 2. Commit failure reverts status and $unsets newly generated eTicketCode
+    mockBookingModel.findById.mockReturnValueOnce(makeChain(pending));
+    mockBookingModel.findOneAndUpdate
+      .mockReturnValueOnce(
+        makeChain({
+          ...pending,
+          status: FlightBookingStatus.CONFIRMED,
+          eTicketCode: 'ETK-NEW',
+        }),
+      )
+      .mockReturnValueOnce(makeChain(pending));
+    mockFlightModel.findOneAndUpdate.mockReturnValueOnce(makeChain(null));
+
+    await expect(
+      service.confirmBookingAfterPayment(bookingId.toString(), {
+        amount: 1280,
+        currency: 'USD',
+      }),
+    ).rejects.toThrow(ConflictException);
+
+    expect(mockBookingModel.findOneAndUpdate).toHaveBeenLastCalledWith(
+      { _id: bookingId, status: FlightBookingStatus.CONFIRMED },
+      expect.objectContaining({
+        $set: expect.objectContaining({ status: FlightBookingStatus.PENDING_PAYMENT }),
+        $unset: { eTicketCode: 1 },
+      }),
+    );
+  });
+
+  it('releaseExpiredHolds coalesces concurrent sweeps and continues after candidate error', async () => {
+    const badId = new Types.ObjectId();
+    const goodId = new Types.ObjectId();
+    mockBookingModel.find.mockReturnValueOnce(
+      makeChain([{ _id: badId }, { _id: goodId }]),
+    );
+    mockBookingModel.findOneAndUpdate
+      .mockReturnValueOnce({
+        exec: jest.fn().mockRejectedValue(new Error('Transient failure')),
+      })
+      .mockReturnValueOnce(
+        makeChain({
+          _id: goodId,
+          flightId: new Types.ObjectId(outboundFlightId),
+          cabinClass: CabinClass.ECONOMY,
+          passengerCount: 2,
+          status: FlightBookingStatus.EXPIRED,
+        }),
+      );
+    mockFlightModel.findOneAndUpdate.mockReturnValueOnce(makeChain({}));
+
+    const [first, second] = await Promise.all([
+      service.releaseExpiredHolds(),
+      service.releaseExpiredHolds(),
+    ]);
+
+    expect(first).toBe(1);
+    expect(second).toBe(1);
+    expect(mockBookingModel.find).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancelBooking blocks GUEST role and still releases return leg when outbound release fails', async () => {
+    const guestUser: AuthenticatedUser = {
+      id: userId,
+      email: 'guest@example.com',
+      role: UserRole.GUEST,
+    };
+    await expect(
+      service.cancelBooking(new Types.ObjectId().toString(), {}, guestUser),
+    ).rejects.toThrow(ForbiddenException);
+
+    const bookingId = new Types.ObjectId();
+    const returnFlightId = new Types.ObjectId();
+    mockBookingModel.findById.mockReturnValueOnce(
+      makeChain({
+        _id: bookingId,
+        userId: new Types.ObjectId(userId),
+        flightId: new Types.ObjectId(outboundFlightId),
+        returnFlightId,
+        cabinClass: CabinClass.ECONOMY,
+        returnCabinClass: CabinClass.BUSINESS,
+        passengerCount: 1,
+        status: FlightBookingStatus.HELD,
+        policySnapshot: { freeCancellationHours: 24, refundPercentage: 80 },
+      }),
+    );
+    mockBookingModel.findOneAndUpdate.mockReturnValueOnce(
+      makeChain({
+        _id: bookingId,
+        flightId: new Types.ObjectId(outboundFlightId),
+        returnFlightId,
+        cabinClass: CabinClass.ECONOMY,
+        returnCabinClass: CabinClass.BUSINESS,
+        passengerCount: 1,
+        status: FlightBookingStatus.CANCELLED,
+        refundAmount: 0,
+      }),
+    );
+    mockFlightModel.findOneAndUpdate
+      .mockReturnValueOnce({
+        exec: jest.fn().mockRejectedValue(new Error('Outbound release error')),
+      })
+      .mockReturnValueOnce(makeChain({}));
+
+    const res = await service.cancelBooking(
+      bookingId.toString(),
+      {},
+      regularUser,
+    );
+    expect(res.booking.status).toBe(FlightBookingStatus.CANCELLED);
+    expect(mockFlightModel.findOneAndUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  it('exportFlightPassengers escapes whitespace-prefixed CSV formulas and updatePendingBooking preserves extraBaggageKg when omitted', async () => {
+    const flightObjId = new Types.ObjectId(outboundFlightId);
+    mockFlightModel.findById.mockReturnValueOnce(
+      makeChain({
+        _id: flightObjId,
+        airlineId: new Types.ObjectId(airlineId),
+        flightNumber: 'MS985',
+        departureDateLocal: '2026-12-01',
+      }),
+    );
+    mockBookingModel.find.mockReturnValueOnce(
+      makeChain([
+        {
+          bookingReference: 'FB-11112222',
+          eTicketCode: 'ETK-11112222',
+          flightId: flightObjId,
+          cabinClass: CabinClass.ECONOMY,
+          extraBaggageKg: 10,
+          passengers: [
+            {
+              firstName: ' =SUM(A1)',
+              lastName: 'Hassan',
+              passportNumber: 'A123',
+              dateOfBirth: '1999-05-14',
+              nationality: 'Egyptian',
+            },
+          ],
+        },
+      ]),
+    );
+
+    const csvResult: any = await service.exportFlightPassengers(
+      outboundFlightId,
+      'csv',
+      {
+        id: 'mod-1',
+        email: 'mod@ms.com',
+        role: UserRole.AIRLINE_MODERATOR,
+        airlineId,
+      },
+    );
+    expect(csvResult.data).toContain("' =SUM(A1)");
+
+    const holdId = new Types.ObjectId();
+    mockBookingModel.findById.mockReturnValueOnce(
+      makeChain({
+        _id: holdId,
+        userId: new Types.ObjectId(userId),
+        flightId: flightObjId,
+        cabinClass: CabinClass.ECONOMY,
+        passengerCount: 1,
+        extraBaggageKg: 15,
+        priceBreakdown: {
+          baseFarePerPassenger: 200,
+          passengerCount: 1,
+          baseTotal: 200,
+          currency: 'USD',
+        },
+        policySnapshot: {
+          cabinBagAllowanceKg: 8,
+          checkedBagAllowanceKg: 23,
+          excessBagFeePerKg: 20,
+          freeCancellationHours: 24,
+          refundPercentage: 80,
+        },
+        status: FlightBookingStatus.PENDING_PAYMENT,
+        holdExpiresAt: new Date(Date.now() + 10 * 60 * 1000),
+      }),
+    );
+    mockBookingModel.findOneAndUpdate.mockReturnValueOnce(
+      makeChain({
+        _id: holdId,
+        extraBaggageKg: 15,
+        priceBreakdown: { totalPrice: 500 },
+      }),
+    );
+
+    await service.updatePendingBooking(
+      holdId.toString(),
+      {
+        passengers: [
+          {
+            firstName: 'Mariam',
+            lastName: 'Hassan',
+            passportNumber: 'A123',
+            dateOfBirth: '1999-05-14',
+          },
+        ],
+      },
+      regularUser,
+    );
+
+    expect(mockBookingModel.findOneAndUpdate).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        $set: expect.objectContaining({
+          extraBaggageKg: 15,
+          priceBreakdown: expect.objectContaining({
+            extraBaggageKg: 15,
+            extraBaggageFee: 300,
+            totalPrice: 500,
+          }),
+        }),
+      }),
+      expect.anything(),
+    );
   });
 });

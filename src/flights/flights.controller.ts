@@ -90,6 +90,28 @@ export class FlightsController {
     return this.flightsService.search(query);
   }
 
+  @Get('managed')
+  @ApiCookieAuth('access_token')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.AIRLINE_MODERATOR, UserRole.ADMINISTRATOR)
+  @ApiOperation({
+    summary: 'Get managed airline and flights for moderator workspace',
+    description:
+      'Returns the airline and full flight schedule for the assigned moderator airline, or the requested/first airline for administrators.',
+  })
+  @ApiOkResponse({ description: 'Managed airline and flights list' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({
+    description: 'Only airline moderators or administrators authorized',
+  })
+  findManaged(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Query('airlineId') airlineId?: string,
+    @Query('status') status?: string,
+  ) {
+    return this.flightsService.findManagedFlights(currentUser, airlineId, status);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get flight details by ID (FLT-17)' })
   @ApiOkResponse({
