@@ -95,8 +95,10 @@ export class RefundsService {
       return refund;
     }
 
+    // ---------- hotel ----------
     const b = await this.payments.loadOwnedBooking(type, bookingId, user);
-    if (b.status !== BOOKING_STATUS.CONFIRMED && b.status !== 'confirmed') {
+    const status = String(b.status ?? '').toUpperCase();
+    if (status === BOOKING_STATUS.CANCELLED || status === BOOKING_STATUS.EXPIRED) {
       throw new BadRequestException(`Cannot cancel a ${b.status} booking`);
     }
     const eventDate = b.checkInDate ? new Date(b.checkInDate) : new Date(b.eventDate);
@@ -109,16 +111,33 @@ export class RefundsService {
       bookingId: b._id,
       status: 'succeeded',
     });
-    if (!payment) throw new BadRequestException('No successful payment found');
 
-    const percent = calculateRefundPercent(b.cancellationPolicy, eventDate);
+    // Unpaid reservation: release inventory only, nothing to refund (mirrors the flight branch).
+    if (!payment) {
+      const booking = await this.cancelHotelBooking(b, bookingId, user);
+      return { cancelled: true, refund: null, refundAmount: 0, booking };
+    }
+
+    // Policy at booking time; fall back to the snapshot stored when the user accepted it (PAY-02).
+    let policy: PolicyTier[] | undefined = Array.isArray(b.cancellationPolicy) ? b.cancellationPolicy : undefined;
+    if (!policy) {
+      const acceptance = await this.payments.findPolicyAcceptance('hotel', b._id, user.id);
+      const snap = acceptance?.policySnapshot?.cancellationPolicy;
+      if (Array.isArray(snap)) policy = snap;
+    }
+
+    const percent = calculateRefundPercent(policy, eventDate);
     const amount = Math.round(payment.amount * percent) / 100;
     const currency = String(payment.currency || 'USD').toUpperCase();
+
+    // Cancel first: if the cancellation fails (e.g. concurrent cancel), no money is refunded.
+    await this.cancelHotelBooking(b, bookingId, user);
 
     const refund = await this.refundModel.create({
       paymentId: payment._id, bookingId: b._id, bookingType: type, userId: b.userId,
       amount, currency, refundPercent: percent,
-      status: amount > 0 ? 'pending' : 'not_applicable', policyApplied: b.cancellationPolicy,
+      status: amount > 0 ? 'pending' : 'not_applicable',
+      policyApplied: policy ? { tiers: policy } : { reason: 'No cancellation policy recorded; non-refundable' },
     });
 
     if (amount > 0) {
@@ -135,14 +154,19 @@ export class RefundsService {
       }
       await refund.save();
     }
-
-    // Delegate cancellation to BookingService so RoomAvailability nights are restored and status stays consistent ('cancelled')
-    if (this.bookingService) {
-      await this.bookingService.cancelBooking(bookingId, user.id);
-    } else {
-      await this.payments.bookingModel(type).updateOne({ _id: b._id }, { status: 'cancelled' });
-    }
     return refund;
+  }
+
+  /** Delegates to BookingService so RoomAvailability nights are restored; falls back to a status update. */
+  private async cancelHotelBooking(b: any, bookingId: string, user: AuthUser) {
+    if (this.bookingService) return this.bookingService.cancelBooking(bookingId, user.id);
+    const res = await this.payments.bookingModel('hotel').findOneAndUpdate(
+      { _id: b._id, status: b.status },
+      { status: 'cancelled' },
+      { new: true },
+    );
+    if (!res) throw new BadRequestException('Booking was modified concurrently, please retry');
+    return res;
   }
 
   async get(id: string, user: AuthUser) {

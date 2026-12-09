@@ -83,6 +83,14 @@ export class PaymentsService {
     );
   }
 
+  findPolicyAcceptance(type: 'flight' | 'hotel', bookingId: Types.ObjectId | string, userId: string) {
+    return this.acceptModel.findOne({
+      bookingType: type,
+      bookingId: new Types.ObjectId(String(bookingId)),
+      userId: new Types.ObjectId(userId),
+    }).lean<any>();
+  }
+
   // ---------- PAY-01: create payment ----------
   async create(dto: CreatePaymentDto, user: AuthUser) {
     this.assertNotGuest(user);

@@ -80,6 +80,7 @@ describe('PaymentsService & RefundsService', () => {
     mockAcceptModel = {
       exists: jest.fn().mockResolvedValue(true),
       findOneAndUpdate: jest.fn().mockResolvedValue({}),
+      findOne: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue(null) }),
     };
 
     mockFlightBookingsService = {
@@ -378,5 +379,58 @@ describe('PaymentsService & RefundsService', () => {
 
     await refundsService.processCancellation('hotel', bookingId.toString(), user);
     expect(mockBookingService.cancelBooking).toHaveBeenCalledWith(bookingId.toString(), user.id);
+  });
+
+  it('RefundsService.processCancellation cancels an unpaid hotel booking without creating a Refund', async () => {
+    mockFlightBooking.status = 'confirmed';
+    mockFlightBooking.checkInDate = new Date(Date.now() + 72 * 3600_000);
+    mockPaymentModel.findOne.mockResolvedValueOnce(null);
+
+    const res: any = await refundsService.processCancellation('hotel', bookingId.toString(), user);
+    expect(res).toMatchObject({ cancelled: true, refund: null, refundAmount: 0 });
+    expect(mockBookingService.cancelBooking).toHaveBeenCalledWith(bookingId.toString(), user.id);
+    expect(mockRefundModel.create).not.toHaveBeenCalled();
+  });
+
+  it('RefundsService.processCancellation rejects an already-cancelled hotel booking', async () => {
+    mockFlightBooking.status = 'cancelled';
+    mockFlightBooking.checkInDate = new Date(Date.now() + 72 * 3600_000);
+    await expect(
+      refundsService.processCancellation('hotel', bookingId.toString(), user),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockBookingService.cancelBooking).not.toHaveBeenCalled();
+  });
+
+  it('RefundsService.processCancellation uses the accepted policy snapshot when the hotel booking has none', async () => {
+    mockFlightBooking.status = 'confirmed';
+    mockFlightBooking.checkInDate = new Date(Date.now() + 72 * 3600_000);
+    delete mockFlightBooking.cancellationPolicy;
+    mockAcceptModel.findOne.mockReturnValueOnce({
+      lean: jest.fn<() => Promise<any>>().mockResolvedValue({
+        policySnapshot: { cancellationPolicy: [{ hoursBefore: 48, refundPercent: 50 }] },
+      }),
+    });
+    mockPaymentModel.findOne.mockResolvedValueOnce({
+      _id: new Types.ObjectId(), amount: 300, currency: 'USD', stripePaymentIntentId: 'pi_htl_2',
+    });
+
+    const res: any = await refundsService.processCancellation('hotel', bookingId.toString(), user);
+    expect(res.refundPercent).toBe(50);
+    expect(res.amount).toBe(150);
+  });
+
+  it('RefundsService.processCancellation issues no hotel refund when the cancellation itself fails', async () => {
+    mockFlightBooking.status = 'confirmed';
+    mockFlightBooking.checkInDate = new Date(Date.now() + 72 * 3600_000);
+    mockFlightBooking.cancellationPolicy = [{ hoursBefore: 24, refundPercent: 100 }];
+    mockPaymentModel.findOne.mockResolvedValueOnce({
+      _id: new Types.ObjectId(), amount: 300, currency: 'USD', stripePaymentIntentId: 'pi_htl_3',
+    });
+    mockBookingService.cancelBooking.mockRejectedValueOnce(new BadRequestException('Booking is already cancelled'));
+
+    await expect(
+      refundsService.processCancellation('hotel', bookingId.toString(), user),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockRefundModel.create).not.toHaveBeenCalled();
   });
 });
