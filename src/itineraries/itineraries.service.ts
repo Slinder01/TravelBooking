@@ -238,16 +238,16 @@ export class ItinerariesService {
 
   // ---------- budgets ----------
   async addBudget(id: string, dayId: string, dto: D.BudgetDto, user: AuthUser) {
-    this.fx.assertCode(dto.currency.toUpperCase());
+    const currency = await this.fx.assertSupported(dto.currency);
     const it = await this.getOwned(id, user);
     const day = it.days.id(dayId);
     if (!day) throw new NotFoundException('Day not found');
-    day.budgets.push({ ...dto, currency: dto.currency.toUpperCase() });
+    day.budgets.push({ ...dto, currency });
     await it.save();
     return day.budgets[day.budgets.length - 1];
   }
   async updateBudget(budgetId: string, dto: D.UpdateBudgetDto, user: AuthUser) {
-    if (dto.currency) { dto.currency = dto.currency.toUpperCase(); this.fx.assertCode(dto.currency); }
+    if (dto.currency) dto.currency = await this.fx.assertSupported(dto.currency);
     const { it, child } = await this.findByChild('budgets', budgetId, user);
     Object.assign(child, dto); await it.save(); return child;
   }
@@ -258,9 +258,9 @@ export class ItinerariesService {
 
   // ---------- transport costs ----------
   async addTransport(id: string, dto: D.TransportCostDto, user: AuthUser) {
-    this.fx.assertCode(dto.currency.toUpperCase());
+    const currency = await this.fx.assertSupported(dto.currency);
     const it = await this.getOwned(id, user);
-    it.transportCosts.push({ ...dto, currency: dto.currency.toUpperCase() });
+    it.transportCosts.push({ ...dto, currency });
     await it.save(); return it.transportCosts[it.transportCosts.length - 1];
   }
   private async findTransport(tid: string, user: AuthUser) {
@@ -271,7 +271,7 @@ export class ItinerariesService {
     return { it, tc: it.transportCosts.id(tid) };
   }
   async updateTransport(tid: string, dto: D.UpdateTransportCostDto, user: AuthUser) {
-    if (dto.currency) { dto.currency = dto.currency.toUpperCase(); this.fx.assertCode(dto.currency); }
+    if (dto.currency) dto.currency = await this.fx.assertSupported(dto.currency);
     const { it, tc } = await this.findTransport(tid, user);
     Object.assign(tc, dto); await it.save(); return tc;
   }
@@ -287,7 +287,7 @@ export class ItinerariesService {
   }
 
   private async summarize(it: any, target: string) {
-    this.fx.assertCode(target);
+    target = await this.fx.assertSupported(target);
     const byCategory: Record<string, number> = { food: 0, accommodation: 0, local_transport: 0, activities: 0 };
     const byCity: Record<string, number> = {};
     for (const day of it.days) {
