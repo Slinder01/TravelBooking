@@ -1,4 +1,7 @@
 import { jest } from '@jest/globals';
+
+// Untyped mocks: lets mockResolvedValue/mockReturnValue accept any value.
+type AnyFn = (...args: any[]) => any;
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken, getConnectionToken } from '@nestjs/mongoose';
 import {
@@ -40,13 +43,13 @@ describe('PaymentsService & RefundsService', () => {
   let mockFlightBooking: any;
 
   const makeChain = (value: any) => ({
-    select: jest.fn().mockReturnThis(),
-    sort: jest.fn().mockReturnThis(),
-    skip: jest.fn().mockReturnThis(),
-    limit: jest.fn().mockReturnThis(),
-    populate: jest.fn().mockReturnThis(),
-    lean: jest.fn().mockReturnThis(),
-    exec: jest.fn().mockResolvedValue(value),
+    select: jest.fn<AnyFn>().mockReturnThis(),
+    sort: jest.fn<AnyFn>().mockReturnThis(),
+    skip: jest.fn<AnyFn>().mockReturnThis(),
+    limit: jest.fn<AnyFn>().mockReturnThis(),
+    populate: jest.fn<AnyFn>().mockReturnThis(),
+    lean: jest.fn<AnyFn>().mockReturnThis(),
+    exec: jest.fn<AnyFn>().mockResolvedValue(value),
   });
 
   beforeEach(async () => {
@@ -62,47 +65,47 @@ describe('PaymentsService & RefundsService', () => {
     };
 
     mockPaymentModel = {
-      findById: jest.fn().mockReturnValue(makeChain(null)),
-      findOne: jest.fn().mockResolvedValue(null),
-      create: jest.fn().mockImplementation((doc: any) => Promise.resolve({ ...doc, _id: new Types.ObjectId() })),
-      findOneAndUpdate: jest.fn().mockResolvedValue(null),
-      updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
+      findById: jest.fn<AnyFn>().mockReturnValue(makeChain(null)),
+      findOne: jest.fn<AnyFn>().mockResolvedValue(null),
+      create: jest.fn<AnyFn>().mockImplementation((doc: any) => Promise.resolve({ ...doc, _id: new Types.ObjectId() })),
+      findOneAndUpdate: jest.fn<AnyFn>().mockResolvedValue(null),
+      updateOne: jest.fn<AnyFn>().mockResolvedValue({ modifiedCount: 1 }),
     };
 
     mockRefundModel = {
-      create: jest.fn().mockImplementation((doc: any) =>
-        Promise.resolve({ ...doc, _id: new Types.ObjectId(), save: jest.fn().mockResolvedValue(true) }),
+      create: jest.fn<AnyFn>().mockImplementation((doc: any) =>
+        Promise.resolve({ ...doc, _id: new Types.ObjectId(), save: jest.fn<AnyFn>().mockResolvedValue(true) }),
       ),
-      findById: jest.fn().mockReturnValue(makeChain(null)),
-      findOne: jest.fn().mockResolvedValue(null),
+      findById: jest.fn<AnyFn>().mockReturnValue(makeChain(null)),
+      findOne: jest.fn<AnyFn>().mockResolvedValue(null),
     };
 
     mockAcceptModel = {
-      exists: jest.fn().mockResolvedValue(true),
-      findOneAndUpdate: jest.fn().mockResolvedValue({}),
-      findOne: jest.fn().mockReturnValue({ lean: jest.fn().mockResolvedValue(null) }),
+      exists: jest.fn<AnyFn>().mockResolvedValue(true),
+      findOneAndUpdate: jest.fn<AnyFn>().mockResolvedValue({}),
+      findOne: jest.fn<AnyFn>().mockReturnValue({ lean: jest.fn<AnyFn>().mockResolvedValue(null) }),
     };
 
     mockFlightBookingsService = {
-      confirmBookingAfterPayment: jest.fn().mockResolvedValue({ status: 'CONFIRMED' }),
-      cancelBooking: jest.fn().mockResolvedValue({
+      confirmBookingAfterPayment: jest.fn<AnyFn>().mockResolvedValue({ status: 'CONFIRMED' }),
+      cancelBooking: jest.fn<AnyFn>().mockResolvedValue({
         booking: { _id: bookingId, status: 'CANCELLED' },
         refundAmount: 360,
         policyApplied: { freeCancellationHours: 24, refundPercentage: 80 },
       }),
-      releaseExpiredHolds: jest.fn().mockResolvedValue(0),
+      releaseExpiredHolds: jest.fn<AnyFn>().mockResolvedValue(0),
     };
 
     mockBookingService = {
-      cancelBooking: jest.fn().mockResolvedValue({ _id: bookingId, status: 'cancelled' }),
+      cancelBooking: jest.fn<AnyFn>().mockResolvedValue({ _id: bookingId, status: 'cancelled' }),
     };
 
     mockBookingModelInstance = {
-      findById: jest.fn().mockImplementation((id: any) => {
+      findById: jest.fn<AnyFn>().mockImplementation((id: any) => {
         if (id.toString() === bookingId.toString()) return Promise.resolve(mockFlightBooking);
         return Promise.resolve(null);
       }),
-      updateOne: jest.fn().mockResolvedValue({ modifiedCount: 1 }),
+      updateOne: jest.fn<AnyFn>().mockResolvedValue({ modifiedCount: 1 }),
     };
 
     mockConnection = {
@@ -110,7 +113,7 @@ describe('PaymentsService & RefundsService', () => {
         FlightBooking: mockBookingModelInstance,
         Booking: mockBookingModelInstance,
       },
-      model: jest.fn().mockReturnValue(mockBookingModelInstance),
+      model: jest.fn<AnyFn>().mockReturnValue(mockBookingModelInstance),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -131,15 +134,15 @@ describe('PaymentsService & RefundsService', () => {
 
     const mockStripe = {
       paymentIntents: {
-        create: jest.fn().mockResolvedValue({ id: 'pi_test_123', client_secret: 'sec_test_123' }),
-        retrieve: jest.fn().mockResolvedValue({ id: 'pi_test_123', status: 'requires_payment_method', client_secret: 'sec_test_123' }),
-        cancel: jest.fn().mockResolvedValue({ id: 'pi_test_123', status: 'canceled' }),
+        create: jest.fn<AnyFn>().mockResolvedValue({ id: 'pi_test_123', client_secret: 'sec_test_123' }),
+        retrieve: jest.fn<AnyFn>().mockResolvedValue({ id: 'pi_test_123', status: 'requires_payment_method', client_secret: 'sec_test_123' }),
+        cancel: jest.fn<AnyFn>().mockResolvedValue({ id: 'pi_test_123', status: 'canceled' }),
       },
       refunds: {
-        create: jest.fn().mockResolvedValue({ id: 're_test_123', status: 'succeeded' }),
+        create: jest.fn<AnyFn>().mockResolvedValue({ id: 're_test_123', status: 'succeeded' }),
       },
       webhooks: {
-        constructEvent: jest.fn(),
+        constructEvent: jest.fn<AnyFn>(),
       },
     };
     (service as any).stripe = mockStripe;
@@ -235,7 +238,7 @@ describe('PaymentsService & RefundsService', () => {
       status: 'failed',
       stripePaymentIntentId: 'pi_old',
       attempts: 1,
-      save: jest.fn(),
+      save: jest.fn<AnyFn>(),
     });
 
     await expect(service.retry(paymentId.toString(), user)).rejects.toThrow(BadRequestException);

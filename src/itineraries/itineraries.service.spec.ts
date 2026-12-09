@@ -1,4 +1,7 @@
 import { jest } from '@jest/globals';
+
+// Untyped mocks: lets mockResolvedValue/mockReturnValue accept any value.
+type AnyFn = (...args: any[]) => any;
 import { Test, TestingModule } from '@nestjs/testing';
 import { getModelToken } from '@nestjs/mongoose';
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
@@ -58,26 +61,26 @@ describe('ItinerariesService', () => {
           budgets: [],
         },
       ],
-      save: jest.fn().mockImplementation(function (this: any) {
+      save: jest.fn<AnyFn>().mockImplementation(function (this: any) {
         return Promise.resolve(this);
       }),
-      deleteOne: jest.fn().mockResolvedValue({ deletedCount: 1 }),
+      deleteOne: jest.fn<AnyFn>().mockResolvedValue({ deletedCount: 1 }),
     };
 
     mockItineraryModel = {
-      findById: jest.fn().mockImplementation((id: any) => {
+      findById: jest.fn<AnyFn>().mockImplementation((id: any) => {
         if (id.toString() === itineraryId) return Promise.resolve(mockItineraryDoc);
         return Promise.resolve(null);
       }),
-      findOne: jest.fn().mockResolvedValue(null),
-      create: jest.fn().mockImplementation((doc: any) => Promise.resolve({ ...doc, _id: new Types.ObjectId() })),
-      find: jest.fn().mockReturnValue({
-        sort: jest.fn().mockReturnThis(),
-        skip: jest.fn().mockReturnThis(),
-        limit: jest.fn().mockReturnThis(),
-        select: jest.fn().mockResolvedValue([mockItineraryDoc]),
+      findOne: jest.fn<AnyFn>().mockResolvedValue(null),
+      create: jest.fn<AnyFn>().mockImplementation((doc: any) => Promise.resolve({ ...doc, _id: new Types.ObjectId() })),
+      find: jest.fn<AnyFn>().mockReturnValue({
+        sort: jest.fn<AnyFn>().mockReturnThis(),
+        skip: jest.fn<AnyFn>().mockReturnThis(),
+        limit: jest.fn<AnyFn>().mockReturnThis(),
+        select: jest.fn<AnyFn>().mockResolvedValue([mockItineraryDoc]),
       }),
-      countDocuments: jest.fn().mockResolvedValue(1),
+      countDocuments: jest.fn<AnyFn>().mockResolvedValue(1),
     };
 
     const module: TestingModule = await Test.createTestingModule({
@@ -201,7 +204,7 @@ describe('ItinerariesService', () => {
     mockItineraryModel.findById.mockResolvedValueOnce(srcDoc);
     mockItineraryModel.create.mockImplementationOnce(async (data: any) => {
       clonedDoc = new LocalItineraryModel(data);
-      clonedDoc.save = jest.fn().mockResolvedValue(clonedDoc);
+      clonedDoc.save = jest.fn<AnyFn>().mockResolvedValue(clonedDoc);
       return clonedDoc;
     });
     mockItineraryModel.findOne.mockImplementationOnce(async () => clonedDoc);
@@ -245,8 +248,8 @@ describe('ItinerariesService', () => {
         { dayNumber: 3, date: new Date('2026-07-03'), city: 'Venice', activities: [{ title: 'A3', images: [{ url: `/uploads/itineraries/${f3}`, filename: f3 }] }], budgets: [] },
       ],
     });
-    doc.save = jest.fn().mockResolvedValue(doc) as any;
-    doc.deleteOne = jest.fn().mockResolvedValue({ deletedCount: 1 }) as any;
+    doc.save = jest.fn<AnyFn>().mockResolvedValue(doc) as any;
+    doc.deleteOne = jest.fn<AnyFn>().mockResolvedValue({ deletedCount: 1 }) as any;
     mockItineraryModel.findById.mockResolvedValue(doc);
     mockItineraryModel.findOne.mockResolvedValue(doc);
 
