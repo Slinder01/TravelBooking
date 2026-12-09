@@ -47,17 +47,19 @@ const emptySubscribe = () => () => {};
 function getPortalItems(user?: SessionUser | null): NavigationItem[] {
   if (!user?.role) {
     return [
-      { label: "Sign In", href: "/login", comingSoon: true },
-      { label: "Create Account", href: "/register", comingSoon: true },
+      { label: "Sign In", href: "/login" },
+      { label: "Create Account", href: "/login?mode=register" },
       { label: "Travel Assurance", href: "/#assurance" },
     ];
   }
   const base: NavigationItem[] = [
     { label: "My Bookings & E-Tickets", href: "/bookings/flights" },
     { label: "My Itineraries", comingSoon: true },
-    { label: "Profile", comingSoon: true },
+    { label: "Profile & security", href: "/account" },
   ];
-  if (user.role === "AIRLINE_MODERATOR" || user.role === "ADMINISTRATOR") {
+  if (user.role === "ADMINISTRATOR") {
+    base.unshift({ label: "Administration", href: "/admin" });
+  } else if (user.role === "AIRLINE_MODERATOR") {
     base.unshift({ label: "Airline Dashboard", href: "/moderator/airline" });
   } else if (user.role === "HOTEL_MODERATOR") {
     base.unshift({ label: "Hotel Dashboard", comingSoon: true });
