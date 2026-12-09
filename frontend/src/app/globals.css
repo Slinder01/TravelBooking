@@ -1,0 +1,452 @@
+@import "tailwindcss";
+@import "lenis/dist/lenis.css";
+
+:root {
+  --background: #ffffff;
+  --foreground: #000d10;
+
+  /* Voya Editorial Palette (DESIGN.md) */
+  --ink: #000d10;
+  --ink-hover: #303131;
+  --terracotta: #bc7155;
+  --cloud-blue: #d3e3f2;
+  --sea-blue: #8aadb2;
+  --midnight: #151623;
+  --media-dark: #0f0f1c;
+  --muted: #8e8e95;
+  --rule: #d5d3d4;
+  --panel-gray: #f0f0f0;
+  --surface-muted: #f0f0f0;
+  --card-bg: #ffffff;
+  --accent: #bc7155;
+
+  /* Booking Status Tokens (DESIGN.md) */
+  --status-hold: #bc7155;
+  --status-hold-bg: #f9f1ee;
+  --status-confirmed: #1f4e46;
+  --status-confirmed-bg: #eaf2f0;
+  --status-alert: #8c2d2d;
+  --status-alert-bg: #f9ebeb;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-ink: var(--ink);
+  --color-terracotta: var(--terracotta);
+  --color-cloud-blue: var(--cloud-blue);
+  --color-sea-blue: var(--sea-blue);
+  --color-midnight: var(--midnight);
+  --color-media-dark: var(--media-dark);
+  --color-muted: var(--muted);
+  --color-rule: var(--rule);
+  --color-panel-gray: var(--panel-gray);
+  --color-card-bg: var(--card-bg);
+  --color-accent: var(--accent);
+  --font-sans: "HelveticaNowDisplay", var(--font-hanken-grotesk), "Hanken Grotesk", Arial, sans-serif;
+  --font-mono: "HelveticaNowDisplay", var(--font-hanken-grotesk), "Hanken Grotesk", Arial, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom scrollbar for flight search lists */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d5d3d4;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8e8e95;
+}
+
+/* Hide Next.js dev portal overlays from interfering with review captures */
+nextjs-portal {
+  display: none !important;
+}
+
+/* ============================================================================
+   Voya Editorial Notification System (Sonner unstyled overrides)
+   ============================================================================ */
+@keyframes voya-toast-drain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+[data-sonner-toast].voya-toast {
+  --toast-accent: var(--midnight);
+  --toast-border: rgba(0, 13, 16, 0.16);
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 14px 14px 16px 14px;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  border: 1px solid var(--toast-border);
+  border-radius: 0 0 18px 0;
+  box-shadow: 0 14px 34px -14px rgba(0, 13, 16, 0.18), 0 2px 6px -2px rgba(0, 13, 16, 0.06);
+  overflow: hidden;
+}
+
+[data-sonner-toast].voya-toast::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background: var(--toast-accent);
+  opacity: 0.7;
+  transform-origin: left center;
+  animation: voya-toast-drain 4200ms linear forwards;
+  pointer-events: none;
+}
+
+[data-sonner-toaster]:hover [data-sonner-toast].voya-toast::after,
+[data-sonner-toast].voya-toast:hover::after {
+  animation-play-state: paused;
+}
+
+[data-sonner-toast][data-type="loading"].voya-toast::after {
+  display: none;
+}
+
+[data-sonner-toast][data-type="success"].voya-toast {
+  --toast-accent: var(--status-confirmed);
+  --toast-border: rgba(31, 78, 70, 0.4);
+}
+
+[data-sonner-toast][data-type="error"].voya-toast {
+  --toast-accent: var(--status-alert);
+  --toast-border: rgba(140, 45, 45, 0.42);
+}
+
+[data-sonner-toast][data-type="warning"].voya-toast {
+  --toast-accent: var(--status-hold);
+  --toast-border: rgba(188, 113, 85, 0.48);
+}
+
+[data-sonner-toast][data-type="info"].voya-toast {
+  --toast-accent: var(--midnight);
+  --toast-border: rgba(21, 22, 35, 0.28);
+}
+
+.voya-toast-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: auto !important;
+  height: auto !important;
+  margin: 0 !important;
+}
+
+.voya-toast-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 0 0 8px 0;
+  flex-shrink: 0;
+}
+
+.voya-toast-badge--success {
+  background: var(--status-confirmed-bg);
+  color: var(--status-confirmed);
+}
+
+.voya-toast-badge--error {
+  background: var(--status-alert-bg);
+  color: var(--status-alert);
+}
+
+.voya-toast-badge--warning {
+  background: var(--status-hold-bg);
+  color: var(--status-hold);
+}
+
+.voya-toast-badge--info,
+.voya-toast-badge--loading {
+  background: var(--panel-gray);
+  color: var(--ink);
+}
+
+.voya-toast-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding-top: 2px;
+}
+
+.voya-toast-title {
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 1.32;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.voya-toast-description {
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.voya-toast-close {
+  order: 99;
+  position: static !important;
+  transform: none !important;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  margin-left: 2px;
+  margin-top: 1px;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: color 150ms ease, background-color 150ms ease, border-color 150ms ease;
+}
+
+.voya-toast-close:hover {
+  color: var(--ink);
+  background: var(--panel-gray);
+  border-color: var(--rule);
+}
+
+.voya-toast-close:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+
+.voya-toast-action {
+  order: 50;
+  align-self: center;
+  flex-shrink: 0;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  background: var(--ink);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  border: 0;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+
+.voya-toast-action:hover {
+  background: var(--ink-hover);
+}
+
+.voya-toast-cancel {
+  order: 49;
+  align-self: center;
+  flex-shrink: 0;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--rule);
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+
+.voya-toast-cancel:hover {
+  color: var(--ink);
+  border-color: var(--ink);
+}
+
+/* ============================================================================
+   Voya Native Page & View Transitions (React 19 <ViewTransition>)
+   ============================================================================ */
+:root {
+  --vt-exit: 140ms;
+  --vt-enter: 240ms;
+  --vt-crossfade: 180ms;
+  --vt-morph: 340ms;
+  --vt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Never swallow user clicks while a view transition overlay animates */
+::view-transition {
+  pointer-events: none;
+}
+
+/* Keep the persistent SiteHeader rock-solid while page content transitions beneath */
+::view-transition-group(voya-site-header) {
+  animation: none;
+  z-index: 100;
+}
+
+::view-transition-old(voya-site-header) {
+  display: none;
+}
+
+::view-transition-new(voya-site-header) {
+  animation: none;
+}
+
+/* Shared element morphs (search console, selected flight carrier header) */
+::view-transition-group(.vt-morph) {
+  animation-duration: var(--vt-morph);
+  animation-timing-function: var(--vt-ease);
+  z-index: 60;
+}
+
+::view-transition-old(.vt-morph),
+::view-transition-new(.vt-morph) {
+  animation-duration: var(--vt-morph);
+  animation-timing-function: var(--vt-ease);
+}
+
+/* Hierarchical Forward Navigation (deeper into booking flow) */
+::view-transition-old(.vt-nav-forward) {
+  animation:
+    var(--vt-exit) ease-in both vt-fade-out,
+    var(--vt-enter) var(--vt-ease) both vt-slide-out-left;
+}
+
+::view-transition-new(.vt-nav-forward) {
+  animation:
+    var(--vt-enter) ease-out 70ms both vt-fade-in,
+    var(--vt-enter) var(--vt-ease) both vt-slide-in-right;
+}
+
+/* Hierarchical Back Navigation (returning to previous layer) */
+::view-transition-old(.vt-nav-back) {
+  animation:
+    var(--vt-exit) ease-in both vt-fade-out,
+    var(--vt-enter) var(--vt-ease) both vt-slide-out-right;
+}
+
+::view-transition-new(.vt-nav-back) {
+  animation:
+    var(--vt-enter) ease-out 70ms both vt-fade-in,
+    var(--vt-enter) var(--vt-ease) both vt-slide-in-left;
+}
+
+/* Calm Lateral / Untyped Page Crossfade (header nav, browser back/forward) */
+::view-transition-old(.vt-page-crossfade) {
+  animation: var(--vt-crossfade) ease-out both vt-fade-out;
+}
+
+::view-transition-new(.vt-page-crossfade) {
+  animation: var(--vt-crossfade) ease-out both vt-fade-in;
+}
+
+/* Async Suspense Skeleton -> Resolved Content Reveal */
+::view-transition-old(.vt-skeleton-out) {
+  animation:
+    130ms ease-out both vt-fade-out,
+    130ms ease-out both vt-drop-out;
+}
+
+::view-transition-new(.vt-content-in) {
+  animation:
+    220ms ease-out 80ms both vt-fade-in,
+    260ms var(--vt-ease) both vt-rise-in;
+}
+
+@keyframes vt-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes vt-fade-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes vt-slide-out-left {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-24px);
+  }
+}
+
+@keyframes vt-slide-in-right {
+  from {
+    transform: translateX(24px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes vt-slide-out-right {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(24px);
+  }
+}
+
+@keyframes vt-slide-in-left {
+  from {
+    transform: translateX(-24px);
+  }
+  to {
+    transform: translateX(0);
+  }
+}
+
+@keyframes vt-drop-out {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(6px);
+  }
+}
+
+@keyframes vt-rise-in {
+  from {
+    transform: translateY(10px);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
