@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ItinerariesService } from './itineraries.service';
+import { ItineraryTravelSearchService } from './itinerary-travel-search.service';
 import * as D from './dto/itinerary.dto';
 import { CurrentUser } from '../common/decorators/current-user/current-user.decorator';
 import type { AuthUser } from '../common/auth-user';
@@ -9,7 +10,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth/jwt-auth.guard';
 @ApiTags('Itineraries')
 @Controller('itineraries')
 export class ItinerariesController {
-  constructor(private svc: ItinerariesService) {}
+  constructor(private svc: ItinerariesService, private travel: ItineraryTravelSearchService) {}
 
   // ---- PUBLIC (no guard) -- declared first ----
   @Get('public/search') publicSearch(@Query() q: D.PublicSearchItinerariesDto) { return this.svc.publicSearch(q); }
@@ -33,4 +34,12 @@ export class ItinerariesController {
   @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Post(':id/transport-costs') addTransport(@Param('id') id: string, @Body() d: D.TransportCostDto, @CurrentUser() u: AuthUser) { return this.svc.addTransport(id, d, u); }
   @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Get(':id/budget-summary') summary(@Param('id') id: string, @Query('currency') c: string = 'USD', @CurrentUser() u: AuthUser) { return this.svc.budgetSummary(id, c, u); }
   @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Post(':id/clone') clone(@Param('id') id: string, @CurrentUser() u: AuthUser) { return this.svc.clone(id, u); }
+
+  @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Get(':id/hotels')
+  @ApiOperation({ summary: 'Search hotels for each city stay of the itinerary (ITN-25)' })
+  hotels(@Param('id') id: string, @Query() q: D.ItineraryHotelSearchDto, @CurrentUser() u: AuthUser) { return this.travel.searchHotels(id, q, u); }
+
+  @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Get(':id/flights')
+  @ApiOperation({ summary: 'Search flights between consecutive itinerary cities (ITN-26)' })
+  flights(@Param('id') id: string, @Query() q: D.ItineraryFlightSearchDto, @CurrentUser() u: AuthUser) { return this.travel.searchFlights(id, q, u); }
 }

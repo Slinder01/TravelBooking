@@ -18,6 +18,8 @@ import {
   Min,
 } from 'class-validator';
 import { BUDGET_CATEGORIES } from '../schemas/itinerary.schema';
+import { CabinClass } from '../../flights/schemas/flight.schema';
+import { FlightSortBy } from '../../flights/dtos/search-flights.dto';
 
 export class CreateItineraryDto {
   @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(120) title: string;
@@ -93,3 +95,48 @@ export class TransportCostDto {
   @ApiProperty() @IsString() @Length(3, 3) currency: string;
 }
 export class UpdateTransportCostDto extends PartialType(TransportCostDto) {}
+
+/** ITN-25: hotel search from itinerary context. City and dates come from the itinerary days. */
+export class ItineraryHotelSearchDto {
+  @ApiPropertyOptional({ description: 'Only search this itinerary city (default: every city stay)' })
+  @IsOptional() @IsString() @IsNotEmpty() city?: string;
+
+  @ApiPropertyOptional({ example: 2 })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) guests?: number;
+
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) rooms?: number;
+
+  @ApiPropertyOptional({ example: 50 })
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) minPrice?: number;
+
+  @ApiPropertyOptional({ example: 300 })
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) maxPrice?: number;
+
+  @ApiPropertyOptional({ example: 4 })
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(1) @Max(5) minRating?: number;
+
+  @ApiPropertyOptional({ enum: ['rating'] })
+  @IsOptional() @IsIn(['rating']) sortBy?: string;
+}
+
+/** ITN-26: flight search between consecutive itinerary cities. Route and dates come from the itinerary days. */
+export class ItineraryFlightSearchDto {
+  @ApiPropertyOptional({ example: 1, default: 1 })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(9) passengers?: number;
+
+  @ApiPropertyOptional({ enum: CabinClass })
+  @IsOptional() @IsEnum(CabinClass) cabinClass?: CabinClass;
+
+  @ApiPropertyOptional({ example: 100 })
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) minPrice?: number;
+
+  @ApiPropertyOptional({ example: 800 })
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) maxPrice?: number;
+
+  @ApiPropertyOptional({ example: 'MS', description: 'Airline IATA code or id' })
+  @IsOptional() @IsString() airline?: string;
+
+  @ApiPropertyOptional({ enum: FlightSortBy, default: FlightSortBy.PRICE })
+  @IsOptional() @IsEnum(FlightSortBy) sortBy?: FlightSortBy;
+}
