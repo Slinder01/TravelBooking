@@ -1,11 +1,11 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { HotelBookingPanel } from "@/components/hotels/hotel-booking-panel";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import {
   fetchAvailableRoomsServer,
   fetchHotelByIdServer,
 } from "@/lib/hotels-server";
-import { HotelRoom } from "@/types/hotels";
 
 type RawParams = { id: string };
 type RawSearchParams = Record<string, string | string[] | undefined>;
@@ -13,14 +13,6 @@ type RawSearchParams = Record<string, string | string[] | undefined>;
 function readParam(params: RawSearchParams, key: string): string | undefined {
   const val = params[key];
   return Array.isArray(val) ? val[0] : val;
-}
-
-function getRoomLabel(room: HotelRoom, index: number): string {
-  return room.name || room.roomType || `Room ${index + 1}`;
-}
-
-function getRoomOccupancy(room: HotelRoom): number | undefined {
-  return room.maxOccupancy ?? room.capacity;
 }
 
 async function HotelDetailLoader({
@@ -127,39 +119,13 @@ async function HotelDetailLoader({
             </p>
           </div>
         ) : (
-          <div className="space-y-4">
-            {roomsToDisplay.map((room, index) => {
-              const occupancy = getRoomOccupancy(room);
-              return (
-                <article
-                  key={room._id || `${getRoomLabel(room, index)}-${index}`}
-                  className="border border-[var(--rule)] bg-[var(--panel-gray)] p-6 rounded-none rounded-br-[25px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-                >
-                  <div className="space-y-1">
-                    <h3 className="text-lg font-normal">
-                      {getRoomLabel(room, index)}
-                    </h3>
-                    {room.description && (
-                      <p className="text-sm text-[var(--muted)]">
-                        {room.description}
-                      </p>
-                    )}
-                    {typeof occupancy === "number" && (
-                      <p className="text-sm tabular-nums">
-                        Max Guests: {occupancy}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="text-left sm:text-right tabular-nums">
-                    <p className="text-lg">
-                      ${Number(room.pricePerNight).toLocaleString()} / night
-                    </p>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+          <HotelBookingPanel
+            hotelId={hotel._id || id}
+            hotelName={hotel.name}
+            checkIn={checkIn}
+            checkOut={checkOut}
+            rooms={roomsToDisplay}
+          />
         )}
       </div>
     </section>
