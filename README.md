@@ -1,3 +1,40 @@
+## Voya — Travel Planning & Booking Platform
+
+Full-stack NestJS 12 + MongoDB Atlas backend (`src/`) and Next.js 16 + Tailwind CSS v4 frontend (`frontend/`).
+
+### Environment Setup
+1. Copy root `.env.example` to `.env` (set `MONGO_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `PORT=3001`, `FRONTEND_URL=http://localhost:3000`, and `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET` for Stripe test mode).
+2. Copy `frontend/.env.example` to `frontend/.env.local` (set `BACKEND_URL=http://localhost:3001` and `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`).
+3. Keep `ALLOW_DIAGNOSTIC_GUEST_BOOKING=false` outside local diagnostics (`NODE_ENV=production` requires HTTPS for secure auth cookies).
+
+### Running Locally
+```bash
+# Install workspace dependencies
+pnpm install
+pnpm --dir frontend install
+
+# Backend API & Swagger (http://localhost:3001/api)
+pnpm run start:dev
+
+# Frontend App (http://localhost:3000)
+pnpm --dir frontend run dev
+```
+
+### Verification Commands
+```bash
+# Backend tests, lint, and build
+pnpm test
+pnpm run lint
+pnpm run build
+
+# Frontend typecheck, lint, and production build
+pnpm --dir frontend exec tsc --noEmit
+pnpm --dir frontend run lint
+pnpm --dir frontend run build
+```
+
+---
+
 <p align="center">
   <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
 </p>

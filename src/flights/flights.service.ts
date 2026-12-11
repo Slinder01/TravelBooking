@@ -3,7 +3,9 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types, isValidObjectId } from 'mongoose';
@@ -13,6 +15,11 @@ import {
   FlightDocument,
   FlightStatus,
 } from './schemas/flight.schema';
+import {
+  FlightBooking,
+  FlightBookingDocument,
+  FlightBookingStatus,
+} from '../flight-bookings/schemas/flight-booking.schema';
 import { CreateFlightDto } from './dtos/create-flight.dto';
 import { UpdateFlightDto } from './dtos/update-flight.dto';
 import { CabinInventoryDto } from './dtos/cabin-inventory.dto';
@@ -30,11 +37,16 @@ import {
 
 @Injectable()
 export class FlightsService {
+  private readonly logger = new Logger(FlightsService.name);
+
   constructor(
     @InjectModel(Flight.name)
     private readonly flightModel: Model<FlightDocument>,
     private readonly airlinesService: AirlinesService,
     private readonly airportsService: AirportsService,
+    @Optional()
+    @InjectModel(FlightBooking.name)
+    private readonly flightBookingModel?: Model<FlightBookingDocument>,
   ) {}
 
   async create(
@@ -235,7 +247,7 @@ export class FlightsService {
       .findById(id)
       .populate(
         'airlineId',
-        'name iataCode logoUrl baggagePolicy cancellationPolicy',
+        'name iataCode logoUrl baggagePolicy cancellationPolicy isActive',
       )
       .populate('departureAirportId', 'name city country timeZone')
       .populate('arrivalAirportId', 'name city country timeZone')
@@ -320,17 +332,42 @@ export class FlightsService {
       }
     }
 
-    flight.departureTimeLocal = newDepLocal;
-    flight.arrivalTimeLocal = newArrLocal;
-    flight.departureTimeUtc = newDepartureUtc;
-    flight.arrivalTimeUtc = newArrivalUtc;
-    flight.departureDateLocal = newDepDateLocal;
+    try {
+      const updated = await this.flightModel
+        .findOneAndUpdate(
+          {
+            _id: flight._id,
+            status: FlightStatus.SCHEDULED,
+            departureTimeUtc: { $gt: new Date() },
+          },
+          {
+            $set: {
+              departureTimeLocal: newDepLocal,
+              arrivalTimeLocal: newArrLocal,
+              departureTimeUtc: newDepartureUtc,
+              arrivalTimeUtc: newArrivalUtc,
+              departureDateLocal: newDepDateLocal,
+            },
+          },
+          { returnDocument: 'after' },
+        )
+        .exec();
 
-    return this.saveWithDuplicateGuard(
-      flight,
-      flight.airlineId.toString(),
-      newDepDateLocal,
-    );
+      if (!updated) {
+        throw new BadRequestException(
+          'Flight status changed concurrently or has already departed',
+        );
+      }
+
+      return updated;
+    } catch (error: any) {
+      if (error?.code === 11000) {
+        throw new ConflictException(
+          `Flight '${flight.flightNumber}' already exists for airline '${flight.airlineId.toString()}' on departure date ${newDepDateLocal}`,
+        );
+      }
+      throw error;
+    }
   }
 
   /**
@@ -371,6 +408,8 @@ export class FlightsService {
       );
     }
 
+    await this.cascadeCancelFlightBookings(updated._id);
+
     return updated;
   }
 
@@ -390,6 +429,15 @@ export class FlightsService {
       );
     }
 
+    if (
+      flight.departureTimeUtc &&
+      new Date(flight.departureTimeUtc).getTime() <= Date.now()
+    ) {
+      throw new BadRequestException(
+        'Cannot modify cabins on a flight that has already departed',
+      );
+    }
+
     const exists = flight.cabins.some((c) => c.cabinClass === dto.cabinClass);
     if (exists) {
       throw new ConflictException(
@@ -402,6 +450,7 @@ export class FlightsService {
         {
           _id: flight._id,
           status: FlightStatus.SCHEDULED,
+          departureTimeUtc: { $gt: new Date() },
           'cabins.cabinClass': { $ne: dto.cabinClass },
         },
         {
@@ -444,6 +493,15 @@ export class FlightsService {
     if (flight.status !== FlightStatus.SCHEDULED) {
       throw new BadRequestException(
         `Cannot modify cabins on a '${flight.status}' flight`,
+      );
+    }
+
+    if (
+      flight.departureTimeUtc &&
+      new Date(flight.departureTimeUtc).getTime() <= Date.now()
+    ) {
+      throw new BadRequestException(
+        'Cannot modify cabins on a flight that has already departed',
       );
     }
 
@@ -500,6 +558,7 @@ export class FlightsService {
     const filter: Record<string, unknown> = {
       _id: flight._id,
       status: FlightStatus.SCHEDULED,
+      departureTimeUtc: { $gt: new Date() },
       'cabins.cabinClass': cabin.cabinClass,
     };
 
@@ -732,6 +791,49 @@ export class FlightsService {
     );
   }
 
+  async findManagedFlights(
+    currentUser: AuthenticatedUser,
+    airlineIdParam?: string,
+    statusParam?: string,
+  ): Promise<{ airline: any; flights: FlightDocument[] }> {
+    let targetAirlineId: string;
+
+    if (currentUser.role === UserRole.AIRLINE_MODERATOR) {
+      if (!currentUser.airlineId) {
+        throw new ForbiddenException('No airline assigned to moderator account');
+      }
+      targetAirlineId = currentUser.airlineId;
+    } else if (currentUser.role === UserRole.ADMINISTRATOR) {
+      if (airlineIdParam) {
+        targetAirlineId = airlineIdParam;
+      } else {
+        const allAirlines = await this.airlinesService.findAll();
+        if (!allAirlines || allAirlines.length === 0) {
+          return { airline: null, flights: [] };
+        }
+        targetAirlineId = allAirlines[0]._id.toString();
+      }
+    } else {
+      throw new ForbiddenException('Insufficient permissions');
+    }
+
+    const airline = await this.airlinesService.findById(targetAirlineId);
+
+    const query: Record<string, any> = {
+      airlineId: new Types.ObjectId(targetAirlineId),
+    };
+    if (statusParam) {
+      query.status = statusParam;
+    }
+
+    const flights = await this.flightModel
+      .find(query)
+      .sort({ departureTimeUtc: -1 })
+      .exec();
+
+    return { airline, flights };
+  }
+
   private resolveAirlineId(
     dtoAirlineId: string | undefined,
     currentUser: AuthenticatedUser,
@@ -782,6 +884,127 @@ export class FlightsService {
       }
       throw error;
     }
+  }
+
+  private async cascadeCancelFlightBookings(
+    flightId: Types.ObjectId,
+  ): Promise<void> {
+    if (!this.flightBookingModel) {
+      return;
+    }
+
+    const activeBookings = await this.flightBookingModel
+      .find({
+        $or: [{ flightId }, { returnFlightId: flightId }],
+        status: {
+          $in: [
+            FlightBookingStatus.HELD,
+            FlightBookingStatus.PENDING_PAYMENT,
+            FlightBookingStatus.CONFIRMED,
+          ],
+        },
+      })
+      .exec();
+
+    for (const candidate of activeBookings) {
+      try {
+        const seatField: 'heldSeats' | 'bookedSeats' =
+          candidate.status === FlightBookingStatus.CONFIRMED
+            ? 'bookedSeats'
+            : 'heldSeats';
+        const refundAmount =
+          candidate.status === FlightBookingStatus.CONFIRMED
+            ? (candidate.priceBreakdown?.totalPrice ?? 0)
+            : 0;
+
+        const cancelled = await this.flightBookingModel
+          .findOneAndUpdate(
+            { _id: candidate._id, status: candidate.status },
+            {
+              $set: {
+                status: FlightBookingStatus.CANCELLED,
+                cancelledAt: new Date(),
+                cancellationReason: 'Flight cancelled by airline',
+                refundAmount,
+              },
+            },
+            { new: true },
+          )
+          .exec();
+
+        if (!cancelled) {
+          continue;
+        }
+
+        const releaseOps: Array<Promise<unknown>> = [
+          this.releaseBookingSeatsOnFlight(
+            cancelled.flightId.toString(),
+            cancelled.cabinClass,
+            cancelled.passengerCount,
+            seatField,
+          ),
+        ];
+
+        if (cancelled.returnFlightId && cancelled.returnCabinClass) {
+          releaseOps.push(
+            this.releaseBookingSeatsOnFlight(
+              cancelled.returnFlightId.toString(),
+              cancelled.returnCabinClass,
+              cancelled.passengerCount,
+              seatField,
+            ),
+          );
+        }
+
+        const results = await Promise.allSettled(releaseOps);
+        for (const result of results) {
+          if (result.status === 'rejected') {
+            this.logger.error(
+              `Failed to release ${seatField} while cancelling booking ${cancelled._id.toString()}`,
+              result.reason instanceof Error
+                ? result.reason.stack
+                : String(result.reason),
+            );
+          }
+        }
+      } catch (error: unknown) {
+        this.logger.error(
+          `Failed to cascade-cancel booking ${candidate._id.toString()} on flight ${flightId.toString()}`,
+          error instanceof Error ? error.stack : String(error),
+        );
+      }
+    }
+  }
+
+  private async releaseBookingSeatsOnFlight(
+    flightId: string,
+    cabinClass: CabinClass,
+    count: number,
+    field: 'heldSeats' | 'bookedSeats',
+  ): Promise<void> {
+    if (!isValidObjectId(flightId) || count <= 0) {
+      return;
+    }
+
+    await this.flightModel
+      .findOneAndUpdate(
+        {
+          _id: new Types.ObjectId(flightId),
+          cabins: {
+            $elemMatch: {
+              cabinClass,
+              [field]: { $gte: count },
+            },
+          },
+        },
+        {
+          $inc: { [`cabins.$[target].${field}`]: -count },
+        },
+        {
+          arrayFilters: [{ 'target.cabinClass': cabinClass }],
+        },
+      )
+      .exec();
   }
 
   private validateCabinCategories(cabins: { cabinClass: string }[]): void {

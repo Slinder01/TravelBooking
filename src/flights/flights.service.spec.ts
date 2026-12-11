@@ -8,6 +8,10 @@ import {
 import { Types } from 'mongoose';
 import { FlightsService } from './flights.service';
 import { CabinClass, Flight, FlightStatus } from './schemas/flight.schema';
+import {
+  FlightBooking,
+  FlightBookingStatus,
+} from '../flight-bookings/schemas/flight-booking.schema';
 import { localToUtc } from './utils/timezone.util';
 import { AirlinesService } from '../airlines/airlines.service';
 import { AirportsService } from '../airports/airports.service';
@@ -19,6 +23,7 @@ import { FlightSortBy, SearchFlightsDto } from './dtos/search-flights.dto';
 describe('FlightsService', () => {
   let service: FlightsService;
   let mockFlightModel: any;
+  let mockBookingModel: any;
   let mockAirlinesService: any;
   let mockAirportsService: any;
 
@@ -67,8 +72,8 @@ describe('FlightsService', () => {
     flightNumber: 'MS777',
     departureAirportIata: 'CAI',
     arrivalAirportIata: 'BER',
-    departureTimeLocal: '2026-12-01T14:30:00',
-    arrivalTimeLocal: '2026-12-01T18:45:00',
+    departureTimeLocal: '2028-12-01T14:30:00',
+    arrivalTimeLocal: '2028-12-01T18:45:00',
     cabins: [
       {
         cabinClass: CabinClass.ECONOMY,
@@ -97,8 +102,16 @@ describe('FlightsService', () => {
     mockFlightModel.find = jest.fn();
     mockFlightModel.findOneAndUpdate = jest.fn();
 
+    mockBookingModel = {
+      find: jest.fn().mockReturnValue({
+        exec: jest.fn().mockResolvedValue([]),
+      }),
+      findOneAndUpdate: jest.fn(),
+    };
+
     mockAirlinesService = {
       findById: jest.fn().mockResolvedValue(mockAirline),
+      findAll: jest.fn().mockResolvedValue([mockAirline]),
     };
 
     mockAirportsService = {
@@ -115,6 +128,10 @@ describe('FlightsService', () => {
         {
           provide: getModelToken(Flight.name),
           useValue: mockFlightModel,
+        },
+        {
+          provide: getModelToken(FlightBooking.name),
+          useValue: mockBookingModel,
         },
         {
           provide: AirlinesService,
@@ -145,12 +162,12 @@ describe('FlightsService', () => {
       expect(result.departureAirportIata).toBe('CAI');
       expect(result.arrivalAirportIata).toBe('BER');
       expect(result.status).toBe(FlightStatus.SCHEDULED);
-      expect(result.departureDateLocal).toBe('2026-12-01');
+      expect(result.departureDateLocal).toBe('2028-12-01');
 
       // Cairo is UTC+2 in winter, so 14:30 local is 12:30 UTC
-      expect(result.departureTimeUtc.toISOString()).toBe('2026-12-01T12:30:00.000Z');
+      expect(result.departureTimeUtc.toISOString()).toBe('2028-12-01T12:30:00.000Z');
       // Berlin is UTC+1 in winter, so 18:45 local is 17:45 UTC
-      expect(result.arrivalTimeUtc.toISOString()).toBe('2026-12-01T17:45:00.000Z');
+      expect(result.arrivalTimeUtc.toISOString()).toBe('2028-12-01T17:45:00.000Z');
 
       // Check cabins initialized with 0 booked and 0 held
       expect(result.cabins).toHaveLength(2);
@@ -187,8 +204,8 @@ describe('FlightsService', () => {
     it('should reject when arrival is not after departure in UTC', async () => {
       const invalidDto: CreateFlightDto = {
         ...sampleValidDto,
-        departureTimeLocal: '2026-12-01T18:00:00',
-        arrivalTimeLocal: '2026-12-01T10:00:00', // Arrival earlier than departure
+        departureTimeLocal: '2028-12-01T18:00:00',
+        arrivalTimeLocal: '2028-12-01T10:00:00', // Arrival earlier than departure
       };
 
       await expect(service.create(invalidDto, mockModeratorUser)).rejects.toThrow(
@@ -268,8 +285,8 @@ describe('FlightsService', () => {
     it('should reject flight scheduling with invalid clock times (e.g. 25:00:00)', async () => {
       const invalidTimeDto: CreateFlightDto = {
         ...sampleValidDto,
-        departureTimeLocal: '2026-12-01T25:00:00',
-        arrivalTimeLocal: '2026-12-01T28:00:00',
+        departureTimeLocal: '2028-12-01T25:00:00',
+        arrivalTimeLocal: '2028-12-01T28:00:00',
       };
 
       await expect(service.create(invalidTimeDto, mockModeratorUser)).rejects.toThrow(
@@ -290,11 +307,11 @@ describe('FlightsService', () => {
       },
       departureAirportIata: 'CAI',
       arrivalAirportIata: 'BER',
-      departureDateLocal: '2026-12-01',
-      departureTimeLocal: '2026-12-01T14:30:00',
-      arrivalTimeLocal: '2026-12-01T18:45:00',
-      departureTimeUtc: new Date('2026-12-01T12:30:00.000Z'),
-      arrivalTimeUtc: new Date('2026-12-01T17:45:00.000Z'),
+      departureDateLocal: '2028-12-01',
+      departureTimeLocal: '2028-12-01T14:30:00',
+      arrivalTimeLocal: '2028-12-01T18:45:00',
+      departureTimeUtc: new Date('2028-12-01T12:30:00.000Z'),
+      arrivalTimeUtc: new Date('2028-12-01T17:45:00.000Z'),
       status: FlightStatus.SCHEDULED,
       cabins: [
         {
@@ -328,7 +345,7 @@ describe('FlightsService', () => {
       const query: SearchFlightsDto = {
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
         passengers: 2,
       };
 
@@ -355,7 +372,7 @@ describe('FlightsService', () => {
       const query: SearchFlightsDto = {
         origin: 'cai',
         destination: 'ber',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
         passengers: 3,
         cabinClass: CabinClass.BUSINESS,
       };
@@ -392,7 +409,7 @@ describe('FlightsService', () => {
       const query: SearchFlightsDto = {
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
         passengers: 1,
       };
 
@@ -404,7 +421,7 @@ describe('FlightsService', () => {
       const invalidQuery: SearchFlightsDto = {
         origin: 'CAI',
         destination: 'cai',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
       };
 
       await expect(service.search(invalidQuery)).rejects.toThrow(BadRequestException);
@@ -431,15 +448,15 @@ describe('FlightsService', () => {
         ...mockFlightDoc,
         _id: new Types.ObjectId(),
         flightNumber: 'MS777',
-        departureTimeUtc: new Date('2026-12-01T12:00:00.000Z'),
-        arrivalTimeUtc: new Date('2026-12-01T16:00:00.000Z'), // 240 mins
+        departureTimeUtc: new Date('2028-12-01T12:00:00.000Z'),
+        arrivalTimeUtc: new Date('2028-12-01T16:00:00.000Z'), // 240 mins
       };
       const flight2 = {
         ...mockFlightDoc,
         _id: new Types.ObjectId(),
         flightNumber: 'MS888',
-        departureTimeUtc: new Date('2026-12-01T12:00:00.000Z'),
-        arrivalTimeUtc: new Date('2026-12-01T15:00:00.000Z'), // 180 mins
+        departureTimeUtc: new Date('2028-12-01T12:00:00.000Z'),
+        arrivalTimeUtc: new Date('2028-12-01T15:00:00.000Z'), // 180 mins
       };
 
       mockFlightModel.find.mockReturnValue({
@@ -451,7 +468,7 @@ describe('FlightsService', () => {
       const query: SearchFlightsDto = {
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
         sortBy: FlightSortBy.DURATION,
       };
 
@@ -479,7 +496,7 @@ describe('FlightsService', () => {
       const query: SearchFlightsDto = {
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
       };
 
       const results = await service.search(query);
@@ -493,11 +510,11 @@ describe('FlightsService', () => {
         airlineId: { name: 'EgyptAir', iataCode: 'MS', isActive: true },
         departureAirportIata: 'CAI',
         arrivalAirportIata: 'BER',
-        departureTimeLocal: '2026-12-01T10:00:00',
-        arrivalTimeLocal: '2026-12-01T14:00:00',
-        departureTimeUtc: new Date('2026-12-01T08:00:00.000Z'),
-        arrivalTimeUtc: new Date('2026-12-01T13:00:00.000Z'),
-        departureDateLocal: '2026-12-01',
+        departureTimeLocal: '2028-12-01T10:00:00',
+        arrivalTimeLocal: '2028-12-01T14:00:00',
+        departureTimeUtc: new Date('2028-12-01T08:00:00.000Z'),
+        arrivalTimeUtc: new Date('2028-12-01T13:00:00.000Z'),
+        departureDateLocal: '2028-12-01',
         status: FlightStatus.SCHEDULED,
         cabins: [
           {
@@ -518,8 +535,8 @@ describe('FlightsService', () => {
         flightNumber: 'MS778-EARLY',
         departureAirportIata: 'BER',
         arrivalAirportIata: 'CAI',
-        departureTimeUtc: new Date('2026-12-01T11:00:00.000Z'), // before 13:00 outbound arrival!
-        arrivalTimeUtc: new Date('2026-12-01T15:00:00.000Z'),
+        departureTimeUtc: new Date('2028-12-01T11:00:00.000Z'), // before 13:00 outbound arrival!
+        arrivalTimeUtc: new Date('2028-12-01T15:00:00.000Z'),
       };
 
       const validSameDayReturn = {
@@ -528,8 +545,8 @@ describe('FlightsService', () => {
         flightNumber: 'MS778',
         departureAirportIata: 'BER',
         arrivalAirportIata: 'CAI',
-        departureTimeUtc: new Date('2026-12-01T16:00:00.000Z'), // after 13:00 outbound arrival
-        arrivalTimeUtc: new Date('2026-12-01T20:00:00.000Z'),
+        departureTimeUtc: new Date('2028-12-01T16:00:00.000Z'), // after 13:00 outbound arrival
+        arrivalTimeUtc: new Date('2028-12-01T20:00:00.000Z'),
       };
 
       mockFlightModel.find
@@ -549,8 +566,8 @@ describe('FlightsService', () => {
       const res = await service.search({
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
-        returnDate: '2026-12-01',
+        departureDate: '2028-12-01',
+        returnDate: '2028-12-01',
       });
 
       expect(res.tripType).toBe('round-trip');
@@ -564,8 +581,8 @@ describe('FlightsService', () => {
         service.search({
           origin: 'CAI',
           destination: 'BER',
-          departureDate: '2026-12-10',
-          returnDate: '2026-12-05',
+          departureDate: '2028-12-10',
+          returnDate: '2028-12-05',
         }),
       ).rejects.toThrow(BadRequestException);
 
@@ -573,7 +590,7 @@ describe('FlightsService', () => {
         service.search({
           origin: 'CAI',
           destination: 'BER',
-          departureDate: '2026-12-10',
+          departureDate: '2028-12-10',
           minPrice: 500,
           maxPrice: 200,
         }),
@@ -587,11 +604,11 @@ describe('FlightsService', () => {
         airlineId: { name: 'EgyptAir', iataCode: 'MS', isActive: true },
         departureAirportIata: 'CAI',
         arrivalAirportIata: 'BER',
-        departureTimeLocal: '2026-12-01T10:00:00',
-        arrivalTimeLocal: '2026-12-01T14:00:00',
-        departureTimeUtc: new Date('2026-12-01T08:00:00.000Z'),
-        arrivalTimeUtc: new Date('2026-12-01T13:00:00.000Z'),
-        departureDateLocal: '2026-12-01',
+        departureTimeLocal: '2028-12-01T10:00:00',
+        arrivalTimeLocal: '2028-12-01T14:00:00',
+        departureTimeUtc: new Date('2028-12-01T08:00:00.000Z'),
+        arrivalTimeUtc: new Date('2028-12-01T13:00:00.000Z'),
+        departureDateLocal: '2028-12-01',
         status: FlightStatus.SCHEDULED,
         cabins: [
           {
@@ -644,7 +661,7 @@ describe('FlightsService', () => {
       const results = await service.search({
         origin: 'CAI',
         destination: 'BER',
-        departureDate: '2026-12-01',
+        departureDate: '2028-12-01',
         minPrice: 200,
         maxPrice: 500,
         airline: 'MS',
@@ -659,40 +676,58 @@ describe('FlightsService', () => {
   describe('Flight & Cabin Management (FLT-04, FLT-05, FLT-06)', () => {
     const flightId = new Types.ObjectId().toString();
 
-    it('updateFlight recalculates UTC timestamps and checks ownership (FLT-05)', async () => {
+    it('updateFlight recalculates UTC timestamps, updates atomically, and checks ownership (FLT-05)', async () => {
       const doc: any = {
         _id: new Types.ObjectId(flightId),
         airlineId: new Types.ObjectId(validAirlineId),
         flightNumber: 'MS777',
         departureAirportIata: 'CAI',
         arrivalAirportIata: 'BER',
-        departureTimeLocal: '2026-12-01T14:30:00',
-        arrivalTimeLocal: '2026-12-01T18:45:00',
-        departureDateLocal: '2026-12-01',
+        departureTimeLocal: '2028-12-01T14:30:00',
+        arrivalTimeLocal: '2028-12-01T18:45:00',
+        departureDateLocal: '2028-12-01',
         status: FlightStatus.SCHEDULED,
-        save: jest.fn().mockImplementation(function (this: any) {
-          return Promise.resolve(this);
-        }),
       };
 
       mockFlightModel.findById.mockReturnValue({
         exec: jest.fn().mockResolvedValue(doc),
       });
+      mockFlightModel.findOneAndUpdate.mockReturnValueOnce({
+        exec: jest.fn().mockResolvedValue({
+          ...doc,
+          departureTimeLocal: '2028-12-01T15:30:00',
+          arrivalTimeLocal: '2028-12-01T19:45:00',
+          departureTimeUtc: localToUtc('2028-12-01T15:30:00', 'Africa/Cairo'),
+          arrivalTimeUtc: localToUtc('2028-12-01T19:45:00', 'Europe/Berlin'),
+        }),
+      });
 
       const updated = await service.updateFlight(
         flightId,
         {
-          departureTimeLocal: '2026-12-01T15:30:00',
-          arrivalTimeLocal: '2026-12-01T19:45:00',
+          departureTimeLocal: '2028-12-01T15:30:00',
+          arrivalTimeLocal: '2028-12-01T19:45:00',
         },
         mockModeratorUser,
       );
 
-      expect(updated.departureTimeLocal).toBe('2026-12-01T15:30:00');
+      expect(updated.departureTimeLocal).toBe('2028-12-01T15:30:00');
       expect(updated.departureTimeUtc).toBeInstanceOf(Date);
+
+      // Concurrent cancellation during updateFlight must reject
+      mockFlightModel.findOneAndUpdate.mockReturnValueOnce({
+        exec: jest.fn().mockResolvedValue(null),
+      });
+      await expect(
+        service.updateFlight(
+          flightId,
+          { departureTimeLocal: '2028-12-01T15:30:00' },
+          mockModeratorUser,
+        ),
+      ).rejects.toThrow(BadRequestException);
     });
 
-    it('cancelFlight transitions Scheduled flight to Cancelled and blocks cross-airline moderator or departed flight (FLT-06)', async () => {
+    it('cancelFlight transitions Scheduled flight to Cancelled, cascades to active bookings, and blocks cross-airline moderator or departed flight (FLT-06)', async () => {
       const otherMod: AuthenticatedUser = {
         ...mockModeratorUser,
         airlineId: otherAirlineId,
@@ -712,14 +747,74 @@ describe('FlightsService', () => {
         ForbiddenException,
       );
 
-      mockFlightModel.findOneAndUpdate.mockReturnValueOnce({
-        exec: jest
-          .fn()
-          .mockResolvedValue({ ...futureDoc, status: FlightStatus.CANCELLED }),
+      const heldBookingId = new Types.ObjectId();
+      const confirmedBookingId = new Types.ObjectId();
+      mockBookingModel.find.mockReturnValueOnce({
+        exec: jest.fn().mockResolvedValue([
+          {
+            _id: heldBookingId,
+            flightId: futureDoc._id,
+            cabinClass: CabinClass.ECONOMY,
+            passengerCount: 2,
+            status: FlightBookingStatus.HELD,
+            priceBreakdown: { totalPrice: 500 },
+          },
+          {
+            _id: confirmedBookingId,
+            flightId: futureDoc._id,
+            cabinClass: CabinClass.BUSINESS,
+            passengerCount: 1,
+            status: FlightBookingStatus.CONFIRMED,
+            priceBreakdown: { totalPrice: 800 },
+          },
+        ]),
       });
+      mockBookingModel.findOneAndUpdate
+        .mockReturnValueOnce({
+          exec: jest.fn().mockResolvedValue({
+            _id: heldBookingId,
+            flightId: futureDoc._id,
+            cabinClass: CabinClass.ECONOMY,
+            passengerCount: 2,
+            status: FlightBookingStatus.CANCELLED,
+            refundAmount: 0,
+          }),
+        })
+        .mockReturnValueOnce({
+          exec: jest.fn().mockResolvedValue({
+            _id: confirmedBookingId,
+            flightId: futureDoc._id,
+            cabinClass: CabinClass.BUSINESS,
+            passengerCount: 1,
+            status: FlightBookingStatus.CANCELLED,
+            refundAmount: 800,
+          }),
+        });
+
+      mockFlightModel.findOneAndUpdate
+        .mockReturnValueOnce({
+          exec: jest
+            .fn()
+            .mockResolvedValue({ ...futureDoc, status: FlightStatus.CANCELLED }),
+        })
+        .mockReturnValue({
+          exec: jest.fn().mockResolvedValue({}),
+        });
 
       const cancelled = await service.cancelFlight(flightId, mockModeratorUser);
       expect(cancelled.status).toBe(FlightStatus.CANCELLED);
+      expect(mockBookingModel.findOneAndUpdate).toHaveBeenCalledTimes(2);
+      expect(mockBookingModel.findOneAndUpdate).toHaveBeenNthCalledWith(
+        2,
+        { _id: confirmedBookingId, status: FlightBookingStatus.CONFIRMED },
+        expect.objectContaining({
+          $set: expect.objectContaining({
+            status: FlightBookingStatus.CANCELLED,
+            refundAmount: 800,
+          }),
+        }),
+        { new: true },
+      );
 
       // Already-departed Scheduled flight must be rejected
       mockFlightModel.findById.mockReturnValueOnce({
@@ -730,6 +825,52 @@ describe('FlightsService', () => {
       });
       await expect(
         service.cancelFlight(flightId, mockModeratorUser),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('addCabin and updateCabin reject already-departed Scheduled flights (FLT-04, FLT-05)', async () => {
+      const departedDoc: any = {
+        _id: new Types.ObjectId(flightId),
+        airlineId: new Types.ObjectId(validAirlineId),
+        flightNumber: 'MS777',
+        status: FlightStatus.SCHEDULED,
+        departureTimeUtc: new Date(Date.now() - 3600 * 1000),
+        cabins: [
+          {
+            cabinClass: CabinClass.ECONOMY,
+            seatCount: 100,
+            price: 250,
+            bookedSeats: 0,
+            heldSeats: 0,
+          },
+        ],
+      };
+
+      mockFlightModel.findById.mockReturnValue({
+        exec: jest.fn().mockResolvedValue(departedDoc),
+      });
+
+      await expect(
+        service.addCabin(
+          flightId,
+          {
+            cabinClass: CabinClass.BUSINESS,
+            seatCount: 20,
+            price: 600,
+            freeBaggageBags: 2,
+            baggageMaxWeightKg: 32,
+          },
+          mockModeratorUser,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      await expect(
+        service.updateCabin(
+          flightId,
+          'Economy',
+          { price: 300 },
+          mockModeratorUser,
+        ),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -813,6 +954,77 @@ describe('FlightsService', () => {
       expect(() =>
         localToUtc('2026-03-29T02:30:00', 'Europe/Berlin'),
       ).toThrow(BadRequestException);
+    });
+  });
+
+  describe('findManagedFlights', () => {
+    it('scopes query to moderator assigned airline and ignores any passed airlineIdParam', async () => {
+      const mockFlightList = [
+        {
+          _id: new Types.ObjectId(),
+          flightNumber: 'MS777',
+          airlineId: new Types.ObjectId(validAirlineId),
+        },
+      ];
+      mockFlightModel.find.mockReturnValueOnce({
+        sort: jest.fn().mockReturnValueOnce({
+          exec: jest.fn().mockResolvedValueOnce(mockFlightList),
+        }),
+      });
+
+      const result = await service.findManagedFlights(
+        mockModeratorUser,
+        otherAirlineId, // should be ignored!
+      );
+
+      expect(result.airline).toEqual(mockAirline);
+      expect(result.flights).toEqual(mockFlightList);
+      expect(mockFlightModel.find).toHaveBeenCalledWith({
+        airlineId: new Types.ObjectId(validAirlineId),
+      });
+    });
+
+    it('throws ForbiddenException if moderator has no assigned airline', async () => {
+      const unassignedMod: AuthenticatedUser = {
+        id: 'mod-no-airline',
+        email: 'unassigned@test.com',
+        role: UserRole.AIRLINE_MODERATOR,
+        airlineId: undefined,
+      };
+
+      await expect(
+        service.findManagedFlights(unassignedMod),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('allows administrator to specify airlineIdParam or falls back to first active airline', async () => {
+      const mockFlightList = [
+        {
+          _id: new Types.ObjectId(),
+          flightNumber: 'LH123',
+          airlineId: new Types.ObjectId(otherAirlineId),
+        },
+      ];
+      mockFlightModel.find.mockReturnValueOnce({
+        sort: jest.fn().mockReturnValueOnce({
+          exec: jest.fn().mockResolvedValueOnce(mockFlightList),
+        }),
+      });
+      mockAirlinesService.findById.mockResolvedValueOnce({
+        ...mockAirline,
+        _id: new Types.ObjectId(otherAirlineId),
+      });
+
+      const result = await service.findManagedFlights(
+        mockAdminUser,
+        otherAirlineId,
+      );
+
+      expect(mockAirlinesService.findById).toHaveBeenCalledWith(otherAirlineId);
+      expect(mockFlightModel.find).toHaveBeenCalledWith({
+        airlineId: new Types.ObjectId(otherAirlineId),
+      });
+      expect(result.flights).toEqual(mockFlightList);
     });
   });
 });

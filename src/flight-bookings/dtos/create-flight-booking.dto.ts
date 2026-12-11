@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   Min,
   registerDecorator,
   ValidateNested,
@@ -101,12 +102,14 @@ export class CreateFlightBookingDto {
   @ApiPropertyOptional({
     example: 10,
     minimum: 0,
+    maximum: 200,
     default: 0,
     description: 'Total extra checked baggage in kg beyond airline allowance',
   })
   @IsOptional()
   @IsNumber()
   @Min(0)
+  @Max(200)
   extraBaggageKg?: number = 0;
 
   @ApiPropertyOptional({

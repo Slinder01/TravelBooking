@@ -40,12 +40,74 @@ Prompt:
 Design and implement the FlightBookings module with embedded Passenger subdocuments, policy/price snapshots, concurrency-safe atomic seat holds with automatic expiration release, passenger & extra-baggage booking creation, booking inspection, e-ticket generation, policy-based cancellations/refunds, and moderator passenger manifest export.
 How the output was used:
 Built FlightBooking schema with embedded Passenger, PriceBreakdown, and BookingPolicySnapshot subdocuments, used MongoDB atomic findOneAndUpdate with $expr/$filter and arrayFilters to prevent overselling under concurrent requests, added lazy + periodic hold expiration release, implemented endpoints for hold/create/list/detail/e-ticket/cancel and flight manifest export (JSON/CSV), exported cross-module helpers for ACC-12 and ACC-17, and verified with 13 unit tests and live MongoDB Atlas concurrency checks.
+================================================
+
+================================================
+Date: 2026-11-19
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
 Related Requirement: FLT-04, FLT-05, FLT-06, FLT-12, FLT-15
 Prompt:
 Extend GET /api/flights/search to support round-trip searches (returnDate with same-day return timing filter) and price/airline filters, and implement moderator flight schedule update, flight cancellation, and cabin add/update endpoints with seat capacity invariants.
 How the output was used:
 Updated SearchFlightsDto and FlightsService.search() with round-trip outbound/return leg queries, minPrice/maxPrice/airline filters, and inactive-airline exclusion; added PATCH /api/flights/:id, POST /api/flights/:id/cancel, POST /api/flights/:id/cabins, and PATCH /api/flights/:id/cabins/:cabinId with airline ownership checks and seatCount >= bookedSeats + heldSeats validation, verified with unit tests.
 ================================================
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-22, FLT-19, FLT-21
+Prompt:
+For diagnoses and tests can we remove the sign in must for the seat hold?
+How the output was used:
+Updated FlightBookingsController with OptionalJwtAuthGuard across hold, checkout, and detail routes while keeping findMyBookings protected. In FlightBookingsService, permitted unauthenticated requests with a valid fallback traveler ObjectId for schema integrity and bypassed ownership assertions when unauthenticated, enabling full guest testing of the 15-minute seat hold and checkout flow. Verified via unit tests, Nest build, and Patchright browser walkthrough.
+================================================
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-01, FLT-03, FLT-05 (Moderator Managed Flights Endpoint)
+Prompt:
+Implement GET /api/flights/managed for the airline moderator dashboard so moderators see their assigned airline and scheduled/cancelled flights while administrators can query any airline.
+How the output was used:
+Added @Get('managed') in src/flights/flights.controller.ts (guarded by JwtAuthGuard and RolesGuard for AIRLINE_MODERATOR and ADMINISTRATOR) and implemented FlightsService.findManagedFlights() in src/flights/flights.service.ts with strict moderator airlineId scoping, administrator airlineId/status filtering, and unit tests in src/flights/flights.service.spec.ts.
+================================================
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-22, Backend Startup & Security Audit
+Prompt:
+Can you find what is causing this error and scan the logs of pnpm run start for the backend and see other potential issues ... Proceed with implementation plan
+How the output was used:
+Scanned NestJS startup logs, Jest test suites, and oxlint output. Hardened FlightBookingsService.onModuleInit hold-expiry sweep with Logger error handling to prevent unhandled promise rejections, gated diagnostic guest booking behind NODE_ENV=development and ALLOW_DIAGNOSTIC_GUEST_BOOKING=true while scoping ownership strictly to the diagnostic traveler ID to prevent cross-user IDOR, enabled credentialed CORS in src/main.ts with startup port logging, and added unit tests verifying auth enforcement, IDOR protection, and sweep error resilience.
+================================================
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-19, FLT-21 (Pending Checkout Editing)
+Prompt:
+Fix bug where returning from checkout step 2 to step 1 to add more baggage fails with "Cannot submit booking details for a booking in 'PENDING_PAYMENT' status"
+How the output was used:
+Added UpdateFlightBookingDto and PATCH /api/flight-bookings/:id endpoint in FlightBookingsController, refactored FlightBookingsService.createBooking and updatePendingBooking to share submitBookingDetails validation/pricing logic while keeping POST strictly HELD -> PENDING_PAYMENT and allowing PATCH to update HELD/PENDING_PAYMENT holds before payment clears (preserving bookingReference and holdExpiresAt). Added unit tests in flight-bookings.service.spec.ts (63/63 passing).
+================================================
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-03, FLT-04, FLT-05, FLT-06, FLT-11, FLT-17, FLT-19, FLT-21, FLT-22, FLT-25, FLT-26, FLT-29 (Backend Critical/High Hardening)
+Prompt:
+Backend Critical/High hardening
+How the output was used:
+Hardened the Flights backend vertical against audit findings: enabled rawBody: true in src/main.ts; made AirportsService.seedDefaults() idempotent via bulkWrite; updated FlightsService.cancelFlight() to cascade-cancel active FlightBookings and release seats atomically; added past-departure guards on addCabin/updateCabin and atomic findOneAndUpdate on updateFlight; projected airlineId.isActive in findById; normalized empty SearchFlightsDto query params; added expectedPayment amount/currency verification and eTicketCode rollback unset in confirmBookingAfterPayment; added status: Scheduled check in commitHeldSeatsAtomically; coalesced releaseExpiredHolds() sweeps with per-candidate error isolation and Promise.allSettled dual-leg seat release; validated status/format query params and sanitized CSV filenames and whitespace-prefixed formulas; preserved omitted extraBaggageKg on PATCH and capped at 200kg; blocked GUEST in cancelBooking; and expanded unit tests across airports, flights, and flight-bookings (69/69 passing, 0 oxlint errors, nest build exit 0).
+================================================
+
 ================================================
 Date: 2026-11-05
 Student: Omar Nasr (Dead_Tac0Z)
@@ -110,4 +172,49 @@ Prompt:
 Create a clear API contract for administrator content deletion that can support the existing blog and review modules. Specify supported content types, authorization, response behavior, and cleanup of related records and uploaded files.
 How the output was used:
 Added DELETE /api/admin/content/:type/:id for blog posts, blog comments, and hotel reviews. Post deletion also removes dependent comments and likes and deletes associated uploaded image files. Successful deletions are recorded in the admin audit log.
+================================================
+
+
+================================================
+Date: 2026-12-08
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-03, FLT-11, FLT-12, FLT-15, FLT-26, PAY-03 (origin/dev Merge & Flight Refunds Wiring)
+Prompt:
+inspect what changed in origin/dev first and then recommend what to do -> Alright do it
+How the output was used:
+Merged origin/dev (af3c6d7, containing PR #15 admin moderation and PR #16 PaymentsModule/ItinerariesModule) into feature/FLT-17-flight-details-and-auth-bridge, resolved conflicts in src/main.ts and AI_PROMPTS.txt, and updated 2026-12- flight fixtures in src/flights/flights.service.spec.ts to 2028-12- so past-date validation tests remain deterministic. Wired PAY-03 cancellation refunds into FlightBookingsController.cancelBooking() using @Optional() ModuleRef lookup of RefundsService.processCancellation('flight', ...) without introducing a circular NestJS module import, added FlightBookingsService.updateCancellationReason() to preserve user-provided cancellation reasons, maintained ADMINISTRATOR/diagnostic-guest fallback, and added unit tests in src/flight-bookings/flight-bookings.controller.spec.ts (13/13 suites, 105/105 tests passing, 0 oxlint errors, nest build exit 0).
+================================================
+
+================================================
+Date: 2026-12-09
+Student: mohamedtarrek22
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-25, ITN-26, ITN-18, PAY-03
+Prompt:
+Compare my payments and itineraries modules with the project description and list what is missing in the backend; then implement the missing endpoints and fixes (only in my own modules).
+How the output was used:
+Added GET /api/itineraries/:id/hotels and GET /api/itineraries/:id/flights (ItineraryTravelSearchService): consecutive same-city days are grouped into stays, hotel search reuses HotelService.searchHotels per stay with derived check-in/check-out dates, and flight search reuses FlightsService.search for each city change on the arrival day (cities mapped to airports; legs without an airport return an explanatory message). Currency codes are now validated against the official Countries.csv when present (COUNTRIES_CSV_PATH, default data/Countries.csv), falling back to the FXRatesAPI currency list, and are checked when saving budgets/transport costs. RefundsService hotel cancellation now cancels unpaid bookings without a refund, falls back to the policy snapshot recorded at acceptance (PAY-02), and cancels before refunding so a failed cancellation never issues money back. Added unit tests (fx.service.spec.ts, itinerary-travel-search.service.spec.ts, new hotel refund cases); full suite 15 suites passing. Reviewed all generated code before committing.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: mohamedtarrek22
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25, ITN-26
+Prompt:
+Start the frontend for my part following the team's Voya design system (DESIGN.md): build the itinerary pages, then re-check that every itinerary endpoint has a working frontend; fix the currency dropdown (only USD was shown).
+How the output was used:
+Built the Next.js itinerary frontend: public search (/itineraries, Dynamic SSR), public detail with "Copy to my itineraries" (/itineraries/public/[id], cached with cacheLife for ISR-style revalidation), my itineraries list and creation (/itineraries/mine, Dynamic SSR) and a client-side editor (/itineraries/[id]) for details, visibility, days (add, rename, reorder, delete with automatic renumbering/dates and city grouping), activities and photos, day budget entries and intercity transport costs (add/edit/delete), the converted budget summary, and stays/flights suggestions from ITN-25/ITN-26. Added GET /api/itineraries/currencies so currency dropdowns list exactly the codes the backend accepts (Countries.csv, else FXRatesAPI ISO currencies). Added a browser-side session renewal (POST /api/auth/refresh, single in-flight request because tokens rotate) so requests no longer fail with "Unauthorized" after the 15-minute access token expires. Verified with lint, type-check, production build and backend tests; reviewed before committing.
+================================================
+
+================================================
+Date: 2026-12-11
+Student: mohamedtarrek22
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-01, PAY-02, PAY-03
+Prompt:
+Build the payments frontend for my part (Stripe test mode): policies and acceptance before payment, card payment, payment status with retry, and refund status; then check that every payments and refunds endpoint is used by the frontend.
+How the output was used:
+Added GET /api/bookings/:type/:id/payments (owner-only payment attempts, refunds and policy-acceptance time for a booking, with tests). Built /payments/[type]/[bookingId] (booking summary, hold countdown, policy table and acceptance, Stripe PaymentElement with redirect "if_required", retry after failure), /payments/status/[paymentId] (polls GET /api/payments/:id, which re-verifies with Stripe server-side, until the outcome is final; retry inline) and /refunds/[id] (amount, refund percent, status and the policy applied). Card data goes directly to Stripe and is never stored. Added @stripe/stripe-js and @stripe/react-stripe-js. Verified every payments/refunds endpoint is wired to a page, plus lint, type-check and backend tests; reviewed before committing.
 ================================================

@@ -18,6 +18,7 @@ describe('AirportsService', () => {
     mockAirportModel.find = jest.fn();
     mockAirportModel.countDocuments = jest.fn();
     mockAirportModel.insertMany = jest.fn();
+    mockAirportModel.bulkWrite = jest.fn();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -91,6 +92,29 @@ describe('AirportsService', () => {
 
     const result = await service.findAll('(');
     expect(result).toEqual([]);
+  });
+
+  it('should seed missing reference airports idempotently via bulkWrite', async () => {
+    mockAirportModel.bulkWrite.mockResolvedValue({ upsertedCount: 9 });
+    mockAirportModel.countDocuments.mockResolvedValue(9);
+
+    const first = await service.seedDefaults();
+    expect(mockAirportModel.bulkWrite).toHaveBeenCalledTimes(1);
+    expect(first).toEqual({
+      message: 'Reference airports seeded successfully',
+      count: 9,
+      inserted: 9,
+    });
+
+    mockAirportModel.bulkWrite.mockResolvedValue({ upsertedCount: 0 });
+    mockAirportModel.countDocuments.mockResolvedValue(9);
+
+    const second = await service.seedDefaults();
+    expect(second).toEqual({
+      message: 'Airports already seeded',
+      count: 9,
+      inserted: 0,
+    });
   });
 });
 import { jest } from '@jest/globals';

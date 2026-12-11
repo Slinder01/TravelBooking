@@ -72,12 +72,7 @@ export class AirportsService {
     return airport;
   }
 
-  async seedDefaults(): Promise<{ message: string; count: number }> {
-    const count = await this.airportModel.countDocuments();
-    if (count > 0) {
-      return { message: 'Airports already seeded', count };
-    }
-
+  async seedDefaults(): Promise<{ message: string; count: number; inserted: number }> {
     const defaultAirports: CreateAirportDto[] = [
       { iataCode: 'CAI', name: 'Cairo International Airport', city: 'Cairo', cityId: 'cai', country: 'Egypt', countryCode: 'EG', timeZone: 'Africa/Cairo' },
       { iataCode: 'DXB', name: 'Dubai International Airport', city: 'Dubai', cityId: 'dxb', country: 'United Arab Emirates', countryCode: 'AE', timeZone: 'Asia/Dubai' },
@@ -90,7 +85,22 @@ export class AirportsService {
       { iataCode: 'BER', name: 'Berlin Brandenburg Airport', city: 'Berlin', cityId: 'ber', country: 'Germany', countryCode: 'DE', timeZone: 'Europe/Berlin' },
     ];
 
-    await this.airportModel.insertMany(defaultAirports);
-    return { message: 'Reference airports seeded successfully', count: defaultAirports.length };
+    const operations = defaultAirports.map((airport) => ({
+      updateOne: {
+        filter: { iataCode: airport.iataCode },
+        update: { $setOnInsert: airport },
+        upsert: true,
+      },
+    }));
+
+    const writeResult = await this.airportModel.bulkWrite(operations, { ordered: false });
+    const count = await this.airportModel.countDocuments();
+    const inserted = writeResult.upsertedCount ?? 0;
+
+    return {
+      message: inserted > 0 ? 'Reference airports seeded successfully' : 'Airports already seeded',
+      count,
+      inserted,
+    };
   }
 }

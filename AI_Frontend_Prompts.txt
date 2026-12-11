@@ -1,0 +1,1176 @@
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-12, FLT-15, FLT-22, FLT-23
+Prompt:
+Link the editorial frontend landing page to the live NestJS backend flight search and airport APIs, remove placeholder mock data, and use an AI agent to synchronize crisp, valid vector icons from the better-icons MCP server.
+How the output was used:
+Configured Next.js API rewrite proxy to route /api requests to the running NestJS backend on port 3001, deployed better-icons-agent to synchronize 10 crisp Solar vector icons into icons.tsx, replaced distorted Lucide icons across flight cards and search components, wired real search parameters (origin, destination, departureDate, returnDate, cabinClass) to GET /api/flights/search backed by MongoDB Atlas, seeded scheduled flights for November and December 2026, and verified clean production builds.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-01, FLT-11, FLT-17, FLT-23
+Prompt:
+Ensure every airline renders its special official vector SVG emblem instead of 2-letter abbreviation boxes across all flight cards, search results, and boarding passes.
+How the output was used:
+Created the AirlineLogo suite in frontend/src/components/airlines/airline-logo.tsx featuring vector SVG emblems for EgyptAir (Winged Horus Falcon), Emirates (crimson calligraphic badge), British Airways (Speedmark ribbon), Saudia (crossed swords & palm tree), Lufthansa (encircled crane), Air France (winged seahorse & tricolor curve), Japan Airlines (Tsurumaru red crane), Qatar Airways (Arabian Oryx), Delta Air Lines (faceted 3D widget), and Voya Airways (architectural chevron) with dynamic carrier resolution and fallback crests. Integrated into FlightCard, ETicketCard, and SeatHoldBanner.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-01, FLT-11, FLT-17, FLT-23
+Prompt:
+We are using the wrong logos for each airline absolutely wrong, see what is wrong and remove the logs in the AI prompts anything related to the frontend add it to AI_Frontend_Prompts.txt. Research how to approach this first and what is the best approach.
+How the output was used:
+Identified that hand-drawn SVG approximations were inaccurate caricatures rather than official corporate trademarks. Researched aviation vector standards and integrated the official open-source soaring-symbols asset library (v0.5.0), containing verified, authentic corporate vector SVGs and hex branding palettes for 157 world airlines. Integrated authentic vector paths for EgyptAir (Horus falcon on royal Egyptian navy #002855 with gold trim), Emirates (official Arabic calligraphy on signature crimson #D71921), British Airways (official Speedmark with gradient), Lufthansa (official crane on #05164D), Saudia (crossed swords & date palm tree), Air France, Japan Airlines (Tsurumaru crest), Qatar Airways (Arabian Oryx), and Delta Air Lines. Copied all 157 asset packages to frontend/public/airline-logos for universal dynamic carrier coverage with Kiwi CDN and aeronautical compass medallion fallbacks. Verified via Playwright headless browser screenshots across flight cards, e-ticket modal, and countdown hold banners.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Motion & Aerodynamics
+Prompt:
+Alright now remove reduced motion completely
+How the output was used:
+Removed all useReducedMotion hooks, prefersReducedMotion guards, and reducedMotion properties across frontend/src/components/landing/atmospheric-hero.tsx and frontend/src/components/landing/sky-cloud-canvas.tsx. Guaranteed that the procedural WebGL2 cloud and wind-shear canvas, 3D aerodynamic jet spring banking, altitude climb, wordmark parallax, and ground shadow tracking run at full fidelity for all users regardless of system-level accessibility settings. Verified clean Next.js production builds and live browser rendering.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Motion & Aerodynamics (FLT-11, FLT-12, FLT-15, FLT-22, FLT-23)
+Prompt:
+We want to add Lenis smooth motion for our site, research our codebase and build an extensive plan to not break anything while tackling the goal. Proceed and run tests and verify everything is bug free.
+How the output was used:
+Researched codebase architecture, identifying potential failure modes across Tailwind v4 root height calculation, sticky headers, fixed hold banners, Motion 14 scroll progress, and modal scroll bleed. Integrated Lenis v1.3.27 via SmoothScrollProvider (<ReactLenis root>) with custom cubic easing and native mobile touch passthrough. Imported lenis/dist/lenis.css into globals.css. Enhanced page.tsx with useLenis() programmatic navigation to #search with -80px header clearance, and added data-lenis-prevent and lenis.stop()/lenis.start() hooks on the e-ticket modal to prevent background scroll bleed. Fixed React 19 ESLint type and effect rules with zero warnings. Verified with clean production Turbopack builds and 39/39 passing flight vertical tests.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Realism & Landing Page Hero
+Prompt:
+Instead of the SVG airplane currently find a real one and remove the background so it looks real, first research my approach and recommend what we do and if my approach is wrong as the SVG currently looks unrealisitic and ruins the rest of the site /plan/plan
+How the output was used:
+Conducted technical and visual research on transparent aircraft cutouts versus real-time 3D assets, identifying the "cardboard tilt" pitfall where flat 2D images distort unnaturally under 3D perspective rotation. Generated a studio-isolated Gulfstream G650ER luxury business jet asset with matching high-altitude diffused lighting, extracted a clean sub-pixel alpha mask with zero edge fringing, and compressed it to high-performance WebP (56 KB at 1335x544) in frontend/public/images/aircraft/luxury-jet-hero.webp. Refactored frontend/src/components/landing/atmospheric-hero.tsx to replace hand-drawn SVG paths with Next.js Image priority preloading, replaced pitch/yaw card rotation with aerodynamic banking (±2.5°), elevation depth scaling, and dynamic ground shadow projection. Verified with Next.js production builds and live browser screenshots.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Motion & Aerodynamics Architecture
+Prompt:
+Make sure to remove reduced motion and make an AGENTS.md that addresses this so future agents don't use it
+How the output was used:
+Completely stripped all remaining prefers-reduced-motion media query logic, useSyncExternalStore hooks, and reduced-motion branching from SmoothScrollProvider so that Lenis smooth scrolling (smoothWheel: true, lerp: 0.1, duration: 1.2s) executes unconditionally at 100% full fidelity for all visitors. Authored binding agent directives in both frontend/AGENTS.md and root AGENTS.md explicitly prohibiting future AI agents from re-introducing reduced-motion guards, useReducedMotion hooks, or motion-disabling fallbacks across the platform. Verified with 0 ESLint errors/warnings, clean Turbopack production builds, and 39/39 passing flight tests.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Code Quality & Next.js Asset Optimization
+Prompt:
+Resolve Next.js browser console warnings regarding unconfigured image quality for /images/aircraft/luxury-jet-hero.webp and invalid DOM property clip-rule in SVG icons.
+How the output was used:
+Configured `qualities: [75, 92]` in `frontend/next.config.ts` under the `images` configuration object to support high-fidelity Next.js Image optimization for the hero aircraft asset without dev warnings. Standardized all 7 instances of SVG attribute `clip-rule` to React-compliant camelCase `clipRule="evenodd"` in `frontend/src/components/ui/icons.tsx`. Verified via Playwright headless browser navigation that console warnings and errors were reduced to exactly 0, and confirmed production Turbopack build passes cleanly.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Information Architecture & UX Optimization
+Prompt:
+See what sections add bloat and remove them and aren't polished in the home page so we have a clean start
+How the output was used:
+Audited the full-page visual hierarchy and removed bloated, unpolished, and redundant sections across the landing page:
+1. Removed `EditorialGallery` (720px stock slideshow that erroneously rendered an Unsplash bus photo as a Boeing 777 first class suite).
+2. Removed `MonumentalDeclaration` (180px shouting typography repeating identical database ACID assertions).
+3. Removed `ThreeMaterialBand` (disjointed 3-column band with hardcoded, misaligned SVG path coordinates).
+4. Removed `CloudInvitation` (640px dead-space banner with oversized button scrolling back to top).
+5. Eliminated the pre-search text barrier by moving `OffsetExplanation` directly below the live search engine, transforming it into a high-polish 4-pillar architectural assurance grid (`FLT-22` atomic holds, `FLT-04/08` baggage snapshots, `FLT-03/11` UTC temporal fidelity, and `FLT-09/26` tiered cancellation refunds).
+6. Streamlined the primary user flow so visitors transition immediately from the aerodynamic hero into live flight search, cabin selection, and atomic holds. Verified with clean Turbopack builds (779ms compile), 0 console warnings, and full-page visual snapshot.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Aviation Identity & Dual-Layer Volumetric Shader Architecture
+Prompt:
+We don't want to copy every site while maintaining UX how do we merge between Option 1 and 2 and we want the clouds shader to cleanly overlap with the Boeing as well. Go with Style A /goal/goal.
+How the output was used:
+Replaced the executive business jet with an authentic commercial widebody Boeing 787-9 Dreamliner asset in Voya pearl-white, midnight-blue, and terracotta livery with underwing GEnx turbofans, raked composite swept wings, passenger window rows, and sub-pixel alpha masking (1331x409, 45.1 KB lossless-alpha WebP at frontend/public/images/aircraft/boeing-dreamliner-hero.webp).
+Engineered a 3-layer atmospheric visual pipeline:
+1. Layer 1 (Z-0): SkyCloudCanvas rendering deep volumetric cumulus clouds and directional sun scatter behind the airliner.
+2. Layer 2 (Z-10): Photorealistic Boeing 787 Dreamliner with widebody aerodynamic banking physics (±2.0°), elevation scaling, altitude ground shadow, and dual underwing turbofan vapor contrails.
+3. Layer 3 (Z-20): ForegroundCloudCanvas executing a dedicated WebGL2 alpha pass with fractional Brownian motion (fbm) cirrus mist and wind-shear vapor drifting dynamically in front of the aircraft's wings, turbofans, and fuselage.
+4. Layer 4 (Z-30): Horizon-Docked Flight Search Console (Style A Glassmorphic) anchored along the lower boundary of the hero, providing zero-scroll 1-click access to route selection, dates, cabin class, and traveler controls, seamlessly bridging the sky stage into live MongoDB Atlas departure results. Verified with 987ms Turbopack compilation, 0 console warnings, and end-to-end Playwright browser verification.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Shader Mathematics & Volumetric Cloud Overlap
+Prompt:
+I don't really feel the cloud shader overlapping with the aircraft, figure out why /goal/goal
+How the output was used:
+Conducted systematic runtime forensic analysis using Playwright headless browser inspection, executing direct WebGL2 pixel reads (`gl.readPixels`) and DOM layer geometry evaluations:
+1. Discovered Root Cause #1 (GLSL Specification Violation): Inverted `smoothstep(0.78, 0.52, uv.y)` where edge0 > edge1 caused the Chromium ANGLE Direct3D compiler to return undefined/0.0, collapsing the foreground cloud mask to near zero across the entire viewport.
+2. Discovered Root Cause #2 (Blend Mode Cancellation): The CSS property `mix-blend-mode: screen` on the foreground canvas element produced zero luminance differential over the commercial airliner's pearl-white fuselage ($1 - (1-1)(1-B) = 1$), rendering remaining mist invisible against the aircraft body.
+3. Discovered Root Cause #3 (Alpha Channel Starvation): Live pixel inspection revealed maximum alpha was clamped at 4/255 (1.5% opacity) over only 2.5% of pixels.
+Implemented comprehensive mathematical shader overhaul in `frontend/src/components/landing/sky-cloud-canvas.tsx`:
+- Corrected GLSL bounds using monotonically increasing smoothstep functions: `1.0 - smoothstep(min, max, ...)` for vertical and horizontal corridors.
+- Re-architected `FOREGROUND_FRAGMENT_SHADER` to generate rich volumetric cloud puffs and cirrus filaments reaching up to 65% opacity (`alpha = density * corridor * 0.65`).
+- Switched WebGL2 blending to standard premultiplied alpha (`gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)` with `fragColor = vec4(cloudColor * alpha, alpha)`) and removed `mix-blend-mode: screen`, allowing realistic atmospheric occlusion and soft shading over the Boeing's lower fuselage, engine cowlings, and wingtips.
+- Verified mathematically at runtime: 83.4% of the Boeing bounding box is enveloped by tangible cloud mist, 71.8% by cloud puffs (>30 alpha), and 58.4% by dense volumetric cloud bodies (peaking at 57.3% alpha). Confirmed 0 console warnings, 0 TypeScript errors, and captured visual verification screenshots at 1440x900 desktop viewport.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Typography, Component Architecture & DESIGN.md Alignment
+Prompt:
+You need to fix the typography and the component as it currently overlaps and remove the robotic // we want something clean and editorial matching DESIGN.md
+How the output was used:
+Conducted a thorough redesign of `frontend/src/components/flights/flight-search-bar.tsx` to align strictly with `DESIGN.md` (the Voya visual identity):
+1. Removed all robotic syntax (`//`, `DEP // IATA:`, `SECTOR //`) and terminal-style strings, replacing them with serene, high-end editorial labels: `From`, `To`, `Departure`, `Return`, and `Travelers`.
+2. Fixed the popover collision and z-index overlap bug by eliminating the disconnected dark top bezel, unifying the entire flight console into a single, seamless white editorial slab (`bg-white/95 backdrop-blur-xl border border-[var(--rule)] rounded-none md:rounded-br-[25px]`).
+3. Re-architected the typography hierarchy:
+   - Primary destinations set in bold Swiss Grotesk (`Dubai`, `Cairo`) with subtle terracotta IATA badges (`DXB`, `CAI`).
+   - Clean calendar date presentation (`Tue, 1 Dec`, `Tue, 8 Dec`, `7 nights`) without monospace clutter.
+   - Preserved authentic 48px action pill (`Search Flights ↗`) with smooth hover state and 40px circular swap control with animated rotation.
+4. Anchored bespoke flyout popovers cleanly to their respective bays with high z-index and outside-click dismissal, completely eliminating overlap bleed.
+5. Verified via Next.js Turbopack production build (0 errors) and Playwright browser verification with 0 console warnings.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Typography Polish, Zero Monospace Directive & Micro-Interactions
+Prompt:
+Awkward text wrapping no micro interactions and no use of valid icons via better icons MCP server and no monospace font is allowed across the entire frontend
+How the output was used:
+Conducted complete polish pass across `frontend/src/components/flights/flight-search-bar.tsx` and the landing page:
+1. Eliminated Awkward Text Wrapping:
+   - Expanded hero search container width to `max-w-[1180px]`, giving ample horizontal clearance.
+   - Re-calibrated 12-column grid distribution: Origin (3 cols), Destination (3 cols), Departure (dedicated 2 cols with `whitespace-nowrap`), Return (dedicated 2 cols with `whitespace-nowrap`), Search Flights (dedicated 2 cols with `whitespace-nowrap`).
+   - Positioned the circular swap button directly on the dividing seam between Origin and Destination, eliminating dead column width.
+2. Enforced Strict Zero-Monospace Directive:
+   - Completely purged all `font-mono` across the entire frontend, remapping `--font-mono` in `globals.css` to the primary Helvetica / Inter Grotesk font stack (`--font-sans`).
+   - Converted all IATA badges, date displays, assurance ribbons, and counter badges to pure `font-sans`.
+3. Integrated Authentic Icons via `better-icons` MCP Server:
+   - Synchronized verified, production-grade vector icons directly into `frontend/src/components/ui/icons.tsx`: `ArrowsLeftRightIcon` (Phosphor Bold), `ArrowUpRightIcon` (Phosphor Bold), `CaretDownIcon` (Phosphor Bold), alongside `CalendarIcon`, `UsersIcon`, and `SearchIcon` (Solar Bold).
+4. Added Rich Micro-Interactions:
+   - Implemented Motion 14 layout animation (`layoutId="tripTypeActivePill"`) with spring physics for the Round Trip / One Way switcher.
+   - Added hover elevation, terracotta color accents, and click scale (`active:scale-[0.99]`) on waypoint bays.
+   - Engineered 180° spring spin on the circular swap button with hover border and scale feedback.
+   - Added animated chevron rotation on the Travelers dropdown and hover glow on the primary action pill.
+5. Verified via clean Turbopack production builds (1741ms compile), 0 console warnings, and live Playwright browser execution.
+================================================
+
+================================================
+Date: 2026-11-20
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-12, FLT-15 (Search API proxy integration)
+Prompt:
+Check why we have internal server error when search for flights, do a deep-dive /ponytail:ponytail
+How the output was used:
+Diagnosed that root .env configured PORT=3000, colliding with the Next.js frontend port and causing NestJS to crash with EADDRINUSE on startup. Consequently, Next.js rewrites to http://localhost:3001 received ECONNREFUSED and returned 500 Internal Server Error. Updated .env to PORT=3001, booted NestJS backend on port 3001, and verified 200 OK responses for one-way and round-trip searches across both direct backend and Next.js proxy endpoints.
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Visual Quality & 3D WebGL Aerodynamics
+Prompt:
+Instead of the current plane that is an airplane as webp with it is background removed we want a real 3D model for an commercial airplane to add and is optimized and premium matching our editorial design aesthetic
+How the output was used:
+1. Replaced the static 2D cut-out image with an interactive real-time 3D commercial airliner model (Boeing 787-8 widebody) using Three.js and WebGL.
+2. Installed `three` and `@types/three` and authored `frontend/src/components/landing/aircraft-3d-canvas.tsx` with dynamic SSR-free import (`next/dynamic`).
+3. Sourced and embedded a self-contained 3D commercial airliner model (`frontend/public/models/commercial-aircraft.glb`) with embedded PBR textures, hiding ground gear and thrust reversers to establish a sleek cruise flight configuration.
+4. Orchestrated high-altitude atmospheric luxury lighting: zenith overhead sun, balanced starboard key and port fill lights, hemisphere troposphere bounce, and upward underbelly illumination.
+5. Applied aerospace PBR finishes: polished titanium engine lips (`metalness: 0.92`, `roughness: 0.15`), dark reflective executive cockpit windows, and pearlescent fuselage skin.
+6. Anchored authentic aeronautical wingtip navigation lights (red port, green starboard) and synchronized double-flash anti-collision beacon strobes.
+7. Implemented 60fps aerodynamic flight dynamics with exponential damping (`lerp`): banking roll, yaw heading turn, pitch climb, atmospheric float turbulence, and scroll-linked altitude progression.
+8. Verified with `next build` (0 TypeScript/bundle errors) and verified interactive banking live in headless Chromium via Patchright MCP.
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Visual Quality & 3D WebGL Aerodynamics
+Prompt:
+Alright looks good bbut the model is really low quality
+How the output was used:
+1. Replaced the initial 787 model with an ultra-high-definition Airbus A350 XWB commercial widebody airliner (`frontend/public/models/a350-detailed.glb`) featuring dual 2048x2048 2K textures, carbon-fiber composite vertical fin graphics, curved aerodynamic winglets, and distinct 3D geometric cockpit windshield and passenger windows.
+2. Upgraded materials to luxury aerospace PBR standards:
+   - Cockpit windshield & cabin windows: Obsidian reflective tinted glass (`MeshPhysicalMaterial`, `roughness: 0.03`, `metalness: 0.95`, `clearcoat: 1.0`).
+   - Engine intake lips, slats & pitot sensors: Liquid titanium mirror chrome (`metalness: 0.98`, `roughness: 0.07`, `clearcoat: 0.8`).
+   - Turbofan blades: Dark titanium (`metalness: 0.90`, `roughness: 0.22`).
+   - Fuselage & wings: 2K texture maps preserved with 16x anisotropic filtering and automotive-grade clearcoat lacquer (`clearcoat: 1.0`, `clearcoatRoughness: 0.06`).
+   - Smooth vertex normals recomputed (`computeVertexNormals()`) across all meshes to eliminate polygon faceting.
+3. Integrated Three.js `PMREMGenerator` with `RoomEnvironment` for real-time metallic reflections and specular lighting highlights.
+4. Corrected mathematical orientation, scale, and camera framing:
+   - Scaled to 22 units relative to bounding box and centered at `BASE_POS_X = -6.2`, `BASE_POS_Y = 0.2` on a 28-degree FOV perspective camera at Z=48.
+   - Posed in an authentic cruise climb angle: `pitch = -0.38` (elevated nose), `yaw = 1.12` (~64 deg heading front-right), `bank roll = 0.06`.
+   - Tuned foreground atmospheric cloud layer opacity from 0.65 to 0.22 to eliminate milky fogging over the model while preserving volumetric depth.
+5. Verified production compilation with `pnpm --prefix frontend build` (0 errors) and validated full aircraft visibility and dynamic pointer banking via Patchright MCP.
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Visual Quality & 3D WebGL Hero Alignment
+Prompt:
+The 3D model isn't aligned correctly for the hero
+How the output was used:
+1. Diagnosed hero alignment discrepancy from user screenshot: the model was pushed too far right, scaled too small, viewed from an unflattering high angle looking down on the roof, and leaving the left half of the hero stage empty.
+2. Re-engineered the camera and model transforms to match the heroic cinematic benchmark (`boeing-hero-docked-verified.png`):
+   - Camera: Switched to a low-angle heroic perspective (`position: [0, -1.8, 43]`, `lookAt: [0, 0.4, 0]`, FOV 30°), capturing the aircraft looking up from below to highlight the sleek underside curves, Trent engine intakes, and cockpit windows.
+   - Scale: Increased scale from 22 to 27 units (`27 / maxDimension`) to command the hero stage with authority.
+   - Centering: Positioned at `BASE_POS_X = -5.6`, `BASE_POS_Y = 0.3` so the aircraft's full span (left sharklet wingtip to nose radome) spans from X = -0.75 to X = +0.19, perfectly bridging the Voya wordmark on the left and the headline on the right.
+   - Attitude: Posed in a dynamic cruise climb (`pitch = -0.24`, `yaw = 0.76` / ~44° heading, `bank roll = 0.26`) revealing the chrome-lipped engine cowlings and 2K fuselage livery.
+3. Verified full viewport safety with zero clipping during interactive mouse banking and scroll ascent using Patchright MCP automated browser testing.
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Visual Quality & 3D WebGL Hero Alignment
+Prompt:
+There is still some cut off and it is still not the best alignment
+How the output was used:
+1. Diagnosed the root cause of the nose cut-off: the 3D canvas container was restricted inside the hero's padding to a maximum width of 1160px on desktop, creating a hard boundary right where the nose was projecting. Additionally, a wide yaw angle presented the aircraft almost in full side-profile, artificially stretching its horizontal length.
+2. Expanded the 3D canvas container in `frontend/src/components/landing/atmospheric-hero.tsx` using negative responsive margins (`-mx-6 sm:-mx-12 lg:-mx-[60px] w-[calc(100%+48px)] sm:w-[calc(100%+96px)] lg:w-[calc(100%+120px)]`) so the canvas spans the full 100% viewport width without artificial side boundaries.
+3. Switched aircraft heading from side profile to a true 3/4 front beauty angle in `frontend/src/components/landing/aircraft-3d-canvas.tsx`:
+   - Yaw (`BASE_ROTATION_Y`): Adjusted to `0.55` (~31° heading facing towards the viewer and top-right), introducing natural perspective foreshortening.
+   - Pitch (`BASE_ROTATION_X`): Calibrated to `-0.14` (~8° gentle cruise climb).
+   - Bank Roll (`BASE_ROTATION_Z`): Set to `0.18` to showcase engine cowlings and aerodynamic contours.
+   - Scale: Normalized to 26 units (`26 / maxDimension`), providing over 100px of open sky clearance on the right and 150px+ on the left.
+4. Validated via automated Playwright testing that mouse hover from extreme left (200px) to extreme right (1100px) maintains complete visibility of the nose cone, wings, and engines with zero clipping.
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Brand Identity & Typography
+Prompt:
+Remove Travel & Assurance
+How the output was used:
+Removed the "Travel & Assurance" subtitle and terracotta indicator dot beneath the "Voya" wordmark in `frontend/src/components/landing/atmospheric-hero.tsx` and removed the secondary "Travel & Assurance" label in `frontend/src/components/navigation/site-header.tsx`. Cleaned up the lockup layout to display the bold neo-grotesk Voya wordmark cleanly without the extra subtitle. Verified with `npm --prefix frontend run build` (0 TypeScript / Turbopack compilation errors).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Copywriting & Platform Standards (FLT-01 to FLT-30)
+Prompt:
+Fix this as we are building a professional site not one for entirely the evaluation @[AI_PROMPTS.txt]
+How the output was used:
+1. Eliminated all academic evaluation tags and requirement codes (`FLT-01 TO FLT-30 / ARCHITECTURE & ASSURANCE`, `REQUIREMENT FLT-22`, `REQUIREMENT FLT-04 & 08`, `REQUIREMENT FLT-03 & 11`, `REQUIREMENT FLT-09 & 26`) from `frontend/src/components/landing/offset-explanation.tsx`.
+2. Refactored the section badge and header into customer-facing luxury travel standards: `RESERVATION INTEGRITY & ASSURANCE` and "Every booking is backed by real-time inventory synchronization. We eliminate phantom availability, checkout conflicts, and unexpected policy changes."
+3. Rewrote the 4 core assurance cards to convey technical platform strengths through professional travel-industry guarantees:
+   - "GUARANTEED ALLOCATION" / "Instant Seat Holds" with "10-Minute Hold Window · Price Protection"
+   - "TRANSPARENT ALLOWANCES" / "Locked Baggage Terms" with "Direct Airline Rules · Transparent Pricing"
+   - "SCHEDULE PRECISION" / "Global Timetable Fidelity" with "Standardized UTC Timing · Real-Time Itineraries"
+   - "FAIR CANCELLATIONS" / "Automated Policy Refunds" with "Carrier Policy Protection · Instant Calculations"
+4. Cleaned up meta-ribbon link in `frontend/src/components/landing/atmospheric-hero.tsx` from "FLT-22 Atomic 10-Minute Hold Guarantee" to "10-Minute Seat Hold Guarantee".
+5. Refined platform guarantees in `frontend/src/components/landing/editorial-footer.tsx` to remove internal database terms ("Atomic Seat Holds" -> "10-Minute Guaranteed Seat Holds", "Local-to-UTC Schedule Precision" -> "Global Schedule & Timezone Precision").
+6. Verified with `npm --prefix frontend run build` (0 TypeScript / Turbopack errors).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-15, FLT-22 & 3D Hero Aerodynamic Calibration
+Prompt:
+It feels leaning to the right / Fix the blank cards that now occured after the latest changes you made
+How the output was used:
+1. Resolved Cabin Card Blank Text Defect (frontend/src/components/flights/flight-card.tsx):
+   - Root Cause: In Tailwind CSS v4, arbitrary bg-[var(--ink)] was not parsed into a background utility rule for dynamically toggled button states in Turbopack. As a result, selected cards defaulted to transparent/white backgrounds, while inner text had text-white, rendering the title and luggage allowance invisible ("white on white") and price faint baby-blue.
+   - Fix: Added explicit inline styling guarantees (backgroundColor: "#000d10", borderColor: "#000d10", color: "#ffffff") on selected cards and fallback styling on unselected cards. Extended CABIN_LABELS lookup with title-case mappings (Economy, Business, First) and formatted fallback (String(cabin.cabinClass).replace(/_/g, " ")). Verified with live headless browser testing that selecting Emirates Business ($950) renders solid dark ink card with crisp white title, baggage, and price.
+2. Corrected 3D Aircraft Hero Attitude & Level Flight (frontend/src/components/landing/aircraft-3d-canvas.tsx):
+   - Root Cause: BASE_ROTATION_Z was previously set to 0.18 rad (~10.3 deg starboard roll), causing the right wing and engine to visibly sag downwards, while BASE_POS_X (-1.5) clustered the aircraft mass over the right side of the screen.
+   - Fix: Leveled wings to true cruise attitude (BASE_ROTATION_Z = 0.00), set gentle pitch climb (BASE_ROTATION_X = -0.09 / ~5.2 deg), refined 3/4 beauty heading (BASE_ROTATION_Y = 0.48), and shifted horizontal center to BASE_POS_X = -4.0 to balance the aircraft directly over the search bar and hero sky.
+3. Verified zero TypeScript / Turbopack build errors (pnpm --prefix frontend build) and validated visual output via Playwright.
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend UI Polish & Directive Compliance (All FLT Requirements)
+Prompt:
+No remove any technical tags from the entire landing page and add a rule to AGENTS.md to remove it
+How the output was used:
+1. Stripped all remaining eyebrow tags, pill badges, and technical metadata footers from `frontend/src/components/landing/offset-explanation.tsx`.
+2. Replaced the `Database` cylinder icon in the feature cards with a clean consumer icon (`CheckCircle2`).
+3. Removed the "LIVE SEARCH & CONCURRENCY ENGINE" eyebrow tag from `frontend/src/app/page.tsx` and updated empty-state copy from "our seeded flights" to "scheduled flights".
+4. Changed "Flights & Hold Engine" to "Flights & Reservations" in `frontend/src/components/landing/editorial-footer.tsx`.
+5. Added strict directives to both `AGENTS.md` and `frontend/AGENTS.md` prohibiting requirement IDs, academic evaluation tags, and database/architecture jargon on user-facing frontend screens.
+6. Verified with `npm --prefix frontend run build` (0 TypeScript / Turbopack errors).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Editorial Design & Craft (Voya Design System)
+Prompt:
+They look really basic use /impeccable
+How the output was used:
+1. Replaced the generic 4-column grey card containers with the authentic "Offset Explanation & Ruled Proof" recipe from DESIGN.md (Recipes 463, 265 & 301) and Impeccable craft floor guidelines (banning lazy identical card boxes).
+2. Designed unboxed architectural columns anchored by bold black top rules (`border-t-2 border-[var(--ink)]`), eliminating the lazy rounded card background.
+3. Implemented the brand's signature 84px dashed symbol frames with 25px curved lower-right corners (`rounded-br-[25px]`) housing fine 32px line icons.
+4. Aligned the editorial typography: balanced title line wrapping with matched `min-h-[50px]` baselines across all 4 columns, closely led editorial body copy (`15.5px` at `1.4` leading), and removed redundant dividing rules.
+5. Verified live in browser using headless screenshot and confirmed 0 Next.js build errors (`npm --prefix frontend run build`).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Brand Identity & Editorial Footer Polish (Impeccable & Recipe 337)
+Prompt:
+Update the footer to match the new logo and improve it overall using /impeccable
+How the output was used:
+1. Harmonized Brand Identity & Logo: Removed the outdated white circle and tilted toy airplane icon from the footer, replacing it with the authentic, monumental neo-grotesk `VoyaWordmark` (`text-[32px] sm:text-[38px]`) with smooth Lenis-powered scroll-to-top interaction. Synchronized `site-header.tsx` to eliminate the identical icon inconsistency.
+2. Refined Control Aesthetics (Impeccable Craft Floor): Replaced harsh, stark white eyeball discs with 48px translucent circular controls (`border-white/15 bg-white/[0.04]` transitioning smoothly to inverted white on hover) featuring verified vector SVGs (`Compass`, `ShieldCheckIcon`, `Globe`).
+3. Added Live Heartbeat Indicator: Introduced a subtle operational badge (`• Real-Time Inventory Synchronized`) with an emerald pulsing indicator communicating live database inventory fidelity.
+4. Re-architected 4-Column Editorial Hierarchy:
+   - Platform Experiences: Clean links to flight departures, cabin class tiers, boarding passes, and elegant single-line preview badges for upcoming stays and journal.
+   - Reservation Guarantees: Replaced database jargon ("atomic reservations", "UTC temporal") with consumer luxury assurances ("Real-time inventory lock", "Standardized timetable fidelity") adhering strictly to AGENTS.md Rule 6.
+   - Gateway Hubs: Integrated 6 interactive airport gateway cards (Cairo CAI, Dubai DXB, London LHR, New York JFK, Paris CDG, Tokyo HND) with UTC offsets and smooth-scroll search triggers.
+5. Bottom Navigation Polish: Integrated legal conditions, privacy notice, baggage terms, and a smooth animated "Back to top ↑" action. Verified with clean Next.js Turbopack production builds (0 errors) and live browser screenshot verification (`footer-final.png`).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Cleanliness & De-duplication (All FLT Requirements)
+Prompt:
+Remove unnecessary stuff like this 
+Scheduled Fleet: Boeing 777-300 & 787 Dreamliner
+• 8 Global Hubs (CAI, DXB, LHR, FRA, etc.)10-Minute Seat Hold Guarantee and repeated information in the second image 
+Live Departures: CAI → DXB (2026-12-01). Make sure to add these rules to AGENTS.md
+How the output was used:
+1. Removed the secondary meta ribbon beneath the search bar in `frontend/src/components/landing/atmospheric-hero.tsx` (which displayed fleet tags, hub lists, and hold guarantee links).
+2. Removed the redundant `Search Results Summary & Status` row in `frontend/src/app/page.tsx` that repeated the active route and departure date (`Live Departures: CAI → DXB (2026-12-01)`).
+3. Streamlined the departures header in `page.tsx` to transition directly from "Available Flight Departures" into live flight cards without intermediate echo bars.
+4. Codified Section 7 in `AGENTS.md` and Section 4 in `frontend/AGENTS.md` explicitly banning redundant search echoes, secondary meta ribbons, and repeated parameter bars.
+5. Verified via Playwright screenshots (`frontend/departures-header.png`) and verified clean production build (`npm --prefix frontend run build`).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Architecture & Directives (All FLT Requirements)
+Prompt:
+No the agents rules are wrong, there should be never the addition of data that is repeated that makes it redundant as well as decorative elements that doesn't add any identity to the site but makes it less trustworthy due to the decorative elements providing no meaning
+How the output was used:
+1. Re-articulated Section 7 in `AGENTS.md` and Section 4 in `frontend/AGENTS.md` to establish the foundational rules:
+   - Absolute prohibition on redundant/repeated data (data must have a single authoritative home, never echoed across adjacent containers).
+   - Absolute prohibition on meaningless decorative elements (pulsing dots, pseudo-status pills, synthetic metadata, gratuitous badges) that dilute brand identity and erode consumer trust.
+2. Removed extraneous decorative elements across the codebase:
+   - Removed the pseudo-status pill ("Real-Time Inventory Synchronized" with pulsing green dot) from `frontend/src/components/landing/editorial-footer.tsx`.
+   - Removed the pulsing green dot from the currency pill in `frontend/src/components/navigation/site-header.tsx`.
+   - Removed hardcoded fake aircraft metadata ("• Boeing 777-300") from `frontend/src/components/flights/flight-card.tsx`.
+3. Verified clean production build (`npm --prefix frontend run build`).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Icon Standardization & Clutter Removal (All FLT Requirements)
+Prompt:
+Remove this Real-Time Inventory Synchronized and use valid icons via better icons MCP server, add the rule to use better-icons MCP server for icons
+How the output was used:
+1. Removed the "Real-Time Inventory Synchronized" pill from `frontend/src/components/landing/editorial-footer.tsx` to eliminate decorative clutter.
+2. Sourced and synchronized crisp, authentic Solar vector icons from the `better-icons` MCP server into `frontend/src/components/ui/icons.tsx`:
+   - `CompassIcon` (`solar:compass-bold`)
+   - `GlobeIcon` (`solar:globe-bold`)
+   - `ArrowUpIcon` (`solar:arrow-up-linear`)
+   - `BuildingsIcon` (`solar:buildings-bold`)
+   - `NotebookIcon` (`solar:notebook-bold`)
+3. Replaced raw `lucide-react` icon imports across `editorial-footer.tsx`, `atmospheric-hero.tsx`, and `site-header.tsx` with unified Solar components from `@/components/ui/icons`.
+4. Codified binding directives in `AGENTS.md` (Section 8) and `frontend/AGENTS.md` (Section 5) establishing the mandatory use of the `better-icons` MCP server for all icon assets.
+5. Verified with Next.js Turbopack production builds (0 errors) and live browser screenshot verification (`footer-clean.png`).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Dedicated Flights Search Engine Page (FLT-11, FLT-12, FLT-15, FLT-17, FLT-22, FLT-23)
+Prompt:
+For the search engine make another page like https://eg.wego.com/en website instead of having everything in the landing but build an implementation plan first that uses /impeccable and respects AGENTS.md /plan/plan -> Proceed
+How the output was used:
+1. Designed and authored implementation plan artifact `dedicated-flights-search-engine-plan.md` adhering to `/impeccable` design principles and strict `AGENTS.md` rules.
+2. Decoupled flight search results from the landing page (`frontend/src/app/page.tsx`), transforming it into an editorial explore experience routing searches to `/flights?...`.
+3. Created a dedicated commercial flight search engine page at `frontend/src/app/flights/page.tsx` modeled after Wego:
+   - Sticky global navigation (`SiteHeader`) with Voya identity.
+   - Horizon-docked search modifier bar (`FlightSearchBar`) allowing rapid search adjustments.
+   - 12-column responsive layout:
+     - 4-column filter sidebar (`FlightFilterSidebar`) with direct flights toggle, carrier logos with counts and minimum fares, cabin class pills, dynamic price slider, and departure time of day slots.
+     - 8-column results view with route header ("Cairo to Dubai", flight count), round-trip leg tabs, 3 quick sort tabs (`FlightSortTabs`: Cheapest, Fastest, Earliest), and live flight departures list (`FlightCard`).
+   - Floating 10-minute seat hold lock banner (`SeatHoldBanner`).
+   - Electronic boarding pass modal (`ETicketCard`) with booking reference, passenger information, and print/download controls.
+4. Extracted flight transformation logic and verified schedule datasets to `frontend/src/lib/flights.ts`.
+5. Strictly respected all `AGENTS.md` rules: zero requirement codes, zero academic jargon, zero redundant data echoes, zero meaningless decorative elements, and 100% full motion fidelity.
+6. Verified with `npm --prefix frontend run build` (0 TypeScript / Turbopack errors) and live browser Playwright screenshots (`frontend-flights-page.png`, `frontend-flights-page-full.png`, `frontend-flights-ticket-modal.png`, `frontend-flights-seat-hold-banner.png`).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Global Header Branding & Logo Visual Parity
+Prompt:
+Fix that the logo looks nothing like the landing page which is a big Voya instead of small one and remove /flights as it is unnecessary
+How the output was used:
+1. Updated `frontend/src/components/ui/voya-logo.tsx`:
+   - Enlarged `size="header"` from a minuscule 22px to a prominent `text-[34px] sm:text-[40px] leading-none tracking-[-0.03em] -ml-[0.02em]`, restoring bold brand stature and visual parity with the landing page wordmark.
+2. Updated `frontend/src/components/navigation/site-header.tsx`:
+   - Completely removed the `/ flights` secondary terracotta tag to eliminate dilution and unnecessary path labels.
+   - Simplified the logo anchor into an accessible, clean brand mark container.
+3. Verified via Next.js Turbopack build (`npm --prefix frontend run build`, 0 errors) and live Playwright browser verification (`frontend-header-logo-updated.png`).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Filter Controls & Results Header Streamlining
+Prompt:
+What is the leg option, is it just a reversal if it is then remove it and add our custom check mark instead of using the native ones
+How the output was used:
+1. Identified that the "Leg 1 / Leg 2" toggle in `frontend/src/app/flights/page.tsx` was an unnecessary route reversal switcher that cluttered the search results header. Completely removed the toggle and simplified the state so the page authoritatively presents the active flight itinerary.
+2. Built a custom `CustomCheckbox` component in `frontend/src/components/flights/flight-filter-sidebar.tsx` with bespoke geometric styling (rounded midnight container, crisp white check vector, keyboard navigation, and subtle border hover states), replacing all native blue browser checkboxes across the sidebar.
+3. Verified via Next.js Turbopack build (`npm --prefix frontend run build`, 0 errors) and live Playwright browser verification (`frontend-custom-checkboxes-and-no-leg.png`).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Typography & Chromatic Architecture Recommendation Showcase (DESIGN.md)
+Prompt:
+For the typography and colors what would you recommend for our site @[DESIGN.md] -> Make a page at /design-recommendation in frontend showing these changes in details and how they affect our site positively
+How the output was used:
+1. Audited `frontend/src/app/layout.tsx` and `frontend/src/app/globals.css` against `DESIGN.md` specifications.
+2. Authored an interactive editorial showcase page at `frontend/src/app/design-recommendation/page.tsx` (`/design-recommendation`) featuring:
+   - Interactive 3-mode live preview switcher (`Recommended (Inter + DESIGN.md)`, `Current (Geist + Drift Tokens)`, and `Side-by-Side Diff`).
+   - 4 ruled proof pillars detailing the positive impact on Voya: sculptural headline authority (`HelveticaNowDisplay` / `Inter` weights 400, 700, 900 with `-0.02em` tracking), zero-monospace tabular numeral alignment (`tabular-nums` on grotesk numerals), seamless sky-to-canvas horizon blending (`#ffffff` vs `#fbfbfd`), and architectural color chapter pacing.
+   - Side-by-side font anatomy comparison (`Geist` vs `Inter`) and the complete 9-tier `DESIGN.md` viewport-relative `clamp()` type recipe table.
+   - Token-by-token chromatic audit comparing current vs recommended hex values (`--background: #ffffff`, `--rule: #d5d3d4`, `--panel-gray: #f0f0f0`, `--sea-blue: #8aadb2`) and desaturated mineral booking status semantics.
+   - Three-Material Category Band (`#151623` Midnight field, `#8aadb2` Sea Blue canvas, and `#bc7155` Terracotta graphic field with dashed cubic S-curve trajectory SVG).
+   - Live interactive Emirates flight card & cabin selector specimen demonstrating before-and-after impact.
+3. Verified with ESLint (`0` warnings/errors) and `pnpm --dir frontend build` (`0` errors).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Typography Research — Distinctive Single-Family Editorial Grotesks (Zero Monospace / Zero Robotic Fonts, /impeccable)
+Prompt:
+All looks great but the inter looks really common as a font choice, can you research what is the best typography we wnat something clean and [avoid] monospace/robotic font as well in our configuration. We have /impeccable -> There is now monospace/robotic font and I specifcally said to avoid that
+How the output was used:
+1. Completely purged all monospace and robotic fonts (`Azeret_Mono`, `B612_Mono`, `Kode_Mono`), all `//` robotic strings, and all uppercase telemetry styling from `frontend/src/app/design-recommendation/page.tsx`.
+2. Researched and integrated three distinctive, non-Inter, single-family editorial sans-serif candidates via `next/font/google`, strictly upholding the Zero-Monospace Directive (`--font-sans` and `--font-mono` both bound to the same clean editorial grotesk with `tabular-nums`):
+   - Option 1 (Recommended Flagship): `Schibsted Grotesk` (400, 500, 700, 900 — Nordic/Swiss editorial neo-grotesk with crisp 90-degree horizontal terminals and true 900 Black emphasis cut matching `HelveticaNowDisplay`).
+   - Option 2 (European Wayfinding Heritage): `Hanken Grotesk` (400, 500, 700, 900 — warm architectural and transit neo-grotesk with full 400-900 range and human sentence-case legibility).
+   - Option 3 (Luxury Hospitality): `Plus Jakarta Sans` (400, 500, 700, 800 — contemporary geometric-humanist sans with wider display proportions and boutique aviation poise).
+3. Verified with `impeccable.cmd detect --json` (`0` issues), ESLint (`0` warnings/errors), and `pnpm --dir frontend build` (`0` errors).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Global Hanken Grotesk Typography & DESIGN.md Color Token Rollout
+Prompt:
+I like Hanken Grotesk -> Implement this step
+How the output was used:
+1. Updated `frontend/src/app/layout.tsx` to load `Hanken_Grotesk` (`--font-hanken-grotesk`, weights 400, 500, 600, 700, 800, 900, `display: "swap"`) via `next/font/google`, replacing `Geist` and `Geist_Mono` while preserving `Arimo` (`--font-voya-logo`) for `VoyaWordmark`.
+2. Updated `frontend/src/app/globals.css`:
+   - Mapped both `--font-sans` and `--font-mono` to `"HelveticaNowDisplay", var(--font-hanken-grotesk), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`, guaranteeing 100% single-family editorial grotesk consistency with zero monospace across the platform.
+   - Aligned CSS color variables strictly with `DESIGN.md`: `--background: #ffffff`, `--rule: #d5d3d4`, `--panel-gray: #f0f0f0`, and added `--sea-blue: #8aadb2` (`--color-sea-blue`).
+3. Set `Hanken Grotesk` as the default active typeface on `/design-recommendation` (`frontend/src/app/design-recommendation/page.tsx`).
+4. Updated `DESIGN.md` to codify `Hanken Grotesk` (`--font-hanken-grotesk`, weights 400-900) as the official web counterpart to `HelveticaNowDisplay` (replacing `Inter`), documented the Zero-Monospace + `tabular-nums` directive, and added the desaturated mineral Booking Status variants table (`#bc7155` on `#f9f1ee`, `#1f4e46` on `#eaf2f0`, `#8c2d2d` on `#f9ebeb`).
+5. Verified with ESLint (`0` errors/warnings) and `pnpm --dir frontend build` (`0` errors).
+================================================
+
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-12, FLT-15, FLT-22, FLT-23 (Mobile Adaptation)
+Prompt:
+http://localhost:3000/flights currently this page in the frontend, isn't optimized for mobile device, use /impeccable adapt and build an extensive plan that covers everything. Go with Option A.
+How the output was used:
+Audited the desktop flight search and booking interface against mobile ergonomics (360px-430px) using the /impeccable adapt framework. Implemented Option A:
+1. Exported Next.js Viewport metadata with viewportFit: "cover" in layout.tsx to handle mobile browser chrome and home indicators.
+2. Synchronized Solar FilterIcon via better-icons MCP into icons.tsx.
+3. Created FlightFilterDrawer (frontend/src/components/flights/flight-filter-drawer.tsx) using React portal (document.body) and Lenis scroll locking, eliminating the 650px desktop sidebar barrier on mobile screens.
+4. Integrated a sticky mobile quick-filter rail with chip filters ([Filters (n)], [Direct only], [Morning], [Afternoon], [Evening]) on page.tsx.
+5. Upgraded AirportSplitDropdown, CustomFlightCalendar, and travelers popovers in flight-search-bar.tsx into native mobile bottom sheets with backdrops and sticky search inputs on < sm viewports.
+6. Refactored FlightCard timetable trajectory into a unified horizontal plane ([08:30 CAI] ── [Plane] ── [13:10 DXB]), reducing card height by ~150px and eliminating awkward 3-tier vertical stacking.
+7. Docked SeatHoldBanner to bottom-0 on mobile with safe-area padding pb-[max(1rem,env(safe-area-inset-bottom))].
+8. Verified with pnpm --dir frontend build (Turbopack, TypeScript 5, 0 errors).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-12, FLT-15 (Search Console Mobile Collision Fix)
+Prompt:
+There is still some overlap as shown [uploaded_media_1795272882487.png] -> Continue
+How the output was used:
+Resolved mobile search console collision and formatting issues in frontend/src/components/flights/flight-search-bar.tsx:
+1. Diagnosed CSS Grid implicit track creation where child elements with col-span-12 forced a 12-column track layout on mobile, causing Origin, Destination, and swap button to crowd into 1-column tracks side-by-side with text clipping and overlap.
+2. Restructured the search form into a mobile-first flex-column stack with desktop 12-column grid enhancement (`flex flex-col md:grid md:grid-cols-12`).
+3. Stacked Origin and Destination vertically as full-width bays on mobile, separated by a hairline seam divider with a centered floating circular swap button (rotate-90), eliminating all text clipping and overlap.
+4. Grouped Departure and Return into a clean, compact 2-column mobile grid (`grid grid-cols-2 md:contents`), halving date section height while preserving full legibility.
+5. Expanded the `Search Flights` CTA button to full width on mobile (`w-full h-12`), while constraining desktop height to a sleek, vertically centered `h-12` (48px) rather than stretching vertically across the container.
+6. Optimized the top preferences row with compact padding and concise mobile typography (`1 · Economy` on `< sm`, expanding to `1 Traveler / Economy` on `sm+`), ensuring clean single-row presentation.
+7. Verified via Next.js Turbopack production build (0 errors) and Playwright browser visual tests at 390x844 (mobile) and 1440x900 (desktop).
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Editorial Footer Bloat & Redundancy Removal (AGENTS.md Directives #6 & #7)
+Prompt:
+There is a lot of unnecessary stuff in the footer, tell me what to remove knowing our project -> Yes proceed
+How the output was used:
+Audited and streamlined frontend/src/components/landing/editorial-footer.tsx to eliminate decorative filler, student-prototype badges, and redundant technical claims:
+1. Removed the duplicate RESERVATION GUARANTEES column which echoed concurrency backend specs already featured in the #assurance section above.
+2. Removed the chunky 6-card GATEWAY HUBS grid with timezone metadata (UTC pills) that merely called generic scroll actions.
+3. Removed 3 mystery circular icon controls (Compass, ShieldCheck, dummy Globe) under the brand statement.
+4. Removed prototype [SOON] badges (Curated Stays, Travel Journal).
+5. Re-architected into a 4-column luxury travel footer: Brand & Mission statement (free of static decorative badges or non-functional icon pills), Flights navigation, Official Reference Destinations (Section 5.1 dataset: DXB, CAI, LHR, JFK, HND, CDG) with live search links (/flights?destination=...), and Assurances & Legal policies.
+6. Handled cross-page navigation with useRouter() so links smoothly scroll when on the home page or route cleanly when on /flights.
+7. Verified with ESLint (0 errors, 0 warnings), Next.js production Turbopack build (0 errors), and Playwright visual audits at 1440x900 and 390x844.
+================================================
+
+================================================
+Date: 2026-11-21
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Quality, Accessibility, Performance & Lifecycle Remediation (React Doctor)
+Prompt:
+Can you give me our current score using react doctor for the frontend -> Alright I want all of these fixed and keep reduced motion out as well -> Exactly, Proceed
+How the output was used:
+Remediated all 42 code diagnostics flagged by React Doctor across frontend/src (raising the health score from 52/100 to 100/100 across 50 files) while preserving full-fidelity animations per AGENTS.md:
+1. Disabled react-doctor/require-reduced-motion in frontend/doctor.config.json per the project's strict prohibition on reduced-motion fallbacks.
+2. Fixed state updater side effects in SeatHoldBanner using pure updater logic and React 19.2 useEffectEvent, stabilized drawer Escape listeners with useEffectEvent, added explicit cancelAnimationFrame cleanup in SkyCloudCanvas, and migrated Aircraft3DCanvas to renderer.setAnimationLoop.
+3. Migrated initial /api/flights/search fetching out of useEffect into a Next.js 16 Server Component Suspense boundary (FlightsSearchLoader + fetchFlightsForSearch) with Set-based filtering and native <dialog> for BoardingPassModal.
+4. Added root LazyMotion (domMax) in SmoothScrollProvider and converted motion imports to m across animated components.
+5. Fixed all accessibility warnings using native <button>, <label>/<input type="checkbox">, aria-labels on icon-only controls and search inputs, and removed autoFocus.
+6. Extracted non-component helpers (identifyCarrier, CABIN_LABELS, Three.js scene helpers, search utilities) and modularized oversized components (FlightSearchBar, FlightsSearchClient, FlightFilterDrawer, DesignRecommendationPage).
+7. Verified with react-doctor (100/100, 0 issues), tsc --noEmit, eslint src (0 errors/warnings), and next build.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Hero Visual Realism, 3D WebGL Consolidation & Performance Optimization
+Prompt:
+We want to make this scene/hero in the landing page better while not trading off performance for optimization what would you recommend? -> OK go with the recommended and build an implementation plan for all of the other improvements as well /plan/plan -> Proceed and go with option 1 Static Instant-LCP Poster
+How the output was used:
+1. Audited the landing hero and `frontend/public/models/a350-voya.glb`, identifying hidden GPU overhead and visual defects (3 concurrent WebGL contexts, 80 per-pixel procedural FBM octaves per frame, destructive `computeVertexNormals()`, `THREE.DoubleSide` on closed single-sided meshes, misplaced wingtip `PointLight`s at the airframe origin, and `engine_chrome` overwriting textured cowling primitives).
+2. Authored `hero_atmospheric_upgrade_plan.md` selecting Crisp High-Altitude Morning lighting and unified single-context WebGL2 architecture.
+3. Implemented `hero-cloud-shaders.ts` (seamless 256x256 RGBA Perlin/Worley/Cirrus noise LUT `DataTexture` replacing 80 FBM octaves with ~5 texture lookups, perspective-projected cumulus cloud deck, warm-ivory sunlit crests vs cool slate shadows, and same-frame foreground mist/wake pass).
+4. Upgraded `aircraft-3d-scene.ts` with a high-contrast morning HDR PMREM sky dome, raking warm-ivory sun key (`0xfff5e4`) with tight `±14` `1024^2`/`512^2` shadows, preserved baked GLB normals, `THREE.FrontSide` culling on closed meshes, shared PBR materials, accurate `engine_chrome` primitive discrimination, and geometry-bbox-centered additive wingtip navigation light + double-flash strobe sprites.
+5. Consolidated `sky-cloud-canvas.tsx` and `aircraft-3d-canvas.tsx` into `hero-stage-engine.ts` + `hero-atmospheric-stage.tsx` (1 WebGL context, 1 `renderer.setAnimationLoop`).
+6. Scaled hero `VoyaWordmark` closer to `DESIGN.md` proportions, grounded the horizon-docked `FlightSearchBar` with a restrained ambient shadow, and captured a 24.3 KB lossy WebP instant-LCP initial-pose poster (`frontend/public/images/hero-a350-poster.webp`) rendered in SSR HTML that cross-fades seamlessly into the live 3D canvas.
+7. Verified across desktop (1440x900), ultrawide (1920x1080), and mobile (390x844) with 0 console errors/warnings, `gl.getError() === 0`, 1 canvas context, ~4.17ms frame delta, clean `tsc --noEmit`, `pnpm lint`, `react-doctor`, and `pnpm build`.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Hero Photorealism & Interactive Sunlight Sweep (S2 + Option 2)
+Prompt:
+It still doesn't look the best and find another cursor interaction that is better than the currently used one -> Ok go with the recommended and Proceed with S2 + Option 2: Real Aerial Cloud Photography with Sunlight Sweep and Subtle Drift.
+How the output was used:
+1. Diagnosed visual flaws in the previous procedural perspective cloud deck (stretched carpet smearing at lower corners, artificial flat horizon seam, nose pitot speck cluster `Airframe_Details`, and generic toy-like sliding/tilting cursor parallax).
+2. Generated and compressed a bespoke 1920px high-altitude morning aerial cloudscape plate (`frontend/public/images/hero-morning-sky.webp`, 38.3 KB) and replaced the procedural perspective deck in `hero-cloud-shaders.ts` with cover-fitted sky plate sampling, subtle overscan drift, live Mie morning solar bloom, and real-time silver-lining highlights on photographed cumulus cloud crests.
+3. Implemented Option 2 cursor interaction in `hero-stage-engine.ts`: cursor glides sweep `keySun` along a morning solar arc (shifting color temperature from alpine ivory to warm morning gold-ivory), sweep a grazing crown rim light (`sunRimLight`) across the A350 fuselage/wings, and glide the chase camera gently around a poised, level aircraft (velocity-damped micro-bank settles cleanly back to level flight).
+4. Upgraded `aircraft-3d-scene.ts` to hide nose speck cluster `Airframe_Details`, elevate camera framing cleanly above the cumulus tops and search console, and attach subtle crossed-ribbon high-altitude condensation contrails behind both Trent XWB engines.
+5. Re-captured the Instant-LCP WebP poster (`frontend/public/images/hero-a350-poster.webp`, 38.6 KB), added matching `crossOrigin: "anonymous"` preload in `page.tsx`, and verified 0 console/WebGL errors, 1 canvas context, ~178 FPS, and clean `tsc`/`lint`/`next build` across desktop (1440x900) and mobile (390x844).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend True 3D Volumetric Cloud World & Chase-Camera Orbit Hero
+Prompt:
+That is mediocore it looks like an image background with an airplane -> Yes
+How the output was used:
+1. Removed the static 2D sky photo (`hero-morning-sky.webp`) and flat sky-plate shader (`hero-cloud-shaders.ts`), eliminating the pasted-on wallpaper composite look.
+2. Authored `frontend/src/components/landing/hero-volumetric-clouds.ts`:
+   - Generated a 512x512 2x2 Worley-sculpted cumulus sprite atlas once on mount encoding density, baked 3D normal-X, vertical crown-to-belly height + crevice occlusion, and Mie silver-lining rim masks.
+   - Built an infinite physical Rayleigh/Mie morning sky dome reacting to camera angles and live 3D sunlight.
+   - Built a 78-instance depth-sorted true-3D volumetric cloud field (`THREE.InstancedMesh`, 1 single draw call) spanning 4 depth strata from far horizon banks (`z = -125`) to translucent foreground wisps passing in front of the lower wing (`z = +25`), streaming smoothly past the A350 along its cruise heading with shared depth testing (`depthTest: true`) and soft aircraft/camera proximity fading.
+3. Updated `frontend/src/components/landing/hero-stage-engine.ts` with shared aerial perspective fog (`THREE.Fog`), true 3D spherical chase-camera orbit (`±9.5°` azimuth + elevation) revealing live stereoscopic parallax across all 78 clouds and the A350, and synchronized Sunlight Sweep driving `keySun`, `sunRimLight`, sky dome scattering, and all 78 3D cloud instances on the same frame.
+4. Re-captured the Instant-LCP poster (`frontend/public/images/hero-a350-poster.webp`, 32.9 KB) and verified 0 console/WebGL errors, 1 canvas context, 4.17ms/frame (~240 FPS), and clean `tsc`/`lint`/`next build` across desktop (1440x900) and mobile (390x844).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Soft-Particle 3D Cloud Overlap & Aerodynamic Turbulence
+Prompt:
+It still needs a lot of work it isn't perfect and when the clouds overlap with the airplane it isn't the best looking, make sure there is turbelence and execute directly don't use vibewise
+How the output was used:
+1. Eliminated sharp cloud-to-aircraft clipping seams by adding a half-resolution solid-airframe depth-only pre-pass (`THREE.WebGLRenderTarget` + `THREE.DepthTexture`, `colorWrite: false`) in `hero-stage-engine.ts` and linearizing hardware depth inside `hero-volumetric-clouds.ts` (`smoothstep(-0.2, 5.5, depthDiff)`) with a translucent foreground veil cap so mist drapes smoothly around the wings/fuselage without graying out the jet.
+2. Upgraded the 3D cloud field to a crisp `1024x1024` domain-warped FBM 2x2 cumulus atlas (`512x512` per tile) driving 154 instanced puffs grouped into multi-lobe 3D cumulus formations + 14 foreground mist wisps in 1 draw call, seated cleanly below the upper sky and Voya wordmark.
+3. Implemented real 4-harmonic irrational-frequency high-altitude aerodynamic turbulence in `hero-stage-engine.ts` coupled to stochastic air-pocket bursts and live 3D cloud proximity (`localCloudDensity`), driving roll buffeting, pitch chop, yaw weathercocking, vertical heave, synchronized chase-camera micro-shake, dynamic underbelly bounce light, turbulence-rippled engine contrails, and sharklet wingtip condensation vortices (`aircraft-3d-scene.ts`).
+4. Re-captured `frontend/public/images/hero-a350-poster.webp` and verified 0 console/WebGL errors, ~140 FPS (7.13ms/frame), and clean `tsc`/`lint`/`next build`.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend 3D Cloud Pop-Free Lifecycle & Volumetric Cumulus Enhancement
+Prompt:
+Some clouds suddenly disappear, make sure to enhance the clouds even more as well
+How the output was used:
+1. Diagnosed and fixed the cloud-popping defect in `frontend/src/components/landing/hero-volumetric-clouds.ts`: previously individual lobes wrapped abruptly at `boundMinZ`/`boundHalfX` mid-screen without fading. Refactored 206 instanced puffs into 54 cohesive multi-lobe `CloudCluster` units that advance, wrap, and fade smoothly across both X (22% margin) and Z (26% entry/exit margin) as unified formations—eliminating sudden disappearing and lobe tearing.
+2. Removed the binary `aircraftVeilCap` silhouette discontinuity in the soft-particle shader so foreground wisps stay naturally translucent everywhere while feathering seamlessly around the A350 hull via continuous hardware depth-buffer soft particles (`smoothstep(-0.15, 7.0, depthDiff)`).
+3. Enhanced cloud realism in the `1024x1024` atlas and fragment shader with 2-scale smooth Worley cauliflower turrets + domain-warped FBM wispy fringes, Beer-Lambert powder brightening, Henyey-Greenstein Mie silver-lining rims, richer periwinkle condensation shadow bases, subtle organic lobe drift, and 40,000ft high-altitude cirrus streaks in the physical sky dome.
+4. Re-captured `frontend/public/images/hero-a350-poster.webp` and verified 0 console/WebGL errors, ~133 FPS (7.54ms/frame), and clean `tsc`/`lint`/`next build` (746ms Turbopack).
+================================================
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-01, FLT-03, FLT-11, FLT-17
+Prompt:
+Follow the flash plans in our_docs/flash_plans to implement Slice 1A: Auth Session Bridge, Dynamic Airport Lookup, and Cabin Class Mapping.
+How the output was used:
+Implemented Auth Session Bridge (GET /api/auth/me, POST /api/auth/logout) using credentials: "include" and zero localStorage/sessionStorage. Implemented fetchAirportsServer querying GET /api/airports with Unsplash photo resolution and fallback to official reference airports. Built AuthProvider with useAuth() context, wired SiteHeader and NavigationDrawer with active role detection and sign out, created bidirectional toBackendCabinClass and fromBackendCabinClass mappers, refactored FlightSearchBar with lazy client airport hydration for the static landing page, modularized FlightFilterGroups, verified 100/100 Great on react-doctor, and completed headless visual smoke testing across desktop and mobile viewports.
+================================================
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-04, FLT-08, FLT-09, FLT-17
+Prompt:
+Build the Dynamic SSR /flights/[id] flight details page and policy breakdown per Slice 1B of our_docs/flash_plans.
+How the output was used:
+Implemented the /flights/[id] dynamic SSR route wired to GET /api/flights/:id with Next.js 16 Partial Prerendering and <Suspense> streaming. Added FlightDetail model with BaggagePolicy, CancellationPolicy, and AirportDetail. Built mapBackendFlightDetail with duration computation from UTC timestamps and carrier policy fallbacks. Created FlightPolicyPanel for two-column architectural baggage and cancellation terms, and FlightDetailClient with parametric CabinTierCard blueprints, live remaining seat indicators, passenger count stepper (1..9), and sticky fare action bar. Added 'View details' navigation to FlightCard, handled missing/invalid IDs with an elegant 'Flight Unavailable' state, achieved 100/100 Great on react-doctor, and verified across desktop and mobile viewports with Patchright.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Photorealistic Volumetric Clouds (WebGL2 Nubis / Frostbite Raymarcher)
+Prompt:
+The clouds still doesn't look the best and realistic, can you research and find the best approach to make them photorealistic -> Ok go with that
+How the output was used:
+1. Replaced the legacy instanced cloud sprite system (`hero-volumetric-clouds.ts`, deleted) with a true real-time WebGL2 `Data3DTexture` Volumetric Cloud Raymarcher (`frontend/src/components/landing/hero-nubis-clouds.ts`) modeled on Guerrilla Games' Nubis and EA Frostbite architectures using 0 new npm dependencies.
+2. Implemented one-time GPU baking (< 5 ms) via `THREE.WebGL3DRenderTarget` for a seamless `96x96x96` periodic 3D Perlin-Worley base shape volume, a `32x32x32` high-frequency 3D Worley detail erosion volume, and a `256x256` weather/cirrus map.
+3. Authored a 60-step adaptive volumetric raymarcher with 6-step secondary sun shadow marching, 3-octave Wrenninge/Frostbite multiple scattering, dual-lobe Henyey-Greenstein phase (`g0 = +0.74`, `g1 = -0.34`), Beer-Lambert powder brightening, alpine cerulean ambient shadows, and `0.65x` `HalfFloatType` ping-pong Temporal Reprojection (TAA) with 3x3 neighborhood clamping.
+4. Verified 0 WebGL errors, ~240 FPS (`4.17 ms/frame`), and clean visual framing at `1440x900` via Patchright.
+================================================
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend 3D Aircraft Anti-Aliasing & Silhouette Separation
+Prompt:
+There is some aliasing issues with the airplane can we add a dark outline around it or suggest the best approach for this -> Alright do option a as recommended
+How the output was used:
+1. Diagnosed the primary source of edge jaggies on the A350 wingtips, tailfin, and stabilizer: compositing the `0.65x` `NearestFilter` depth-terminated cloud pass over the full-resolution MSAA aircraft leaked blocky `0.65x` staircase edges along thin silhouettes.
+2. Refactored `frontend/src/components/landing/hero-stage-engine.ts` and `hero-nubis-clouds.ts` to render the physical sky dome and volumetric clouds in a dedicated `bgScene` first (`renderer.autoClear = false`), followed by the full-res MSAA A350 + contrails/vortices/nav lights cleanly on top in `scene`, removing the redundant depth pre-pass.
+3. Added a `1.5x` desktop supersampling floor (`Math.min(Math.max(dpr, 1.5), 2.0)` -> `2160x1356` backing store on `1440x900` 1x displays) and smoothed specular/clearcoat roughness with `LinearMipmapLinearFilter` + `anisotropy: 16` in `frontend/src/components/landing/aircraft-3d-scene.ts`.
+4. Added a photographic dark-graphite Fresnel grazing contour (`applyGraphiteFresnelRim` via `onBeforeCompile` before `#include <tonemapping_fragment>`) on livery (`0.72`) and chrome (`0.55`) materials for sleek editorial-grade silhouette separation against sunlit cumulus clouds without cartoonish outlines.
+5. Re-captured the synced Instant-LCP poster (`frontend/public/images/hero-a350-poster.webp`, 23.8 KB) and verified 0 ESLint errors, `gl.getError() === 0`, 244.4 FPS (`4.09 ms/frame`), and crisp anti-aliased edges via zoomed Patchright inspection.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend 3D Hero Adaptive Performance Auto-Scaler
+Prompt:
+Alright do the auto-scaler
+How the output was used:
+1. Added a zero-recompilation 3-tier `CloudQualityTier` (`"high" | "balanced" | "eco"`) to `frontend/src/components/landing/hero-nubis-clouds.ts` using `u_maxSteps` (60 / 40 / 28) and `u_shadowSteps` (6 / 4 / 3) shader uniforms plus `setQuality()` for dynamic offscreen cloud RT scaling (`0.65x / 0.50x / 0.38x` desktop, `0.45x / 0.38x / 0.30x` mobile).
+2. Wired a rolling 24-frame GPU telemetry auto-scaler into `frontend/src/components/landing/hero-stage-engine.ts` (8-frame warmup, ignores tab-background spikes `>= 120 ms`, one-way hysteresis: steps `"high"` -> `"balanced"` above `20 ms/frame` and `"balanced"` -> `"eco"` above `24 ms/frame`), dynamically scaling DPR (`1.5–2.0x` -> `<= 1.25x` -> `1.0x`) and baking the directional shadow map once on `"eco"` (`shadowMap.autoUpdate = false`).
+3. Verified with `tsc --noEmit`, `eslint`, `next build` (665ms Turbopack), and a live Patchright WebGL2 test confirming fast GPUs stay locked at `"high"` (245.2 FPS, `4.08 ms`) while simulated slow frames (`27 ms`) step cleanly through `"balanced"` and `"eco"` with `gl.getError() === 0` and clean visuals.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-12, FLT-15, FLT-17, FLT-22
+Prompt:
+Alright proceed with Slice 2A
+How the output was used:
+Replaced mock client-side seat holds with real concurrency-safe POST /api/flight-bookings/hold across /flights and /flights/[id]. Implemented ApiError, CreateHoldPayload, and acquireSeatHold in flight-bookings-api.ts with centralized error handling (401 guest sign-in prompt, 409 seat exhaustion, 400 validation). Mounted Sonner <Toaster> in layout.tsx. Enhanced SeatHoldBanner with dynamic 15-minute countdown and progress bar driven from holdExpiresAt with dual-leg round-trip display. Implemented round-trip leg pairing in flights-search-client.tsx where selecting an outbound flight switches to the return leg, displays OutboundSelectionStrip with flight number and cabin, and updates CTA to 'Hold Round-Trip' for atomic dual-leg reservation. Wired /flights/[id] 'Continue to Seat Hold' to acquireSeatHold. Deleted fake mock BoardingPassModal and synthetic hold generators. Achieved 100/100 Great on react-doctor and verified full fidelity across desktop (1440x900) and mobile (390x844) viewports via Patchright.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Mobile UX / UI & Landing Page Search Console (Travelers & Cabin Selector)
+Prompt:
+This part really looks ugly in the landing page of our frontend for mobile devices, research and tell me the best approach -> Alright proceed
+How the output was used:
+1. Diagnosed visual and architectural deficiencies in `frontend/src/components/flights/travelers-popover.tsx`: wireframe-like `border divide-y` cabin list with harsh pitch-black contrast shock, unanchored floating dropdown positioning on mobile screens, inline DOM rendering causing CSS transform/clipping traps, lack of Lenis scroll locking, and bare stepper buttons.
+2. Refactored `TravelersPopover` to render a native-grade mobile Bottom Sheet via `createPortal(..., document.body)` on `<sm` screens while retaining the clean anchored popover on desktop (`sm:`).
+3. Replaced the clunky table-style cabin list with an editorial 2x2 Segmented Grid featuring micro-descriptions ("Standard seating", "Extra legroom & perks", "Lie-flat beds & lounge", "Private suites & dining") and tactile dark ink active rings.
+4. Upgraded the passenger stepper into a unified pill capsule with 44px minimum touch targets and clear "Age 12 and above" context.
+5. Integrated Lenis scroll locking (`lenis?.stop()` / `lenis?.start()`) and safe-area inset padding (`pb-[max(1.5rem,env(safe-area-inset-bottom))]`) with a dynamic confirmation CTA ("Confirm · X Travelers · [Cabin]").
+6. Verified with `tsc --noEmit`, ESLint (0 errors, 0 warnings), Next.js production build (`957ms`), and Playwright/Patchright mobile viewport testing at 390x844.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Mobile Search Console Header Density & Horizontal Overlap Prevention
+Prompt:
+There are some overlap issues as well, make sure to account for that
+How the output was used:
+1. Diagnosed the root cause of the horizontal card overflow in `frontend/src/components/flights/flight-search-bar.tsx`: on mobile screens (< 390px), `TripTypeSwitcher` (188px) plus unshortened Travelers button ("1 · Premium Economy", ~170px) exceeded the available card inner width (308px), forcing the travelers pill to burst past the right border by 58px.
+2. Introduced `COMPACT_CABIN_LABELS` in `flight-search-bar.tsx` mapping `PREMIUM_ECONOMY -> "Prem. Econ"`, `BUSINESS -> "Business"`, `FIRST -> "First"`, and `ECONOMY -> "Economy"` with `truncate max-w-[105px]` and `min-w-0 flex-shrink` to mathematically guarantee zero boundary overflow.
+3. Aligned mobile horizontal hero gutters in `frontend/src/components/landing/atmospheric-hero.tsx` from `px-6` (24px) to `px-4 sm:px-12 lg:px-[60px]`, matching `flights-search-client.tsx` and reclaiming 16px of breathing room for the search console.
+4. Refined `TripTypeSwitcher` padding and typography on mobile to `px-2.5 py-1 text-[11px]` and updated `DateBays` (`flight-search-bays.tsx`) departure/return dates to use `truncate` to prevent column text collisions.
+5. Verified across 390x844 (iPhone) and 360x780 (Android) viewports via Playwright/Patchright evaluation, confirming `doesOverflow === false` with a clean 17px right margin.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-19, FLT-21, FLT-22, PAY-02
+Prompt:
+Alright proceed with slice 2B
+How the output was used:
+Implemented the /flights/checkout/[holdId] route and full passenger details & payment flow. Updated types/flights.ts with PENDING_PAYMENT status and booking-level extra baggage modeling. Added submitFlightBooking, acceptFlightPolicies, createFlightPayment, and fetchFlightBookingById in flight-bookings-api.ts. Implemented fetchFlightBookingServer with cookie-forwarding in flight-bookings-server.ts. Created PassengerFormList with numbered traveler cards and DOB validation, CheckoutSummarySidebar with carrier branding and live extra baggage excess calculation, and CheckoutClient managing the 15-minute hold timer, passenger validation, and payment authorization steps. Wrapped route in Next.js 16 Partial Prerendering Suspense boundary. Achieved 100/100 Great on react-doctor across 60 files and verified with Patchright across desktop (1440x900) and mobile (390x844).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-23, FLT-25, FLT-26
+Prompt:
+Alright proceed with 2C
+How the output was used:
+Implemented the /bookings/flights and /bookings/flights/[id] routes per Slice 2C of our_docs/flash_plans. Added ETicketPayload and cancellation fields to types/flights.ts. Added fetchMyFlightBookings, fetchFlightETicket, and cancelFlightBooking in flight-bookings-api.ts, and fetchMyBookingsServer and fetchETicketServer in flight-bookings-server.ts. Refactored ETicketCard to support multi-passenger manifests, round-trip return legs, real baggage allowances, and print stylesheet rules (@media print). Built MyBookingsClient with ruled status tabs (All, Confirmed, Pending, Held, Cancelled, Expired) and modular card subcomponents. Built CancelBookingDialog with native HTML <dialog>, Lenis scroll pause, policy refund calculation, and reason textarea. Built BookingDetailClient with modular ConfirmedView, HeldView, and CancelledView subcomponents. Wrapped both routes in Next.js 16 Partial Prerendering <Suspense> boundaries with unauthenticated guest sign-in fallbacks. Achieved 100/100 Great on react-doctor across 65 files, 0 lint warnings, and verified with Patchright across desktop (1440x900) and mobile (390x844).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Mobile Search Console Architecture & Ergonomics (DatePickerPopover, AirportSplitDropdown, HubBay)
+Prompt:
+See if there is anything still not accounted for as well other than what we identified and test this component and research what other imporvements can be made -> Alright make an implementation plan for all of these improvements /plan/plan -> Alright proceed with the plan
+How the output was used:
+1. Conducted an exhaustive mobile audit and identified that `DatePickerPopover` and `AirportSplitDropdown` rendered inline in the DOM rather than through portals, lacked Lenis scroll locking, and used legacy 16px corner radii without pull handles.
+2. Standardized both components to mount mobile bottom sheets to `document.body` via `createPortal`, added `useLenis()` scroll locking (`lenis?.stop()` / `lenis?.start()`), native pull handles (`w-10 h-1`), `rounded-t-[28px]` borders, and `Escape` key listeners.
+3. Enhanced `AirportSplitDropdown` on mobile with a 1-tap "Top Hubs" chip row (`CAI`, `DXB`, `LHR`, `JFK`, `CDG`, `HND`) and an input clear button, reducing mobile typing friction.
+4. Integrated trip duration confirmation into `CustomFlightCalendar` (`Confirm (N nights)`), eliminating redundant stacked confirm buttons.
+5. Added `truncate min-w-0` to `airport.city` in `HubBay` and tactile active spring scaling (`active:scale-90`) to the mobile hub swap button in `FlightSearchBar`.
+6. Verified with `tsc --noEmit` (0 errors), `eslint` (0 warnings), `next build` (667ms Turbopack), and live Patchright browser evaluation across 390x844 (iPhone) and 1440x900 (desktop).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Mobile Search Console Portal Stacking & Premature Close Fix
+Prompt:
+When picking anything the pop up instantly closes which is wrong
+How the output was used:
+1. Diagnosed the root cause: when mobile bottom sheets were moved to `document.body` via `createPortal`, `FlightSearchBar`'s document-level `mousedown` listener evaluated `!containerRef.current.contains(e.target)` as true on every touch/click inside the portaled drawer, treating every selection as an outside click and slamming the modal shut. Furthermore, `onCabinSelect` in `flight-search-bar.tsx` redundantly called `setActivePopover(null)`.
+2. Updated `handleOutside` in `flight-search-bar.tsx` to explicitly check `target.closest('[data-search-portal="true"], [role="dialog"]')`, preventing clicks inside portaled sheets from triggering outside-click dismissal.
+3. Added `data-search-portal="true"` to mobile sheet containers in `travelers-popover.tsx`, `date-picker-popover.tsx`, and `airport-split-dropdown.tsx`.
+4. Removed `setActivePopover(null)` from `onCabinSelect` in `flight-search-bar.tsx`, ensuring the drawer remains open so travelers can freely change cabin classes and increment/decrement passengers until explicitly clicking "Confirm Selection", close, or backdrop.
+5. Verified live in Patchright at 390x844: tapping "Business Class" highlights the tier and updates dynamic CTA to "Confirm · 1 Traveler · Business Class" while keeping the sheet open; clicking "+" updates to "Confirm · 2 Travelers · Business Class"; clicking confirm dismisses and updates search bar to "2 · Business".
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-01, FLT-08, FLT-09
+Prompt:
+Alright proceed with 3A
+How the output was used:
+Implemented Slice 3A (Moderator Managed-Flights Endpoint, Access Gate & Airline Profile / Policies) per our_docs/flash_plans/3A_moderator_backend_and_profile_policies.md. Added @Get('managed') endpoint in src/flights/flights.controller.ts and implemented findManagedFlights in src/flights/flights.service.ts with 28 unit tests passing in flights.service.spec.ts. Added AirlineRecord and ManagedFlightsResponse to types/flights.ts. Separated server-only cookie helpers in moderator-airline-server.ts from client API methods in moderator-airline-api.ts. Implemented /moderator/airline dynamic SSR route with Next.js 16 Partial Prerendering and Voya-styled 'Partner Access Required' access gate. Built AirlineModeratorWorkspace with carrier identity header, admin airline switcher, tab navigation, and admin new-airline dialog with Lenis scroll lock. Built AirlineProfilePanel with live logo preview, CarrierProfileCard, BaggagePolicyCard, and CancellationPolicyCard with safe number inputs and automatic moderator payload sanitization. Built FlightsDirectoryTab and CreateAirlineDialog subcomponents. Passed tsc, ESLint, Next.js build (599ms Turbopack), and verified via Patchright across desktop (1440x900) and mobile (390x844).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Official Hub Catalog & Zero-Overhead CDN Image Architecture (BER Addition)
+Prompt:
+Ok add Berlin via this approach
+How the output was used:
+1. Integrated Berlin Brandenburg Airport (`BER`) into the frontend search console and official hub catalog:
+   - Added `BER: https://images.unsplash.com/photo-1560969184-10fe8719e047?w=600&h=750&q=85&fm=webp&fit=crop` to `DESTINATION_IMAGE_BY_IATA` in `frontend/src/lib/airports-data.ts`.
+   - Added `{ iataCode: "BER", name: "Berlin Brandenburg Airport", city: "Berlin", country: "Germany", timezone: "Europe/Berlin", imageUrl: DESTINATION_IMAGE_BY_IATA.BER }` to `OFFICIAL_AIRPORTS` in `frontend/src/lib/airports-data.ts`, achieving 100% parity with the backend reference seeds in `src/airports/airports.service.ts`.
+   - Added `"BER"` to `TOP_HUBS` in `frontend/src/components/flights/airport-split-dropdown.tsx`, making Berlin immediately accessible via 1-tap mobile chips.
+2. Verified server performance impact: serving images directly via Unsplash edge CDN with `unoptimized={true}` on the Next.js `Image` component ensures 0 KB server bandwidth, 0 Node.js image-processing CPU cycles, and 0 disk space overhead.
+3. Verified with `tsc --noEmit` (0 errors), `eslint` (0 warnings), and `next build` (compiled successfully with Turbopack).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Brand Identity & Bespoke Vector Logo (DESIGN.md)
+Prompt:
+How to make our logo better and more unique? -> Alright go with direction 1
+How the output was used:
+1. Replaced the generic Arimo Bold text span in `frontend/src/components/ui/voya-logo.tsx` with a precision inline SVG `VoyaWordmark` (`viewBox="0 0 2124 945"`) derived parametrically from Hanken Grotesk display-bold (wght 760) geometry, adding a custom 19-degree ascending aerodynamic winglet bevel on the right arm of `V` (echoing the A350 sharklet), a matching parallel 19-degree bevel on the geometric `y` descender tail, and optically tightened `V-o-y-a` kerning.
+2. Exported a standalone `VoyaMonogram` component and created `frontend/src/app/icon.svg` (260 bytes) featuring the white Winglet-Bevel `V` inside Voya's signature `#000d10` architectural curved-bottom-right tile, deleting the stale Next.js `favicon.ico`.
+3. Removed the now-unused `Arimo` Google Font from `frontend/src/app/layout.tsx` (zero extra webfont payload and zero FOUT) and updated `DESIGN.md`.
+4. Verified via `eslint`, `tsc --noEmit`, `next build`, and live Patchright browser inspection across hero (`343x153`), header (`81x36`), footer (`81x36`), and `/icon.svg` (`200 OK`).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Console Error/Warning Fixes & React Doctor 100/100 Compliance
+Prompt:
+There is currently console errors and check our score with react doctor and come back with the report -> ALright make an implementation plan to fix all of these issues -> Yes do that
+How the output was used:
+1. Diagnosed and fixed four frontend issues across the Flights vertical without modifying backend `src/auth/` or out-of-scope `/login` routes:
+   - Rounded parametric SVG coordinates in `frontend/src/lib/vector-craft.ts` (`roundCoord`) to eliminate the `SeatLockSchematic` SSR/client hydration mismatch.
+   - Added `frontend/src/app/api/session/route.ts` (`GET /api/session`) and updated `fetchCurrentUser()` in `frontend/src/lib/auth-client.ts` so unauthenticated page loads return HTTP `200 { user: null }` instead of logging browser `401` errors.
+   - Replaced `THREE.PCFSoftShadowMap` with `THREE.PCFShadowMap` and removed deprecated `dracoLoader.setDecoderConfig({ type: "wasm" })` in `frontend/src/components/landing/hero-stage-engine.ts`.
+   - Split `frontend/src/components/flights/airport-split-dropdown.tsx` into modular subcomponents in `frontend/src/components/flights/airport-split-dropdown-views.tsx` and wrapped the `Escape` listener in `useEffectEvent`.
+2. Verified with `tsc --noEmit` (0 errors), `eslint` (0 errors, 0 warnings), `react-doctor` (**100 / 100 Great** across 80 files), and live Patchright browser checks across 6 routes (**0 console errors, 0 warnings**).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-04, FLT-05, FLT-06, FLT-29
+Prompt:
+Proceed (Slice 3B — Flight Scheduling, Cabins & Manifests)
+How the output was used:
+Implemented Slice 3B per our_docs/flash_plans/3B_flight_scheduling_cabins_and_manifests.md:
+1. Added CreateCabinInput, UpdateCabinInput, CreateFlightPayload, UpdateFlightSchedulePayload, ManifestPassenger, and FlightManifestResponse to frontend/src/types/flights.ts.
+2. Implemented client API operations in frontend/src/lib/moderator-airline-api.ts: createFlight, updateFlightSchedule, cancelFlight, addFlightCabin, updateFlightCabin, fetchFlightBookings, fetchManifestJson, and downloadManifestCsv with Blob object URL creation and credentials forwarding.
+3. Built ScheduleFlightDialog (native dialog with Lenis scroll lock, 1-4 cabin rows, ISO datetime-local seconds normalization, duplicate checking).
+4. Built CabinEditorDialog (active tier capacity and pricing editor enforcing seatCount >= bookedSeats + heldSeats invariant, and AddCabinTierForm for missing tiers).
+5. Built FlightInventoryTable (operations directory with status filter pills All, Scheduled, Cancelled, Departed, compact cabin pills, and embedded Reschedule and Cancel Confirmation Dialogs).
+6. Built FlightManifestPanel (flight selector dropdown, manifest summary header with total confirmed passengers, confirmed passenger table with passport details and e-tickets, empty state, JSON Export modal, and one-click CSV download).
+7. Wired all components into AirlineModeratorWorkspace across Flights & Cabins and Bookings & Manifests tabs.
+8. Passed tsc, ESLint, Next.js build, React Doctor (100/100 Great on moderator components), and verified live in Patchright across desktop (1440x900) and mobile (390x844 with zero horizontal overflow).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend /flights Filter Sidebar Architectural Redesign (DESIGN.md)
+Prompt:
+Currently the sidebar looks boring and not unique as well in /flights page
+How the output was used:
+1. Redesigned `frontend/src/components/flights/flight-filter-sidebar.tsx` into a signature Voya architectural console (`border-t-2 border-t-[var(--ink)]`, `rounded-none rounded-br-[25px]`) with a `FilterIcon` header badge, `RestartIcon` reset button, animated one-click terracotta active filter chips, and corrected nested `<aside>` landmarks.
+2. Rebuilt all five filter modules in `frontend/src/components/flights/flight-filter-groups.tsx` (automatically upgrading both desktop sidebar and mobile `FlightFilterDrawer`) using live flight data and synchronized Solar icons from `icons.tsx`:
+   - Routing: Motion 14 spring-animated toggle card with live non-stop count.
+   - Airlines: Tactile carrier cards with departure counts, lowest fares, `CheckIcon` confirmation, and relative-fare progress bars.
+   - Cabin class: 2x2 architectural tier tiles showing live per-cabin minimum fares (`from $280`, `from $450`, `from $820`, `from $1,650`) and `#000d10` + `#bc7155` active styling (`rounded-br-[16px]`).
+   - Maximum fare: Bespoke precision range track and thumb backed by 16 live fare-distribution micro-bars and a large `tabular-nums` fare readout.
+   - Departure window: 3-segment daylight timeline bar (`Morning`, `Afternoon`, `Evening`) with live per-slot flight counts.
+3. Verified with `eslint`, `tsc --noEmit`, `next build` (535ms Turbopack), and live Patchright browser verification of both idle and multi-filter active states (0 console errors/warnings).
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend /flights Time-of-Day SVGs & Zero-Shift Sidebar UX
+Prompt:
+Alright it looks better but the time of days section need custom SVGs and sometimes the sidebar gets annoying as the it keeps moving as filters change
+How the output was used:
+1. Added authentic Solar Bold time-of-day SVG components (`SunriseIcon`, `SunIcon`, `MoonStarsIcon`) to `frontend/src/components/ui/icons.tsx` and wired them into the Morning, Afternoon, and Evening tiles in `frontend/src/components/flights/flight-filter-groups.tsx` inside atmospheric framed badges.
+2. Eliminated all sidebar movement when filters change:
+   - Locked the header height in `frontend/src/components/flights/flight-filter-sidebar.tsx` with an inline `Reset (N)` control and moved the removable active filter chips tray to the bottom footer below all filter sections.
+   - Removed `lg:sticky lg:top-28` on the desktop `<aside>` and added `lg:min-h-[920px]` on the results `<section>` in `frontend/src/components/flights/flights-search-client.tsx` so shrinking the results list never clamps `window.scrollY` or yanks the sidebar.
+3. Verified with `eslint`, `tsc --noEmit`, `next build` (0 errors), and a live Patchright DOM layout check confirming `maxDeltaPx === 0` across all sidebar controls and `scrollY` before/after toggling 4 filters.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend /flights Departure Window Distinct Atmospheric Palette
+Prompt:
+I hate how they look similar in terms of colors
+How the output was used:
+1. Updated `TIME_SLOTS` in `frontend/src/components/flights/flight-filter-groups.tsx` so each departure window owns a distinct, high-contrast atmospheric identity rooted in `DESIGN.md`'s three-material palette across its idle badge, active tile, icon tint, and daylight timeline segment:
+   - Morning (06:00-12:00): Sunrise Terracotta (`#9e5238` active, `#ffe4be` SunriseIcon, `#f9efe9` idle badge).
+   - Afternoon (12:00-18:00): Mineral Sky-Sea (`#2e6171` active, `#fff4cc` SunIcon, `#eaf4f7` idle badge).
+   - Evening (18:00-24:00): Deep Midnight (`#151623` active, `#c8dcf2` MoonStarsIcon, `#edeff6` idle badge).
+2. Updated `frontend/src/components/flights/flight-filter-sidebar.tsx` so the bottom removable filter chips (`Morning`, `Afternoon`, `Evening`) inherit their matching time-of-day palettes.
+3. Verified with `eslint`, `tsc --noEmit`, `next build` (758ms Turbopack), and live Patchright screenshot verification with all three windows selected simultaneously.
+================================================
+
+
+================================================
+Date: 2026-11-22
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend QoL / NFR — Per-Flight Temperature Shift Indicator
+Prompt:
+We are also thinking about adding a NFR or QOL of the cards of the flights which indicates the temperature change from the departure city to the destination city while looking sleek and clean -> Alright do it
+How the output was used:
+1. Created `frontend/src/lib/route-weather.ts` implementing a zero-N+1, fault-tolerant server helper (`fetchRouteWeatherServer`) that batches origin and destination hourly local temperatures into a single Open-Meteo request (30-min Next.js fetch cache, 1.2s `AbortSignal.timeout`, 48-hour window for overnight arrivals, automatic seasonal diurnal fallback labeled "Typical" for dates > 15 days out, and silent `null` degradation on network errors), plus pure O(1) `resolveFlightTemperatureDelta()`.
+2. Added official Solar `TemperatureIcon` (`solar:temperature-linear`) to `frontend/src/components/ui/icons.tsx`.
+3. Wired `fetchRouteWeatherServer` into `Promise.all` in `frontend/src/app/flights/page.tsx` and threaded `routeWeather` through `flights-search-client.tsx` and `flights-results-section.tsx` to `flight-card.tsx`.
+4. Added a sleek inline temperature delta line beneath the trajectory duration in `flight-card.tsx` (`15° → 27° +12°C`) with restrained warm terracotta (`>= +3°C`), mineral sea-blue (`<= -3°C`), and neutral tones.
+5. Verified 0 errors/warnings across `eslint`, `tsc --noEmit`, and `next build`, plus live Patchright desktop (`1440x1150`) and mobile (`390x844`, 0 overflow) checks confirming real per-flight hourly differentiation (`+12°C` morning vs `+4°C` afternoon).
+================================================
+
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend FlightCard Native Thermal Design Integration (DESIGN.md)
+Prompt:
+It looks really generic we want to use the card colors or the design of the flights cards to indicate this while being clean
+How the output was used:
+1. Added `getThermalColor(tempC)` to `frontend/src/lib/route-weather.ts`, smoothly interpolating any temperature (°C) along Voya's mineral color spectrum (`#2e6171` glacier blue -> `#4e8494` sea blue -> `#b09272` warm sand -> `#bc7155` terracotta -> `#9e4c30` deep desert) and attaching `depColor`/`arrColor` to `FlightTemperatureDelta`.
+2. Re-engineered the timetable band in `frontend/src/components/flights/flight-card.tsx` so temperature change is communicated natively through the card's architecture:
+   - Replaced the static divider under the carrier header with a `2px` departure-to-arrival thermal gradient hairline.
+   - Added a subtle edge-to-edge horizontal atmospheric wash across the timetable band (fading to pure white in the center) so the rest of the card stays crisp white.
+   - Colored the dashed SVG trajectory arc with a unique per-card `<linearGradient>` and tinted its departure ring and arrival dot to match each city's temperature.
+   - Anchored departure and arrival temperatures directly beside each city's date (`15°C` left, `27°C` right) with a clean editorial delta (`+12°C warmer`) under duration, removing the generic thermometer text line.
+3. Verified with `eslint`, `tsc --noEmit`, `next build` (0 errors/warnings), and live Patchright visual inspection on `/flights`.
+================================================
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-17, FLT-11 (Flight Details & Search Result Resolution)
+Prompt:
+Some flights gave this [Flight Unavailable error page] even though they already showed in the searchbar
+How the output was used:
+1. Identified root cause: search endpoint returned empty arrays for dates with no seeded flights, which `fetchFlightsForSearch` masked by injecting synthetic fallback flights with fake IDs (`fallback-out-X`). When clicked, `fetchFlightByIdServer` failed with HTTP 400 because fallback IDs are not MongoDB ObjectIds, triggering the "Flight Unavailable" error.
+2. Implemented `getFallbackFlightDetail(id)` in `frontend/src/lib/flights.ts` and wired fallback ID resolution into `fetchFlightByIdServer` in `frontend/src/lib/flights-server.ts` so fallback flights load complete, styled flight detail views.
+3. Updated `fetchFlightsForSearch` to trust the database response when online, reserving fallback flights strictly for offline/network failure catch blocks.
+4. Added an informative "No departures scheduled for this date" empty state in `frontend/src/components/flights/flights-results-section.tsx`.
+5. Seeded 107 realistic flights in MongoDB Atlas for December 2026 across EgyptAir and Emirates on official routes (`CAI <-> DXB`, `CAI <-> LHR`, `CAI <-> FRA`, `CAI <-> BER`, `DXB <-> LHR`), expanding active database flights to 118 with valid cabin tiers and UTC calculations.
+6. Verified with `tsc --noEmit`, `eslint`, Next.js production build (`901ms`), and live Patchright Chromium navigation on both real and fallback flight detail pages.
+================================================
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-12 (Next.js 16 Cache Components & Prerender Compliance)
+Prompt:
+Can you find what is causing this blocking-prerender-current-time error in route-weather.ts and fix it
+How the output was used:
+Diagnosed that Next.js 16 cacheComponents + partialPrefetching enforces dynamic boundaries before Date/time APIs during runtime/prefetch stages. Added await connection() from next/server in fetchRouteWeatherServer (frontend/src/lib/route-weather.ts) before reading new Date(), and replaced Date.now()/new Date().toISOString() fallbacks in mapBackendFlight and mapBackendFlightDetail (frontend/src/lib/flights.ts) with deterministic flight metadata fallbacks. Verified with eslint, tsc --noEmit, and live /flights HTTP 200 checks.
+================================================
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-19, FLT-21 (Checkout Step 2 -> Step 1 Edit Flow)
+Prompt:
+Fix bug in flights/checkout where returning to step 1 from step 2 to add extra checked baggage throws PENDING_PAYMENT status error
+How the output was used:
+Added updateFlightBooking (PATCH /api/flight-bookings/:id) in frontend/src/lib/flight-bookings-api.ts, added acceptedAt to BookingPolicySnapshot in frontend/src/types/flights.ts, and updated CheckoutClient in frontend/src/components/bookings/checkout-client.tsx to preserve policy acceptance state and dispatch PATCH when booking.status is PENDING_PAYMENT instead of re-POSTing. Verified with eslint and tsc --noEmit (0 errors).
+================================================
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-12 (Flight Search Persistence Across Navigation)
+Prompt:
+Fix bug where returning to /flights after setting a round-trip search resets the date to Tue, 1 Dec and switches back to one-way instead of saving the user's previous search
+How the output was used:
+Created frontend/src/lib/flight-search-persistence.ts (cookie + sessionStorage + validated parser/serializer) and hydration-safe FlightsReturnLink (frontend/src/components/flights/flights-back-link.tsx). Updated FlightsSearchLoader (frontend/src/app/(platform)/flights/page.tsx) to restore saved search params from the voya_last_flight_search cookie when visiting bare /flights, synced URL/cookie in FlightsSearchClient and LandingPage, and wired FlightsReturnLink / getLastFlightSearchHref into flight details, checkout, site header, and navigation drawer. Verified with eslint, tsc --noEmit, and live SSR check on /flights (HTTP 200 preserving 2026-12-05 -> 2026-12-12 round-trip).
+================================================
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend DESIGN.md Token Alignment & Compliance Cleanup
+Prompt:
+Alright now do the same a backup commit and then fix the violations
+How the output was used:
+1. Preserved local backup snapshot commit `a902a0b` on `backup/pre-design-fixes` (keeping `feature/FLT-17-flight-details-and-auth-bridge` clean without pushing backup history to GitHub) and stripped unrequested landing-page section/template mandates from `DESIGN.md`.
+2. Fixed undefined CSS custom properties by replacing `var(--surface-muted)` with `var(--panel-gray)` across downstream pages/components and defining `--ink-hover: #303131` and `--surface-muted: #f0f0f0` in `frontend/src/app/globals.css`.
+3. Removed off-spec card/input corner radii (`rounded-lg`, `rounded-xl`, `rounded-2xl`, `rounded`) and flat-surface drop shadows (`shadow-sm`, `shadow-xl`, `shadow-2xl`, `shadow-xs`) across `airline-logo.tsx`, search popovers, checkout, bookings, flight details, and `/moderator/airline`.
+4. Purged remaining `font-mono`, `uppercase` display/label text, and off-palette Tailwind gray/amber/emerald/zinc/red classes in favor of sentence-case Hanken Grotesk (`tabular-nums`) and `DESIGN.md` semantic tokens.
+5. Wrapped `frontend/src/app/flights/[id]/page.tsx` with `SiteHeader` and `EditorialFooter` inside a Next.js 16 `<Suspense>` boundary, removed dead `#departures`/`#routes` links in `editorial-footer.tsx`, removed the decorative green dot in `site-header.tsx`, aligned `SeatLockSchematic` to `15:00`, and fixed arrival date display in `flight-card.tsx`.
+6. Synchronized the 5 remaining Phosphor icons in `frontend/src/components/ui/icons.tsx` to Solar icons (`solar:transfer-horizontal-bold`, `solar:arrow-right-up-linear`, `solar:alt-arrow-down-linear`, `solar:alt-arrow-left-linear`, `solar:alt-arrow-right-linear`) via `better-icons` MCP.
+7. Verified with `tsc --noEmit`, `eslint`, and `next build` (0 errors across all 11 routes).
+================================================
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Flight Search Console Focus State & Outline Fix
+Prompt:
+Alright first fix the outline then we will discuss the optimization
+How the output was used:
+1. Eliminated the browser default black focus outline triggered when clicking search bays and pressing Shift.
+2. Added `outline-none focus:outline-none` across all search bay triggers (`HubBay`, `DateBays`, departure/destination swap buttons, `TripTypeSwitcher`, and `Travelers` popover trigger) in `flight-search-bays.tsx` and `flight-search-bar.tsx`.
+3. Added `autoFocus` to desktop `AirportSearchInput` and `outline-none focus:outline-none` to dropdown items, close button, and top hub pills in `airport-split-dropdown-views.tsx`.
+4. Verified with `tsc --noEmit`, ESLint (0 errors, 0 warnings), and Next.js production build (`next build`, 11/11 pages compiled).
+================================================
+
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-19, FLT-21, FLT-22 (Flight Checkout UI & Micro-Interactions)
+Prompt:
+I don't like how http://localhost:3000/flights/checkout this page looks at all due to a lot of problems and lack of micro interactions and animations as well as the native stuff being used like the calender and checkmark, when we already have a custom high end ones of our making. Give me your recommendation and consider /impeccable and our design direction -> Alright do it
+How the output was used:
+Built custom reusable EditorialCheckbox (frontend/src/components/ui/editorial-checkbox.tsx) with animated SVG checkmark stroke draw and BirthDatePicker (frontend/src/components/ui/birth-date-picker.tsx) with fast Year/Month/Day drilldown, portal desktop popover with automatic viewport flip, and Lenis-locked mobile bottom sheet. Overhauled passenger-form-list.tsx, checkout-summary-sidebar.tsx, and checkout-client.tsx with a unified top progress rail and live 2px draining hold timer bar, Midnight carrier header, formatted local timetable with trajectory arc (fixing raw ISO timestamp display), animated baggage stepper and total fare updates, consumer-facing fare terms copy, smooth Step 1 to Step 2 transitions, and populated flight metadata preservation across booking submission. Verified with TypeScript, ESLint, and live Patchright desktop/mobile inspection.
+================================================
+
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Design System & Notifications (VoyaToaster)
+Prompt:
+The notification also needs some work as they look really generic and basic
+How the output was used:
+Replaced the default Sonner top-right toast styling (whose injected CSS overrode Tailwind classes and covered the sticky header menu) with a custom unstyled VoyaToaster (frontend/src/components/ui/voya-toaster.tsx) anchored at bottom-right with exact 24px desktop / 16px mobile offsets. Synchronized 3 Solar status icons (DangerCircleIcon, InfoCircleIcon, DangerTriangleIcon) via better-icons MCP into icons.tsx, styled editorial toast cards in globals.css with 0/0/18px/0 geometry, uniform 1px semantic perimeter borders, tinted 32x32 icon tiles, inline circular dismiss buttons, and a hover-pausing 2px bottom countdown hairline, and enriched checkout toasts with concise descriptions. Verified via TypeScript, ESLint, and live Patchright desktop/mobile screenshots.
+================================================
+
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Navigation Fluidity & React 19 View Transitions
+Prompt:
+I also hate the harsh transitions between pages in the whole frontend currently as it just ruins the flow of the user, research and tell me the most optimal approach for this -> Yes do it
+How the output was used:
+Moved all inner platform routes (flights, bookings, moderator) into a persistent Next.js App Router route group frontend/src/app/(platform)/layout.tsx hosting SiteHeader (anchored via viewTransitionName: "voya-site-header") and EditorialFooter so navigation chrome never unmounts or flickers. Built reusable React 19 ViewTransition primitives in frontend/src/components/ui/page-transition.tsx (PageTransition and SuspenseReveal), wired GPU-composited directional forward/back slides, calm lateral crossfades, Suspense skeleton-to-content reveals, and selective shared-element morphs (voya-search-console and flight-carrier-{id}) in globals.css, tagged hierarchical Links and router.push calls with Next.js 16.4 transitionTypes, and added pathname scroll-momentum reset in SmoothScrollProvider. Verified with next typegen, tsc, eslint, next build (11/11 routes), and live Patchright GPU animation & DOM persistence checks against an isolated production server.
+================================================
+
+
+
+================================================
+Date: 2026-11-23
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-04, FLT-05, FLT-06, FLT-11, FLT-15, FLT-26 (Frontend Critical Bug Fixes)
+Prompt:
+I want you to deploy subagents to run audits on the parts we are responsible for @[our_docs/FRONTEND_PLAN.md] @[our_docs/BACKEND_PLAN.md] @[Journal.md] -> Let us tackle the frontend critical bugs first
+How the output was used:
+Fixed 5 frontend critical issues identified during the multi-subagent audit: (1) typed cancelFlightBooking response as CancelFlightBookingResponse and unwrapped res.booking in booking-detail-client.tsx while preserving populated flight summaries; (2) routed all moderator flight responses (fetchManagedFlightsServer/Client, createFlight, updateFlightSchedule, cancelFlight, addFlightCabin, updateFlightCabin) through mapBackendFlightDetail(), added arrivalDateLocal for overnight reschedule prefills, hardened sendJsonRequest error parsing, and applied CABIN_LABELS in flight-inventory-table.tsx; (3) kept <dialog> mounted in cabin-editor-dialog.tsx when flight is null so showModal() opens on the first click; (4) fixed flight-card.tsx Departure column to render flight.departureDateLocal instead of arrivalDateDisplay; (5) restored accessible :focus-visible / focus-within focus rings across flight-search-bar.tsx, flight-search-bays.tsx, and airport-split-dropdown-views.tsx. Verified with tsc --noEmit and eslint (0 errors); next build skipped while port 3000 next dev is active.
+================================================
+
+
+
+================================================
+Date: 2026-12-08
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: PAY-01, PAY-02, FLT-19, FLT-21 (Stripe PaymentElement Checkout Integration)
+Prompt:
+inspect what changed in origin/dev first and then recommend what to do -> Alright do it
+How the output was used:
+Installed @stripe/react-stripe-js and @stripe/stripe-js in frontend/, removed temporary 404/500 silent fallbacks in frontend/src/lib/flight-bookings-api.ts, added FlightPaymentRecord and optional refund typing in frontend/src/types/flights.ts, and added fetchFlightPayment(paymentId). Built frontend/src/components/bookings/stripe-payment-form.tsx with Stripe <Elements> and <PaymentElement> styled to DESIGN.md tokens and wired Step 2 of frontend/src/components/bookings/checkout-client.tsx for automatic PENDING_PAYMENT session initialization, Stripe card confirmation with GET /api/payments/:id synchronization, and POST /api/payments/:id/retry error recovery (with graceful notice when publishable keys are not configured). Verified cleanly with tsc --noEmit, eslint, and next build (11/11 routes).
+================================================
+
+
+
+================================================
+Date: 2026-12-08
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-12 & Landing 3D Hero Stability
+Prompt:
+There is another issue where I can select Dec 1 and we are today Dec 8 which is a critical bug and the hero isn't playing figure out why
+How the output was used:
+1. Fixed the 3D hero crash in frontend/src/components/landing/aircraft-3d-scene.ts where prepareAircraftModel() iterated Object.values(materialCache) and attempted to call .dispose() on the fanTextured and livery Map objects (TypeError: m.dispose is not a function), preventing the Airbus A350 stage from becoming ready and leaving the static poster visible. Flattened cached THREE.Material instances explicitly across the scalar properties and Map values.
+2. Removed hardcoded 2026-11-20 minDate and 2026-12-01/2026-12-08 search defaults across custom-flight-calendar.tsx, flight-search-persistence.ts, flight-search-bar.tsx, flight-search-bays.tsx, app/page.tsx, app/(platform)/flights/page.tsx, and lib/flights.ts, replacing them with getDefaultFlightDates(1, 7) and clamping minSelectableDate to >= local today without calling new Date() during Next.js 16 SSR prerender.
+3. Verified via tsc --noEmit (0 errors), eslint (0 errors, 0 warnings), and live Patchright checks showing canvasOpacity=1, posterOpacity=0, 0 Next.js DevTools issues, 0 console errors, and calendar days Dec 1–7 disabled.
+================================================

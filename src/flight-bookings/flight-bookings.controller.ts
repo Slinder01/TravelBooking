@@ -1,14 +1,18 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
   HttpCode,
   HttpStatus,
+  Optional,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
 } from '@nestjs/common';
+import { ModuleRef } from '@nestjs/core';
 import {
   ApiBadRequestResponse,
   ApiConflictResponse,
@@ -25,20 +29,36 @@ import {
 import { FlightBookingsService } from './flight-bookings.service';
 import { CreateHoldDto } from './dtos/create-hold.dto';
 import { CreateFlightBookingDto } from './dtos/create-flight-booking.dto';
+import { UpdateFlightBookingDto } from './dtos/update-flight-booking.dto';
 import { CancelFlightBookingDto } from './dtos/cancel-flight-booking.dto';
 import { FlightBookingStatus } from './schemas/flight-booking.schema';
 import { JwtAuthGuard } from '../common/guards/jwt-auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../common/guards/jwt-auth/optional-jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user/current-user.decorator';
 import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
+import { UserRole } from '../users/users-role.enum';
+import { RefundsService } from '../payments/refunds.service';
 
 @ApiTags('Flight Bookings')
 @ApiCookieAuth('access_token')
-@UseGuards(JwtAuthGuard)
+@UseGuards(OptionalJwtAuthGuard)
 @Controller('flight-bookings')
 export class FlightBookingsController {
   constructor(
     private readonly flightBookingsService: FlightBookingsService,
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
+
+  private getRefundsService(): RefundsService | null {
+    if (!this.moduleRef) {
+      return null;
+    }
+    try {
+      return this.moduleRef.get(RefundsService, { strict: false });
+    } catch {
+      return null;
+    }
+  }
 
   @Post('hold')
   @ApiOperation({
@@ -60,7 +80,7 @@ export class FlightBookingsController {
   @ApiForbiddenResponse({ description: 'Registered account required' })
   createHold(
     @Body() dto: CreateHoldDto,
-    @CurrentUser() currentUser: AuthenticatedUser,
+    @CurrentUser() currentUser?: AuthenticatedUser,
   ) {
     return this.flightBookingsService.createHold(dto, currentUser);
   }
@@ -82,12 +102,36 @@ export class FlightBookingsController {
   @ApiUnauthorizedResponse({ description: 'Authentication required' })
   createBooking(
     @Body() dto: CreateFlightBookingDto,
-    @CurrentUser() currentUser: AuthenticatedUser,
+    @CurrentUser() currentUser?: AuthenticatedUser,
   ) {
     return this.flightBookingsService.createBooking(dto, currentUser);
   }
 
+  @Patch(':id')
+  @ApiOperation({
+    summary: 'Update passenger & extra baggage details on an active pending booking (FLT-19, FLT-21)',
+    description:
+      'Allows editing passengers and extra checked baggage while a booking is still HELD or PENDING_PAYMENT before payment clears, recalculating baggage fees and total price.',
+  })
+  @ApiOkResponse({
+    description: 'Pending booking updated and price breakdown recalculated',
+  })
+  @ApiBadRequestResponse({
+    description: 'Hold expired, booking already confirmed/cancelled, passenger count mismatch, or invalid input',
+  })
+  @ApiForbiddenResponse({ description: 'Not the owner of the booking' })
+  @ApiNotFoundResponse({ description: 'Flight booking not found' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  updatePendingBooking(
+    @Param('id') id: string,
+    @Body() dto: UpdateFlightBookingDto,
+    @CurrentUser() currentUser?: AuthenticatedUser,
+  ) {
+    return this.flightBookingsService.updatePendingBooking(id, dto, currentUser);
+  }
+
   @Get()
+  @UseGuards(JwtAuthGuard)
   @ApiOperation({ summary: 'List current user flight bookings (FLT-25)' })
   @ApiQuery({
     name: 'status',
@@ -99,8 +143,11 @@ export class FlightBookingsController {
   @ApiUnauthorizedResponse({ description: 'Authentication required' })
   findMyBookings(
     @CurrentUser() currentUser: AuthenticatedUser,
-    @Query('status') status?: string,
+    @Query('status') status?: string | string[],
   ) {
+    if (Array.isArray(status)) {
+      throw new BadRequestException('Query parameter "status" must be a single value');
+    }
     return this.flightBookingsService.findMyBookings(currentUser, status);
   }
 
@@ -113,7 +160,7 @@ export class FlightBookingsController {
   @ApiUnauthorizedResponse({ description: 'Authentication required' })
   findOne(
     @Param('id') id: string,
-    @CurrentUser() currentUser: AuthenticatedUser,
+    @CurrentUser() currentUser?: AuthenticatedUser,
   ) {
     return this.flightBookingsService.findOneById(id, currentUser);
   }
@@ -127,7 +174,7 @@ export class FlightBookingsController {
   @ApiUnauthorizedResponse({ description: 'Authentication required' })
   getETicket(
     @Param('id') id: string,
-    @CurrentUser() currentUser: AuthenticatedUser,
+    @CurrentUser() currentUser?: AuthenticatedUser,
   ) {
     return this.flightBookingsService.getETicket(id, currentUser);
   }
@@ -146,11 +193,74 @@ export class FlightBookingsController {
   @ApiForbiddenResponse({ description: 'Not authorized to cancel this booking' })
   @ApiNotFoundResponse({ description: 'Flight booking not found' })
   @ApiUnauthorizedResponse({ description: 'Authentication required' })
-  cancelBooking(
+  async cancelBooking(
     @Param('id') id: string,
     @Body() dto: CancelFlightBookingDto,
-    @CurrentUser() currentUser: AuthenticatedUser,
+    @CurrentUser() currentUser?: AuthenticatedUser,
   ) {
+    const refundsService = this.getRefundsService();
+    if (
+      refundsService &&
+      currentUser &&
+      currentUser.role !== UserRole.ADMINISTRATOR
+    ) {
+      const result = await refundsService.processCancellation('flight', id, {
+        id: currentUser.id,
+        email: currentUser.email,
+        role: currentUser.role,
+      });
+
+      const trimmedReason = dto?.reason?.trim();
+      if (trimmedReason) {
+        await this.flightBookingsService.updateCancellationReason(
+          id,
+          trimmedReason,
+        );
+      }
+
+      if (
+        result &&
+        typeof result === 'object' &&
+        'cancelled' in result &&
+        'booking' in result
+      ) {
+        const booking = trimmedReason
+          ? await this.flightBookingsService.findOneById(id, currentUser)
+          : result.booking;
+        return {
+          booking,
+          refundAmount: result.refundAmount,
+          policyApplied: {
+            freeCancellationHours:
+              booking.policySnapshot?.freeCancellationHours ?? 24,
+            refundPercentage: booking.policySnapshot?.refundPercentage ?? 0,
+          },
+          refund: result.refund ?? null,
+        };
+      }
+
+      const booking = await this.flightBookingsService.findOneById(
+        id,
+        currentUser,
+      );
+      const refundDoc = result as {
+        policyApplied?: {
+          freeCancellationHours: number;
+          refundPercentage: number;
+        };
+      };
+      return {
+        booking,
+        refundAmount: booking.refundAmount ?? 0,
+        policyApplied: refundDoc?.policyApplied ?? {
+          freeCancellationHours:
+            booking.policySnapshot?.freeCancellationHours ?? 24,
+          refundPercentage: booking.policySnapshot?.refundPercentage ?? 0,
+        },
+        refund: result,
+      };
+    }
+
     return this.flightBookingsService.cancelBooking(id, dto, currentUser);
   }
 }

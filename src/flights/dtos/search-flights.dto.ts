@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform, Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import {
   IsEnum,
   IsInt,
@@ -84,6 +84,7 @@ export class SearchFlightsDto {
     description: 'Optional return date (YYYY-MM-DD) for round-trip searches (FLT-12)',
   })
   @IsOptional()
+  @Transform(({ value }) => (value === '' || value === null ? undefined : value))
   @IsString()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, {
     message: 'returnDate must be in YYYY-MM-DD format',
@@ -97,7 +98,9 @@ export class SearchFlightsDto {
     default: 1,
   })
   @IsOptional()
-  @Type(() => Number)
+  @Transform(({ value }) =>
+    value === '' || value === null || value === undefined ? undefined : Number(value),
+  )
   @IsInt()
   @Min(1)
   @Max(9)
@@ -109,6 +112,7 @@ export class SearchFlightsDto {
       'Optional cabin class filter. If omitted, all cabins with available seats are considered and priced at the cheapest qualifying cabin.',
   })
   @IsOptional()
+  @Transform(({ value }) => (value === '' || value === null ? undefined : value))
   @IsEnum(CabinClass)
   cabinClass?: CabinClass;
 
@@ -152,6 +156,7 @@ export class SearchFlightsDto {
     default: FlightSortBy.PRICE,
   })
   @IsOptional()
+  @Transform(({ value }) => (value === '' || value === null ? undefined : value))
   @IsEnum(FlightSortBy)
   sortBy?: FlightSortBy = FlightSortBy.PRICE;
 }
