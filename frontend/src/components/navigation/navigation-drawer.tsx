@@ -54,6 +54,7 @@ function getPortalItems(user?: SessionUser | null): NavigationItem[] {
   }
   const base: NavigationItem[] = [
     { label: "My Bookings & E-Tickets", href: "/bookings/flights" },
+    { label: "My Hotel Bookings", href: "/hotel-bookings" },
     { label: "My Itineraries", href: "/itineraries/mine" },
     { label: "Profile & security", href: "/account" },
   ];
