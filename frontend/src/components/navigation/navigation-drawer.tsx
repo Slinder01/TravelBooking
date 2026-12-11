@@ -30,7 +30,7 @@ interface NavigationDrawerProps {
 const EXPLORE_ITEMS: NavigationItem[] = [
   { label: "Home", href: "/" },
   { label: "Flights", href: "/flights" },
-  { label: "Hotels", comingSoon: true },
+  { label: "Hotels", href: "/hotels" },
   { label: "Itineraries", href: "/itineraries" },
   { label: "Travel Journal", comingSoon: true },
 ];
@@ -62,7 +62,7 @@ function getPortalItems(user?: SessionUser | null): NavigationItem[] {
   } else if (user.role === "AIRLINE_MODERATOR") {
     base.unshift({ label: "Airline Dashboard", href: "/moderator/airline" });
   } else if (user.role === "HOTEL_MODERATOR") {
-    base.unshift({ label: "Hotel Dashboard", comingSoon: true });
+    base.unshift({ label: "Hotel Dashboard", href: "/hotels/manage" });
   }
   return base;
 }
