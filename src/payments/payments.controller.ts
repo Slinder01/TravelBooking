@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Headers, Param, ParseEnumPipe, Post, Req, UseGuards, type RawBodyRequest } from '@nestjs/common';
-import { ApiCookieAuth, ApiTags } from '@nestjs/swagger';
+import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Request } from 'express';
 import { PaymentsService } from './payments.service';
 import { CreatePaymentDto } from './dto/create-payment.dto';
@@ -24,6 +24,13 @@ export class PaymentsController {
   @UseGuards(JwtAuthGuard) @Post('bookings/:type/:id/accept-policies')
   accept(@Param('type', new ParseEnumPipe(BookingType)) t: BookingType, @Param('id') id: string, @CurrentUser() u: AuthUser) {
     return this.svc.acceptPolicies(t, id, u);
+  }
+
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Payment attempts and refunds for one of my bookings (PAY-01, PAY-03)' })
+  @UseGuards(JwtAuthGuard) @Get('bookings/:type/:id/payments')
+  listForBooking(@Param('type', new ParseEnumPipe(BookingType)) t: BookingType, @Param('id') id: string, @CurrentUser() u: AuthUser) {
+    return this.svc.listForBooking(t, id, u);
   }
 
   @ApiCookieAuth('access_token')

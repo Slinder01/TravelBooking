@@ -207,3 +207,14 @@ Start the frontend for my part following the team's Voya design system (DESIGN.m
 How the output was used:
 Built the Next.js itinerary frontend: public search (/itineraries, Dynamic SSR), public detail with "Copy to my itineraries" (/itineraries/public/[id], cached with cacheLife for ISR-style revalidation), my itineraries list and creation (/itineraries/mine, Dynamic SSR) and a client-side editor (/itineraries/[id]) for details, visibility, days (add, rename, reorder, delete with automatic renumbering/dates and city grouping), activities and photos, day budget entries and intercity transport costs (add/edit/delete), the converted budget summary, and stays/flights suggestions from ITN-25/ITN-26. Added GET /api/itineraries/currencies so currency dropdowns list exactly the codes the backend accepts (Countries.csv, else FXRatesAPI ISO currencies). Added a browser-side session renewal (POST /api/auth/refresh, single in-flight request because tokens rotate) so requests no longer fail with "Unauthorized" after the 15-minute access token expires. Verified with lint, type-check, production build and backend tests; reviewed before committing.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: mohamedtarrek22
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: PAY-01, PAY-02, PAY-03
+Prompt:
+Build the payments frontend for my part (Stripe test mode): policies and acceptance before payment, card payment, payment status with retry, and refund status; then check that every payments and refunds endpoint is used by the frontend.
+How the output was used:
+Added GET /api/bookings/:type/:id/payments (owner-only payment attempts, refunds and policy-acceptance time for a booking, with tests). Built /payments/[type]/[bookingId] (booking summary, hold countdown, policy table and acceptance, Stripe PaymentElement with redirect "if_required", retry after failure), /payments/status/[paymentId] (polls GET /api/payments/:id, which re-verifies with Stripe server-side, until the outcome is final; retry inline) and /refunds/[id] (amount, refund percent, status and the policy applied). Card data goes directly to Stripe and is never stored. Added @stripe/stripe-js and @stripe/react-stripe-js. Verified every payments/refunds endpoint is wired to a page, plus lint, type-check and backend tests; reviewed before committing.
+================================================

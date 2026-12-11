@@ -384,6 +384,24 @@ describe('PaymentsService & RefundsService', () => {
     expect(mockBookingService.cancelBooking).toHaveBeenCalledWith(bookingId.toString(), user.id);
   });
 
+  it('listForBooking returns payments, refunds and policy acceptance for the owner', async () => {
+    const chain = (value: any) => ({ sort: jest.fn<AnyFn>().mockReturnValue({ lean: jest.fn<AnyFn>().mockResolvedValue(value) }) });
+    mockPaymentModel.find = jest.fn<AnyFn>().mockReturnValue(chain([{ status: 'succeeded', amount: 450 }]));
+    mockRefundModel.find = jest.fn<AnyFn>().mockReturnValue(chain([{ status: 'succeeded', amount: 360 }]));
+    const acceptedAt = new Date('2026-12-01T10:00:00Z');
+    mockAcceptModel.findOne.mockReturnValueOnce({ lean: jest.fn<AnyFn>().mockResolvedValue({ acceptedAt }) });
+
+    const res: any = await service.listForBooking('flight', bookingId.toString(), user);
+    expect(res.payments).toHaveLength(1);
+    expect(res.refunds[0].amount).toBe(360);
+    expect(res.policiesAcceptedAt).toEqual(acceptedAt);
+    expect(mockPaymentModel.find).toHaveBeenCalledWith({ bookingType: 'flight', bookingId });
+  });
+
+  it('listForBooking refuses another user\'s booking', async () => {
+    await expect(service.listForBooking('flight', bookingId.toString(), otherUser)).rejects.toThrow(ForbiddenException);
+  });
+
   it('RefundsService.processCancellation cancels an unpaid hotel booking without creating a Refund', async () => {
     mockFlightBooking.status = 'confirmed';
     mockFlightBooking.checkInDate = new Date(Date.now() + 72 * 3600_000);
