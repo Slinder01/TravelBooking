@@ -31,7 +31,7 @@ const EXPLORE_ITEMS: NavigationItem[] = [
   { label: "Home", href: "/" },
   { label: "Flights", href: "/flights" },
   { label: "Hotels", comingSoon: true },
-  { label: "Itineraries", comingSoon: true },
+  { label: "Itineraries", href: "/itineraries" },
   { label: "Travel Journal", comingSoon: true },
 ];
 
@@ -54,7 +54,7 @@ function getPortalItems(user?: SessionUser | null): NavigationItem[] {
   }
   const base: NavigationItem[] = [
     { label: "My Bookings & E-Tickets", href: "/bookings/flights" },
-    { label: "My Itineraries", comingSoon: true },
+    { label: "My Itineraries", href: "/itineraries/mine" },
     { label: "Profile & security", href: "/account" },
   ];
   if (user.role === "ADMINISTRATOR") {

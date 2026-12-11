@@ -135,6 +135,29 @@ export class FxService {
     return code;
   }
 
+  /**
+   * Currency codes users can pick (sorted). Countries.csv when available, otherwise the
+   * FXRatesAPI list; if that is unreachable too, a small default set so the UI still works.
+   */
+  async listSupported(): Promise<{ source: 'countries-csv' | 'fxratesapi' | 'default'; codes: string[] }> {
+    const fromCsv = this.supportedCodes();
+    if (fromCsv) return { source: 'countries-csv', codes: [...fromCsv].sort() };
+    try {
+      const rates = await this.getRates('USD');
+      // FXRatesAPI also returns crypto tokens (BTC, ADA, …); keep real ISO 4217 currencies only.
+      const iso = new Set<string>(
+        typeof (Intl as any).supportedValuesOf === 'function' ? (Intl as any).supportedValuesOf('currency') : [],
+      );
+      const codes = new Set(
+        Object.keys(rates).filter((c) => /^[A-Z]{3}$/.test(c) && (iso.size === 0 || iso.has(c))),
+      );
+      codes.add('USD');
+      return { source: 'fxratesapi', codes: [...codes].sort() };
+    } catch {
+      return { source: 'default', codes: ['AED', 'EGP', 'EUR', 'GBP', 'JPY', 'SAR', 'USD'] };
+    }
+  }
+
   async convert(amount: number, from: string, to: string): Promise<number> {
     from = from.toUpperCase(); to = to.toUpperCase();
     this.assertCode(from); this.assertCode(to);

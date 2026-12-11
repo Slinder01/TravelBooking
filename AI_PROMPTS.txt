@@ -196,3 +196,14 @@ Compare my payments and itineraries modules with the project description and lis
 How the output was used:
 Added GET /api/itineraries/:id/hotels and GET /api/itineraries/:id/flights (ItineraryTravelSearchService): consecutive same-city days are grouped into stays, hotel search reuses HotelService.searchHotels per stay with derived check-in/check-out dates, and flight search reuses FlightsService.search for each city change on the arrival day (cities mapped to airports; legs without an airport return an explanatory message). Currency codes are now validated against the official Countries.csv when present (COUNTRIES_CSV_PATH, default data/Countries.csv), falling back to the FXRatesAPI currency list, and are checked when saving budgets/transport costs. RefundsService hotel cancellation now cancels unpaid bookings without a refund, falls back to the policy snapshot recorded at acceptance (PAY-02), and cancels before refunding so a failed cancellation never issues money back. Added unit tests (fx.service.spec.ts, itinerary-travel-search.service.spec.ts, new hotel refund cases); full suite 15 suites passing. Reviewed all generated code before committing.
 ================================================
+
+================================================
+Date: 2026-12-11
+Student: mohamedtarrek22
+Tool: Claude Code (Claude Opus 5.5)
+Related Requirement: ITN-01, ITN-03, ITN-05, ITN-07, ITN-08, ITN-10, ITN-12, ITN-14, ITN-16, ITN-18, ITN-20, ITN-21, ITN-25, ITN-26
+Prompt:
+Start the frontend for my part following the team's Voya design system (DESIGN.md): build the itinerary pages, then re-check that every itinerary endpoint has a working frontend; fix the currency dropdown (only USD was shown).
+How the output was used:
+Built the Next.js itinerary frontend: public search (/itineraries, Dynamic SSR), public detail with "Copy to my itineraries" (/itineraries/public/[id], cached with cacheLife for ISR-style revalidation), my itineraries list and creation (/itineraries/mine, Dynamic SSR) and a client-side editor (/itineraries/[id]) for details, visibility, days (add, rename, reorder, delete with automatic renumbering/dates and city grouping), activities and photos, day budget entries and intercity transport costs (add/edit/delete), the converted budget summary, and stays/flights suggestions from ITN-25/ITN-26. Added GET /api/itineraries/currencies so currency dropdowns list exactly the codes the backend accepts (Countries.csv, else FXRatesAPI ISO currencies). Added a browser-side session renewal (POST /api/auth/refresh, single in-flight request because tokens rotate) so requests no longer fail with "Unauthorized" after the 15-minute access token expires. Verified with lint, type-check, production build and backend tests; reviewed before committing.
+================================================

@@ -74,6 +74,22 @@ describe('FxService currency validation', () => {
     await expect(fx.convert(10, 'USD', 'EGP')).rejects.toThrow(ServiceUnavailableException);
   });
 
+  it('lists supported currencies from Countries.csv, then FXRatesAPI, then a default set', async () => {
+    const file = join(dir, 'Countries.csv');
+    writeFileSync(file, 'name,currency\nEgypt,EGP\nUSA,USD\nJapan,JPY\n');
+    process.env.COUNTRIES_CSV_PATH = file;
+    await expect(new FxService().listSupported()).resolves.toEqual({ source: 'countries-csv', codes: ['EGP', 'JPY', 'USD'] });
+
+    process.env.COUNTRIES_CSV_PATH = join(dir, 'missing.csv');
+    mockFetch(async () => ({ ok: true, json: async () => ({ success: true, rates: { EUR: 0.9, EGP: 48 } }) }));
+    await expect(new FxService().listSupported()).resolves.toEqual({ source: 'fxratesapi', codes: ['EGP', 'EUR', 'USD'] });
+
+    mockFetch(async () => { throw new Error('down'); });
+    const fallback = await new FxService().listSupported();
+    expect(fallback.source).toBe('default');
+    expect(fallback.codes).toContain('EGP');
+  });
+
   it('converts using cached rates', async () => {
     const file = join(dir, 'Countries.csv');
     writeFileSync(file, 'name,currency\nEgypt,EGP\nUSA,USD\n');

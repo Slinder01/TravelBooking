@@ -18,6 +18,11 @@ const nextConfig: NextConfig = {
         source: "/api/:path*",
         destination: `${backendBase}/api/:path*`,
       },
+      {
+        // Activity photos and other user uploads are served by the NestJS backend
+        source: "/uploads/:path*",
+        destination: `${backendBase}/uploads/:path*`,
+      },
     ];
   },
   cacheComponents: true,

@@ -10,7 +10,7 @@ import { FlightsReturnLink } from "@/components/flights/flights-back-link";
 import { useAuth } from "@/components/providers/auth-provider";
 import { cn } from "@/lib/utils";
 
-const UPCOMING_VERTICALS = ["Hotels", "Itineraries", "Journal"] as const;
+const UPCOMING_VERTICALS = ["Hotels", "Journal"] as const;
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -47,6 +47,17 @@ export function SiteHeader() {
             >
               Flights
             </FlightsReturnLink>
+            <Link
+              href="/itineraries"
+              className={cn(
+                "transition-colors underline-offset-4",
+                pathname.startsWith("/itineraries")
+                  ? "text-[var(--ink)] font-semibold underline"
+                  : "text-[var(--muted)] hover:text-[var(--ink)]"
+              )}
+            >
+              Itineraries
+            </Link>
             {UPCOMING_VERTICALS.map((label) => (
               <span
                 key={label}

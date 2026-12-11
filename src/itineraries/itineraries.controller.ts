@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } f
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryTravelSearchService } from './itinerary-travel-search.service';
+import { FxService } from './fx.service';
 import * as D from './dto/itinerary.dto';
 import { CurrentUser } from '../common/decorators/current-user/current-user.decorator';
 import type { AuthUser } from '../common/auth-user';
@@ -10,9 +11,17 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth/jwt-auth.guard';
 @ApiTags('Itineraries')
 @Controller('itineraries')
 export class ItinerariesController {
-  constructor(private svc: ItinerariesService, private travel: ItineraryTravelSearchService) {}
+  constructor(
+    private svc: ItinerariesService,
+    private travel: ItineraryTravelSearchService,
+    private fx: FxService,
+  ) {}
 
   // ---- PUBLIC (no guard) -- declared first ----
+  @Get('currencies')
+  @ApiOperation({ summary: 'Currency codes accepted for budgets and the budget summary (ITN-14, ITN-18)' })
+  currencies() { return this.fx.listSupported(); }
+
   @Get('public/search') publicSearch(@Query() q: D.PublicSearchItinerariesDto) { return this.svc.publicSearch(q); }
   @Get('public/:id') getPublic(@Param('id') id: string) { return this.svc.getPublic(id); }
 
