@@ -13,17 +13,17 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     const backendBase = process.env.BACKEND_URL || "http://localhost:3001";
-    return [
-      {
-        source: "/api/:path*",
-        destination: `${backendBase}/api/:path*`,
-      },
-      {
-        // Activity photos and other user uploads are served by the NestJS backend
-        source: "/uploads/:path*",
-        destination: `${backendBase}/uploads/:path*`,
-      },
-    ];
+   return [
+    {
+      source: "/api/:path*",
+      destination: `${backendBase}/api/:path*`,
+    },
+    {
+      source: "/uploads/:path*",
+      destination: `${backendBase}/uploads/:path*`,
+    },
+  ];
+  
   },
   cacheComponents: true,
   partialPrefetching: true,

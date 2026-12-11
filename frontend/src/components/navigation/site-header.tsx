@@ -10,7 +10,7 @@ import { FlightsReturnLink } from "@/components/flights/flights-back-link";
 import { useAuth } from "@/components/providers/auth-provider";
 import { cn } from "@/lib/utils";
 
-const UPCOMING_VERTICALS = ["Hotels", "Journal"] as const;
+const UPCOMING_VERTICALS = ["Hotels"] as const;
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -67,6 +67,15 @@ export function SiteHeader() {
                 {label}
               </span>
             ))}
+            <Link
+              href="/journal"
+              aria-current={pathname === "/journal" ? "page" : undefined}
+              className={pathname.startsWith("/journal")
+                ? "font-semibold underline underline-offset-4"
+                : "hover:underline"}
+            >
+              Journal
+            </Link>
           </nav>
 
           {/* Right Actions: Sign In / Active User + Circular Menu Trigger */}

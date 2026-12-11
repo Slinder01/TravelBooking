@@ -32,8 +32,7 @@ const EXPLORE_ITEMS: NavigationItem[] = [
   { label: "Flights", href: "/flights" },
   { label: "Hotels", comingSoon: true },
   { label: "Itineraries", href: "/itineraries" },
-  { label: "Travel Journal", comingSoon: true },
-];
+  { label: "Travel Journal", href: "/journal" },];
 
 const CURRENCIES = ["USD", "EUR", "GBP", "EGP"] as const;
 const ROLE_LABELS: Record<PlatformRole, string> = {
