@@ -193,7 +193,7 @@ export function AirportMobileSheet({
         <AirportSearchInput
           query={query}
           onQueryChange={onQueryChange}
-          containerClassName="p-2.5 bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none flex items-center gap-2 mb-2 flex-shrink-0 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ink)]"
+          containerClassName="p-2.5 bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none flex items-center gap-2 mb-2 flex-shrink-0 transition-colors focus-within:border-[var(--ink)]"
           clearButtonClassName="w-5 h-5 rounded-full bg-[var(--rule)] flex items-center justify-center text-[var(--ink)] flex-shrink-0 cursor-pointer"
         />
 
@@ -270,7 +270,7 @@ export function AirportDesktopPopover({
             query={query}
             onQueryChange={onQueryChange}
             autoFocus
-            containerClassName="p-3 bg-[var(--panel-gray)] border-b border-[var(--rule)] flex items-center gap-2 flex-shrink-0 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ink)]"
+            containerClassName="p-3 bg-[var(--panel-gray)] border-b border-[var(--rule)] flex items-center gap-2 flex-shrink-0 transition-colors focus-within:border-[var(--ink)]"
             clearButtonClassName="w-4 h-4 rounded-full bg-[var(--rule)] flex items-center justify-center text-[var(--ink)] flex-shrink-0 cursor-pointer"
           />
 

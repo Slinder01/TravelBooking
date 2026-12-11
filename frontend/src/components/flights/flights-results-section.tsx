@@ -1,36 +1,85 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeftIcon, RestartIcon } from "@/components/ui/icons";
+import { m } from "motion/react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  RestartIcon,
+} from "@/components/ui/icons";
 import { FlightCard } from "@/components/flights/flight-card";
 import { getAirportCity } from "@/lib/airports-data";
 import { RouteWeatherData } from "@/lib/route-weather";
 import { Airport, CabinClass, Flight } from "@/types/flights";
-import { cn } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
 
 export function FlightsHeadlineRow({
   legOrigin,
   legDestination,
   flightCount,
+  outboundCount,
+  returnCount,
   passengers,
   hasReturnLeg,
   effectiveLeg,
   origin,
   destination,
+  selectedOutbound,
   onSelectLeg,
   onPreviewBoardingPass,
 }: {
   legOrigin: string;
   legDestination: string;
   flightCount: number;
+  outboundCount?: number;
+  returnCount?: number;
   passengers: number;
   hasReturnLeg: boolean;
   effectiveLeg: "outbound" | "return";
   origin: string;
   destination: string;
+  selectedOutbound?: { flight: Flight; cabin: CabinClass } | null;
   onSelectLeg: (leg: "outbound" | "return") => void;
   onPreviewBoardingPass?: () => void;
 }) {
+  const outboundSelectedCabin = selectedOutbound
+    ? selectedOutbound.flight.cabins.find(
+        (c) => c.cabinClass === selectedOutbound.cabin
+      )
+    : undefined;
+  const outboundLegPrice =
+    outboundSelectedCabin?.price ?? selectedOutbound?.flight.cheapestPrice;
+
+  const legTabs: Array<{
+    id: "outbound" | "return";
+    stepLabel: string;
+    from: string;
+    to: string;
+    count: number | undefined;
+    selectedFlight: { flight: Flight; cabin: CabinClass } | null | undefined;
+    selectedPrice: number | undefined;
+  }> = [
+    {
+      id: "outbound",
+      stepLabel: "01 · Outbound",
+      from: origin,
+      to: destination,
+      count: outboundCount,
+      selectedFlight: selectedOutbound,
+      selectedPrice: outboundLegPrice,
+    },
+    {
+      id: "return",
+      stepLabel: "02 · Return",
+      from: destination,
+      to: origin,
+      count: returnCount,
+      selectedFlight: null,
+      selectedPrice: undefined,
+    },
+  ];
+
   return (
     <>
       <div className="mb-6 sm:mb-8 flex items-center justify-between gap-4">
@@ -72,36 +121,88 @@ export function FlightsHeadlineRow({
           <div
             role="tablist"
             aria-label="Flight direction"
-            className="inline-flex items-center p-1 rounded-full bg-[var(--panel-gray)] border border-[var(--rule)] self-start md:self-auto max-w-full overflow-x-auto"
+            className="grid grid-cols-2 w-full md:w-[430px] lg:w-[468px] border border-[var(--rule)] bg-white divide-x divide-[var(--rule)] rounded-none rounded-br-[20px] overflow-hidden tabular-nums flex-shrink-0"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveLeg === "outbound"}
-              onClick={() => onSelectLeg("outbound")}
-              className={cn(
-                "px-4 sm:px-5 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
-                effectiveLeg === "outbound"
-                  ? "bg-[var(--ink)] text-white"
-                  : "text-[var(--muted)] hover:text-[var(--ink)]"
-              )}
-            >
-              Outbound · {origin} to {destination}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveLeg === "return"}
-              onClick={() => onSelectLeg("return")}
-              className={cn(
-                "px-4 sm:px-5 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
-                effectiveLeg === "return"
-                  ? "bg-[var(--ink)] text-white"
-                  : "text-[var(--muted)] hover:text-[var(--ink)]"
-              )}
-            >
-              Return · {destination} to {origin}
-            </button>
+            {legTabs.map((tab) => {
+              const isSelected = effectiveLeg === tab.id;
+              const isConfirmed = Boolean(tab.selectedFlight);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => onSelectLeg(tab.id)}
+                  className={cn(
+                    "relative px-3 sm:px-4 py-3 text-left transition-colors duration-200 cursor-pointer flex flex-col justify-between gap-1.5 rounded-none focus:outline-none focus-visible:bg-[var(--panel-gray)]",
+                    isSelected
+                      ? "bg-[var(--panel-gray)]/60"
+                      : "bg-white hover:bg-[var(--panel-gray)]/30"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span
+                      className={cn(
+                        "text-[11px] font-semibold tracking-tight",
+                        isSelected ? "text-[var(--ink)]" : "text-[var(--muted)]"
+                      )}
+                    >
+                      {tab.stepLabel}
+                    </span>
+                    {isConfirmed ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--status-confirmed)]">
+                        <CheckIcon className="w-3.5 h-3.5" />
+                        <span>Selected</span>
+                      </span>
+                    ) : (
+                      tab.count !== undefined && (
+                        <span className="text-[11px] text-[var(--muted)]">
+                          {tab.count} {tab.count === 1 ? "flight" : "flights"}
+                        </span>
+                      )
+                    )}
+                  </div>
+
+                  <div className="flex items-baseline justify-between gap-2 w-full">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 text-sm sm:text-[15px] tracking-[-0.01em]",
+                        isSelected
+                          ? "font-bold text-[var(--ink)]"
+                          : "font-semibold text-[var(--ink)]/80"
+                      )}
+                    >
+                      <span>{tab.from}</span>
+                      <ArrowRightIcon className="w-3.5 h-3.5 text-[var(--muted)]" />
+                      <span>{tab.to}</span>
+                    </span>
+
+                    {tab.selectedFlight && (
+                      <span className="text-[11px] font-bold text-[var(--ink)] flex-shrink-0">
+                        {tab.selectedPrice !== undefined ? (
+                          <>
+                            <span className="hidden sm:inline">
+                              {tab.selectedFlight.flight.flightNumber} ·{" "}
+                            </span>
+                            {formatCurrency(tab.selectedPrice * passengers)}
+                          </>
+                        ) : (
+                          tab.selectedFlight.flight.flightNumber
+                        )}
+                      </span>
+                    )}
+                  </div>
+
+                  {isSelected && (
+                    <m.div
+                      layoutId="roundTripLegActiveRule"
+                      transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                      className="absolute bottom-0 inset-x-0 h-[2px] bg-[var(--ink)]"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

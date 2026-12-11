@@ -130,11 +130,14 @@ export function FlightsSearchClient({
           legOrigin={effectiveLeg === "return" ? destination : origin}
           legDestination={effectiveLeg === "return" ? origin : destination}
           flightCount={sortedFlights.length}
+          outboundCount={outboundFlights.length}
+          returnCount={returnFlights.length}
           passengers={passengers}
           hasReturnLeg={hasReturnLeg}
           effectiveLeg={effectiveLeg}
           origin={origin}
           destination={destination}
+          selectedOutbound={selectedOutbound}
           onSelectLeg={setActiveLeg}
         />
 
