@@ -41,7 +41,7 @@ async function bootstrap() {
   // 3. Setup Swagger UI route at /api
   SwaggerModule.setup('api', app, documentFactory);
 
-  const port = process.env.PORT ?? 3000;
+  const port = process.env.PORT ?? 3001;
   await app.listen(port);
   new Logger('Bootstrap').log(`API listening on http://localhost:${port}/api`);
 }
