@@ -107,6 +107,18 @@ export async function createHotelBookingsBatchAction(
     const created: HotelBookingRecord[] = [];
 
     for (const input of inputs) {
+      const extra = input as CreateHotelBookingInput & {
+        adults?: number;
+        children?: number;
+        guests?: number;
+      };
+      const guestsCount =
+        typeof extra.guests === "number"
+          ? extra.guests
+          : typeof extra.adults === "number"
+            ? extra.adults + (extra.children ?? 0)
+            : undefined;
+
       const response = await fetch(`${BACKEND_BASE_URL}/api/hotel-bookings`, {
         method: "POST",
         headers: {
@@ -118,6 +130,11 @@ export async function createHotelBookingsBatchAction(
           roomId: input.roomId,
           checkInDate: input.checkInDate,
           checkOutDate: input.checkOutDate,
+          ...(typeof extra.adults === "number" ? { adults: extra.adults } : {}),
+          ...(typeof extra.children === "number"
+            ? { children: extra.children }
+            : {}),
+          ...(typeof guestsCount === "number" ? { guests: guestsCount } : {}),
         }),
       });
 

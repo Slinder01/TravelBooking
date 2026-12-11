@@ -43,8 +43,12 @@ async function HotelDetailLoader({
     hotel.reviewCount
   );
 
-  const roomsToDisplay =
-    availableRooms.length > 0 ? availableRooms : hotel.rooms ?? [];
+  const hasDateFilter = Boolean(checkIn || checkOut);
+  const roomsToDisplay = hasDateFilter
+    ? availableRooms
+    : availableRooms.length > 0
+      ? availableRooms
+      : hotel.rooms ?? [];
 
   return (
     <section className="max-w-[1440px] mx-auto px-4 sm:px-12 lg:px-[60px] py-10 flex-1 w-full space-y-8">
