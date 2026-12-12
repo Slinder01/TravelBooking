@@ -173,6 +173,13 @@ export interface CancelFlightBookingResponse {
     freeCancellationHours: number;
     refundPercentage: number;
   };
+  refund?: {
+    _id: string;
+    status: string;
+    amount: number;
+    currency: string;
+    stripeRefundId?: string;
+  } | null;
 }
 
 export interface ETicketPayload {
@@ -226,14 +233,18 @@ export interface PassengerInput {
   nationality?: string;
 }
 
+export interface FlightPaymentRecord {
+  _id: string;
+  status: string;
+  amount: number;
+  currency: string;
+  stripePaymentIntentId?: string;
+  failureReason?: string;
+  attempts?: number;
+}
+
 export interface PaymentInitResponse {
-  payment: {
-    _id: string;
-    status: string;
-    amount: number;
-    currency: string;
-    stripePaymentIntentId?: string;
-  };
+  payment: FlightPaymentRecord;
   clientSecret?: string;
 }
 

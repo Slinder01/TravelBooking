@@ -83,6 +83,25 @@ export class PaymentsService {
     );
   }
 
+  /** PAY-01 / PAY-03: every payment attempt and refund for one of the user's bookings, newest first. */
+  async listForBooking(type: 'flight' | 'hotel', id: string, user: AuthUser) {
+    const b = await this.loadOwnedBooking(type, id, user);
+    const filter = { bookingType: type, bookingId: b._id };
+    const [payments, refunds, acceptance] = await Promise.all([
+      this.paymentModel.find(filter).sort({ createdAt: -1 }).lean(),
+      this.refundModel.find(filter).sort({ createdAt: -1 }).lean(),
+      this.findPolicyAcceptance(type, b._id, user.id),
+    ]);
+    return {
+      bookingType: type,
+      bookingId: String(b._id),
+      bookingStatus: b.status,
+      policiesAcceptedAt: acceptance?.acceptedAt ?? b.policySnapshot?.acceptedAt ?? null,
+      payments,
+      refunds,
+    };
+  }
+
   findPolicyAcceptance(type: 'flight' | 'hotel', bookingId: Types.ObjectId | string, userId: string) {
     return this.acceptModel.findOne({
       bookingType: type,

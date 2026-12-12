@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { BookingCancelButton } from "@/components/hotels/booking-cancel-button";
+import { BookingReviewPanel } from "@/components/hotels/booking-review-panel";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { fetchHotelBookingByIdServer } from "@/lib/bookings-server";
 
@@ -53,6 +54,12 @@ async function BookingDetailLoader({
           />
         </div>
       </div>
+
+      <BookingReviewPanel
+        bookingId={booking._id}
+        bookingStatus={booking.status}
+        checkOutDate={booking.checkOutDate}
+      />
     </section>
   );
 }

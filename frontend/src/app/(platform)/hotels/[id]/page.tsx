@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HotelBookingPanel } from "@/components/hotels/hotel-booking-panel";
+import { HotelReviewsSection } from "@/components/hotels/hotel-reviews-section";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import {
   fetchAvailableRoomsServer,
   fetchHotelByIdServer,
 } from "@/lib/hotels-server";
+import { fetchHotelReviewsServer } from "@/lib/reviews";
 
 type RawParams = { id: string };
 type RawSearchParams = Record<string, string | string[] | undefined>;
@@ -35,8 +37,18 @@ async function HotelDetailLoader({
     notFound();
   }
 
-  const roomsToDisplay =
-    availableRooms.length > 0 ? availableRooms : hotel.rooms ?? [];
+  const reviewSummary = await fetchHotelReviewsServer(
+    hotel._id || id,
+    hotel.averageRating,
+    hotel.reviewCount
+  );
+
+  const hasDateFilter = Boolean(checkIn || checkOut);
+  const roomsToDisplay = hasDateFilter
+    ? availableRooms
+    : availableRooms.length > 0
+      ? availableRooms
+      : hotel.rooms ?? [];
 
   return (
     <section className="max-w-[1440px] mx-auto px-4 sm:px-12 lg:px-[60px] py-10 flex-1 w-full space-y-8">
@@ -57,8 +69,12 @@ async function HotelDetailLoader({
         </div>
 
         <div className="text-left sm:text-right space-y-1 tabular-nums">
-          {typeof hotel.averageRating === "number" && (
-            <p className="text-sm">Rating: {hotel.averageRating.toFixed(1)} / 5</p>
+          {reviewSummary.averageRating !== null && (
+            <p className="text-sm">
+              Rating: {reviewSummary.averageRating.toFixed(1)} / 5 (
+              {reviewSummary.reviewCount}{" "}
+              {reviewSummary.reviewCount === 1 ? "review" : "reviews"})
+            </p>
           )}
           {typeof hotel.starRating === "number" && (
             <p className="text-sm text-[var(--muted)]">
@@ -128,6 +144,12 @@ async function HotelDetailLoader({
           />
         )}
       </div>
+
+      <HotelReviewsSection
+        initialReviews={reviewSummary.reviews}
+        initialAverageRating={reviewSummary.averageRating}
+        initialReviewCount={reviewSummary.reviewCount}
+      />
     </section>
   );
 }

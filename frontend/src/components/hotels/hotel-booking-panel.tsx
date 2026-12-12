@@ -158,13 +158,18 @@ export function HotelBookingPanel({
       return;
     }
 
-    const inputs = selectedRooms.map(({ room }) => ({
-      hotelId,
-      roomId: room._id || "",
-      checkInDate: checkIn,
-      checkOutDate: checkOut,
-    }));
-
+    const inputs = selectedRooms.map(({ room, key }) => {
+      const assign = ensureAssignment(key);
+      return {
+        hotelId,
+        roomId: room._id || "",
+        checkInDate: checkIn,
+        checkOutDate: checkOut,
+        adults: assign.adults,
+        children: assign.children,
+        guests: assign.adults + assign.children,
+      };
+    });
     startTransition(async () => {
       const result = await createHotelBookingsBatchAction(inputs);
       if (!result.ok) {
