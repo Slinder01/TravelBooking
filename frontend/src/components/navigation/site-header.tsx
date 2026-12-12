@@ -10,7 +10,6 @@ import { FlightsReturnLink } from "@/components/flights/flights-back-link";
 import { useAuth } from "@/components/providers/auth-provider";
 import { cn } from "@/lib/utils";
 
-const UPCOMING_VERTICALS = ["Journal"] as const;
 
 export function SiteHeader() {
   const pathname = usePathname();
@@ -69,15 +68,18 @@ export function SiteHeader() {
             >
               Itineraries
             </Link>
-            {UPCOMING_VERTICALS.map((label) => (
-              <span
-                key={label}
-                title="Coming soon"
-                className="text-[var(--muted)]/70 cursor-default select-none"
-              >
-                {label}
-              </span>
-            ))}
+            <Link
+              href="/journal"
+              aria-current={pathname === "/journal" ? "page" : undefined}
+              className={cn(
+                "transition-colors underline-offset-4",
+                pathname.startsWith("/journal")
+                  ? "text-[var(--ink)] font-semibold underline"
+                  : "text-[var(--muted)] hover:text-[var(--ink)]"
+              )}
+            >
+              Journal
+            </Link>
           </nav>
 
           {/* Right Actions: Sign In / Active User + Circular Menu Trigger */}

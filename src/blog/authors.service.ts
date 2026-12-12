@@ -1,3 +1,4 @@
+import { Itinerary } from '../itineraries/schemas/itinerary.schema';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, Types } from 'mongoose';
@@ -14,6 +15,7 @@ export class AuthorsService {
   constructor(
     @InjectModel(Post.name) private readonly postModel: Model<Post>,
     @InjectModel(User.name) private readonly userModel: Model<User>,
+    @InjectModel(Itinerary.name) private readonly itineraryModel: Model<Itinerary>,
   ) {}
 
   // BLG-12: public author page
@@ -31,7 +33,7 @@ export class AuthorsService {
       isHidden: false,
     };
 
-    const [posts, total] = await Promise.all([
+    const [posts, total, publicItineraries] = await Promise.all([
       this.postModel
         .find(filter)
         .sort({ publishedAt: -1, _id: -1 })
@@ -40,6 +42,16 @@ export class AuthorsService {
         .select('title body tags publishedAt likeCount commentCount images')
         .lean(),
       this.postModel.countDocuments(filter),
+      this.itineraryModel
+      .find({
+        ownerId: new Types.ObjectId(id),
+        visibility: 'public',
+        isHidden: { $ne: true },
+        ownerDeactivated: { $ne: true },
+      })
+      .select('title country')
+      .sort({ title: 1, _id: 1 })
+      .lean(),
     ]);
 
     return {
@@ -57,7 +69,7 @@ export class AuthorsService {
       },
       // TODO (Part 4, ITN-20): replace with the itineraries service call,
       // e.g. await this.itinerariesService.findPublicByAuthor(id)
-      publicItineraries: [],
+      publicItineraries,
     };
   }
 }

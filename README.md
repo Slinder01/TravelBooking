@@ -149,3 +149,12 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+### Travel Journal (Part 5)
+
+Open `/journal` to search published stories by title, tag, or author.
+Click a story to read it, or click an author’s name to view their profile.
+Signed-in travelers can write a story at `/journal/new` and manage drafts
+and published stories at `/journal/my-posts`. Each story supports up to
+five JPG or PNG photos, up to 5 MB each. Signed-in travelers can also
+like stories and add, edit, or delete their own comments.
