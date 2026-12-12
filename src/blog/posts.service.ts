@@ -192,8 +192,28 @@ export class PostsService {
       throw new NotFoundException('Post not found');
     }
 
-    // TODO (comments step): attach comments in chronological order here
-    return post;
+    const visibleComments = viewer?.role === 'admin'
+  ? {}
+  : {
+      $or: [
+        { isHidden: { $ne: true } },
+        ...(viewer ? [{ author: new Types.ObjectId(viewer.id) }] : []),
+      ],
+    };
+
+const [comments, myLike] = await Promise.all([
+  this.commentModel
+    .find({ post: post._id, ...visibleComments })
+    .select('content author createdAt')
+    .sort({ createdAt: 1, _id: 1 })
+    .populate('author', 'name')
+    .lean(),
+  viewer
+    ? this.likeModel.exists({ post: post._id, user: viewer.id })
+    : null,
+]);
+
+return { ...post, comments, likedByMe: Boolean(myLike) };
   }
 
   // ---------- BLG-04 / BLG-08 ----------

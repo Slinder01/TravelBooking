@@ -1,3 +1,4 @@
+import { Itinerary, ItinerarySchema } from '../itineraries/schemas/itinerary.schema';
 import { User, UserSchema } from '../users/schemas/user.schema';
 import { UploadsModule } from '../uploads/uploads.module';
 import { Module } from '@nestjs/common';
@@ -22,6 +23,7 @@ import { Post, PostSchema } from './schemas/post.schema';
       { name: Comment.name, schema: CommentSchema },
       { name: User.name, schema: UserSchema }, 
       { name: Like.name, schema: LikeSchema },
+      { name: Itinerary.name, schema: ItinerarySchema },
     ]),
   ],
   controllers: [PostsController, TagsController, CommentsController, LikesController, AuthorsController],
