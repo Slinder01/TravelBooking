@@ -297,6 +297,10 @@ nextjs-portal {
   --vt-crossfade: 180ms;
   --vt-morph: 340ms;
   --vt-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-ui-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --dur-press: 160ms;
+  --dur-overlay-in: 220ms;
+  --dur-overlay-out: 150ms;
 }
 
 /* Never swallow user clicks while a view transition overlay animates */
@@ -329,6 +333,8 @@ nextjs-portal {
 ::view-transition-new(.vt-morph) {
   animation-duration: var(--vt-morph);
   animation-timing-function: var(--vt-ease);
+  height: 100%;
+  object-fit: cover;
 }
 
 /* Hierarchical Forward Navigation (deeper into booking flow) */

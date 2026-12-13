@@ -5,6 +5,7 @@ export interface AuthenticatedUser {
   email: string;
   role: UserRole;
   mustChangePassword?: boolean;
+  emailVerified?: boolean;
 
   // Present for moderators:
   airlineId?: string;

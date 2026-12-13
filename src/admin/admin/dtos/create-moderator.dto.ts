@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsMongoId, IsOptional, IsString, MinLength, ValidateIf } from 'class-validator';
+import { IsEmail, IsEnum, IsMongoId, IsString, MinLength, ValidateIf } from 'class-validator';
 import { UserRole } from '../../../users/users-role.enum';
 
 export class CreateModeratorDto {

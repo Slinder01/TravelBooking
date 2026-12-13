@@ -1,8 +1,16 @@
 "use client";
 
-import { FormEvent, useState } from "react";
-import Link from "next/link";
+import { FormEvent, useEffect, useRef, useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { differenceInCalendarDays, format, parseISO } from "date-fns";
+import {
+  HotelFiltersSidebar,
+  HotelResultsColumn,
+  HotelsResultsHeader,
+  HotelsSearchBar,
+  type ActivePopover,
+} from "@/components/hotels/hotels-search-parts";
+import { useCurrency } from "@/components/providers/currency-provider";
 import { HotelItem, HotelSearchParams, HotelSortBy } from "@/types/hotels";
 
 interface HotelsSearchClientProps {
@@ -10,13 +18,46 @@ interface HotelsSearchClientProps {
   initialFilters: HotelSearchParams;
 }
 
-function getHotelPrice(hotel: HotelItem): number | undefined {
-  return (
-    hotel.startingPrice ??
-    hotel.minPrice ??
-    hotel.availableMatchingRooms?.[0]?.pricePerNight ??
-    hotel.rooms?.[0]?.pricePerNight
-  );
+function formatDisplayDate(dateStr?: string): { primary: string; year: string } {
+  if (!dateStr) return { primary: "Any date", year: "Add dates" };
+  try {
+    const parsed = parseISO(dateStr);
+    if (Number.isNaN(parsed.getTime())) return { primary: "Any date", year: "Add dates" };
+    return { primary: format(parsed, "EEE, d MMM"), year: format(parsed, "yyyy") };
+  } catch {
+    return { primary: "Any date", year: "Add dates" };
+  }
+}
+
+function buildDetailSuffix(checkIn: string, checkOut: string): string {
+  const detailQuery = new URLSearchParams();
+  if (checkIn.trim()) detailQuery.set("checkIn", checkIn.trim());
+  if (checkOut.trim()) detailQuery.set("checkOut", checkOut.trim());
+  const qs = detailQuery.toString();
+  return qs ? `?${qs}` : "";
+}
+
+function getStayNights(checkIn: string, checkOut: string): number {
+  if (!checkIn || !checkOut) return 0;
+  return Math.max(0, differenceInCalendarDays(parseISO(checkOut), parseISO(checkIn)));
+}
+
+function hasAnyFilter(fields: string[]): boolean {
+  return fields.some((v) => Boolean(v.trim()));
+}
+
+function getInitialSearchState(initialFilters: HotelSearchParams) {
+  return {
+    destination: initialFilters.destination ?? initialFilters.city ?? "",
+    checkIn: initialFilters.checkIn ?? "",
+    checkOut: initialFilters.checkOut ?? "",
+    guests: initialFilters.guests ?? 2,
+    rooms: initialFilters.rooms ?? 1,
+    minPrice: initialFilters.minPrice !== undefined ? String(initialFilters.minPrice) : "",
+    maxPrice: initialFilters.maxPrice !== undefined ? String(initialFilters.maxPrice) : "",
+    minRating: initialFilters.minRating !== undefined ? String(initialFilters.minRating) : "",
+    sortBy: (initialFilters.sortBy as HotelSortBy) ?? "rating_desc",
+  };
 }
 
 export function HotelsSearchClient({
@@ -25,61 +66,65 @@ export function HotelsSearchClient({
 }: HotelsSearchClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { currency } = useCurrency();
+  const init = getInitialSearchState(initialFilters);
 
-  const [destination, setDestination] = useState(
-    initialFilters.destination ?? initialFilters.city ?? ""
-  );
-  const [checkIn, setCheckIn] = useState(initialFilters.checkIn ?? "");
-  const [checkOut, setCheckOut] = useState(initialFilters.checkOut ?? "");
-  const [guests, setGuests] = useState(
-    initialFilters.guests ? String(initialFilters.guests) : ""
-  );
-  const [rooms, setRooms] = useState(
-    initialFilters.rooms ? String(initialFilters.rooms) : ""
-  );
-  const [minPrice, setMinPrice] = useState(
-    initialFilters.minPrice !== undefined ? String(initialFilters.minPrice) : ""
-  );
-  const [maxPrice, setMaxPrice] = useState(
-    initialFilters.maxPrice !== undefined ? String(initialFilters.maxPrice) : ""
-  );
-  const [minRating, setMinRating] = useState(
-    initialFilters.minRating !== undefined ? String(initialFilters.minRating) : ""
-  );
-  const [sortBy, setSortBy] = useState<string>(
-    initialFilters.sortBy ?? "rating_desc"
-  );
+  const [destination, setDestination] = useState(init.destination);
+  const [checkIn, setCheckIn] = useState(init.checkIn);
+  const [checkOut, setCheckOut] = useState(init.checkOut);
+  const [guests, setGuests] = useState<number>(init.guests);
+  const [rooms, setRooms] = useState<number>(init.rooms);
+  const [minPrice, setMinPrice] = useState(init.minPrice);
+  const [maxPrice, setMaxPrice] = useState(init.maxPrice);
+  const [minRating, setMinRating] = useState(init.minRating);
+  const [sortBy, setSortBy] = useState<HotelSortBy>(init.sortBy);
+  const [activePopover, setActivePopover] = useState<ActivePopover>(null);
+  const [isPending, startTransition] = useTransition();
+  const searchBarRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (!activePopover) return;
+    const handleOutside = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest("[data-search-portal='true']")) return;
+      if (searchBarRef.current && !searchBarRef.current.contains(target as Node)) {
+        setActivePopover(null);
+      }
+    };
+    document.addEventListener("mousedown", handleOutside);
+    return () => document.removeEventListener("mousedown", handleOutside);
+  }, [activePopover]);
 
   function applyQuery(overrides: Partial<Record<string, string>>) {
     const params = new URLSearchParams(searchParams.toString());
-
     const entries: Record<string, string> = {
       destination: destination.trim(),
       checkIn: checkIn.trim(),
       checkOut: checkOut.trim(),
-      guests: guests.trim(),
-      rooms: rooms.trim(),
+      guests: String(guests),
+      rooms: String(rooms),
       minPrice: minPrice.trim(),
       maxPrice: maxPrice.trim(),
       minRating: minRating.trim(),
-      sortBy: sortBy.trim(),
+      sortBy,
       ...overrides,
     };
 
+    // Always drop legacy `city` alias once user submits/clears `destination`
+    params.delete("city");
     for (const [key, value] of Object.entries(entries)) {
-      if (value) {
-        params.set(key, value);
-      } else {
-        params.delete(key);
-      }
+      if (value) params.set(key, value);
+      else params.delete(key);
     }
-
     const qs = params.toString();
-    router.push(qs ? `/hotels?${qs}` : "/hotels");
+    startTransition(() => {
+      router.push(qs ? `/hotels?${qs}` : "/hotels");
+    });
   }
 
   function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    setActivePopover(null);
     applyQuery({});
   }
 
@@ -87,218 +132,90 @@ export function HotelsSearchClient({
     setDestination("");
     setCheckIn("");
     setCheckOut("");
-    setGuests("");
-    setRooms("");
+    setGuests(2);
+    setRooms(1);
     setMinPrice("");
     setMaxPrice("");
     setMinRating("");
     setSortBy("rating_desc");
-    router.push("/hotels");
+    setActivePopover(null);
+    startTransition(() => {
+      router.push("/hotels");
+    });
   }
 
-  const detailQuery = new URLSearchParams();
-  if (checkIn.trim()) detailQuery.set("checkIn", checkIn.trim());
-  if (checkOut.trim()) detailQuery.set("checkOut", checkOut.trim());
-  const detailSuffix = detailQuery.toString() ? `?${detailQuery.toString()}` : "";
+  const hasActiveFilters = hasAnyFilter([
+    destination,
+    checkIn,
+    checkOut,
+    minPrice,
+    maxPrice,
+    minRating,
+  ]);
 
   return (
-    <section className="max-w-[1440px] mx-auto px-4 sm:px-12 lg:px-[60px] py-10 flex-1 w-full space-y-8">
-      <header className="space-y-2 pb-6 border-b border-[var(--rule)]">
-        <h1 className="text-3xl sm:text-4xl font-normal tracking-tight">
-          Hotels Search &amp; Discovery
-        </h1>
-        <p className="text-sm text-[var(--muted)] tabular-nums">
-          {initialHotels.length}{" "}
-          {initialHotels.length === 1 ? "property" : "properties"} found
-          {destination.trim() ? ` for "${destination.trim()}"` : ""}
-        </p>
-      </header>
-
-      <form
+    <div className="flex-1 bg-white">
+      <HotelsSearchBar
+        searchBarRef={searchBarRef}
+        activePopover={activePopover}
+        setActivePopover={setActivePopover}
+        destination={destination}
+        setDestination={setDestination}
+        checkIn={checkIn}
+        setCheckIn={setCheckIn}
+        checkOut={checkOut}
+        setCheckOut={setCheckOut}
+        guests={guests}
+        setGuests={setGuests}
+        rooms={rooms}
+        setRooms={setRooms}
+        checkInFmt={formatDisplayDate(checkIn)}
+        checkOutFmt={formatDisplayDate(checkOut)}
+        stayNights={getStayNights(checkIn, checkOut)}
+        isPending={isPending}
         onSubmit={handleSubmit}
-        className="border border-[var(--rule)] bg-[var(--panel-gray)] p-6 space-y-6"
-      >
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span>Destination or City</span>
-            <input
-              type="text"
-              value={destination}
-              onChange={(e) => setDestination(e.target.value)}
-              placeholder="Cairo, Dubai, Hotel name..."
-              className="border border-[var(--rule)] bg-transparent px-3 py-2 rounded-none"
-            />
-          </label>
+      />
 
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span>Check-in</span>
-            <input
-              type="date"
-              value={checkIn}
-              onChange={(e) => setCheckIn(e.target.value)}
-              className="border border-[var(--rule)] bg-transparent px-3 py-2 rounded-none tabular-nums"
-            />
-          </label>
+      <section className="max-w-[1440px] mx-auto px-4 sm:px-12 lg:px-[60px] py-10 space-y-8">
+        <HotelsResultsHeader
+          destination={destination}
+          count={initialHotels.length}
+          hasActiveFilters={hasActiveFilters}
+          onReset={handleReset}
+        />
 
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span>Check-out</span>
-            <input
-              type="date"
-              value={checkOut}
-              onChange={(e) => setCheckOut(e.target.value)}
-              className="border border-[var(--rule)] bg-transparent px-3 py-2 rounded-none tabular-nums"
-            />
-          </label>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+          <HotelFiltersSidebar
+            currency={currency}
+            minPrice={minPrice}
+            maxPrice={maxPrice}
+            minRating={minRating}
+            hasActiveFilters={hasActiveFilters}
+            isPending={isPending}
+            onMinPriceChange={setMinPrice}
+            onMaxPriceChange={setMaxPrice}
+            onMinRatingChange={(next) => {
+              setMinRating(next);
+              applyQuery({ minRating: next });
+            }}
+            onApply={() => applyQuery({})}
+            onReset={handleReset}
+          />
 
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span>Guests</span>
-            <input
-              type="number"
-              min={1}
-              value={guests}
-              onChange={(e) => setGuests(e.target.value)}
-              placeholder="2"
-              className="border border-[var(--rule)] bg-transparent px-3 py-2 rounded-none tabular-nums"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span>Rooms</span>
-            <input
-              type="number"
-              min={1}
-              value={rooms}
-              onChange={(e) => setRooms(e.target.value)}
-              placeholder="1"
-              className="border border-[var(--rule)] bg-transparent px-3 py-2 rounded-none tabular-nums"
-            />
-          </label>
+          <HotelResultsColumn
+            hotels={initialHotels}
+            sortBy={sortBy}
+            hasActiveFilters={hasActiveFilters}
+            isPending={isPending}
+            detailSuffix={buildDetailSuffix(checkIn, checkOut)}
+            onSortChange={(next) => {
+              setSortBy(next);
+              applyQuery({ sortBy: next });
+            }}
+            onReset={handleReset}
+          />
         </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-4 border-t border-[var(--rule)]">
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span>Min Price / Night</span>
-            <input
-              type="number"
-              min={0}
-              value={minPrice}
-              onChange={(e) => setMinPrice(e.target.value)}
-              placeholder="0"
-              className="border border-[var(--rule)] bg-transparent px-3 py-2 rounded-none tabular-nums"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span>Max Price / Night</span>
-            <input
-              type="number"
-              min={0}
-              value={maxPrice}
-              onChange={(e) => setMaxPrice(e.target.value)}
-              placeholder="Any"
-              className="border border-[var(--rule)] bg-transparent px-3 py-2 rounded-none tabular-nums"
-            />
-          </label>
-
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span>Minimum Rating</span>
-            <select
-              value={minRating}
-              onChange={(e) => setMinRating(e.target.value)}
-              className="border border-[var(--rule)] bg-transparent px-3 py-2 rounded-none tabular-nums"
-            >
-              <option value="">Any rating</option>
-              <option value="3">3.0+ stars</option>
-              <option value="4">4.0+ stars</option>
-              <option value="4.5">4.5+ stars</option>
-            </select>
-          </label>
-
-          <label className="flex flex-col gap-1.5 text-sm">
-            <span>Sort By</span>
-            <select
-              value={sortBy}
-              onChange={(e) => {
-                const nextSort = e.target.value as HotelSortBy;
-                setSortBy(nextSort);
-                applyQuery({ sortBy: nextSort });
-              }}
-              className="border border-[var(--rule)] bg-transparent px-3 py-2 rounded-none"
-            >
-              <option value="rating_desc">Highest Rated</option>
-              <option value="price_asc">Price: Low to High</option>
-              <option value="price_desc">Price: High to Low</option>
-            </select>
-          </label>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 pt-2">
-          <button
-            type="submit"
-            className="border border-[var(--rule)] px-6 py-2.5 text-sm rounded-full cursor-pointer"
-          >
-            Search Hotels
-          </button>
-          <button
-            type="button"
-            onClick={handleReset}
-            className="border border-[var(--rule)] px-5 py-2.5 text-sm rounded-full cursor-pointer"
-          >
-            Reset Filters
-          </button>
-        </div>
-      </form>
-
-      {initialHotels.length === 0 ? (
-        <div className="border border-[var(--rule)] bg-[var(--panel-gray)] p-8">
-          <p className="text-base">
-            No hotels match the current search or filter criteria.
-          </p>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {initialHotels.map((hotel) => {
-            const price = getHotelPrice(hotel);
-            return (
-              <article
-                key={hotel._id}
-                className="border border-[var(--rule)] bg-[var(--panel-gray)] p-6 rounded-none rounded-br-[25px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4"
-              >
-                <div className="space-y-1.5">
-                  <h2 className="text-xl font-normal">{hotel.name}</h2>
-                  <p className="text-sm text-[var(--muted)]">
-                    {[hotel.city, hotel.country].filter(Boolean).join(", ") ||
-                      hotel.address ||
-                      "Destination"}
-                  </p>
-                  <div className="flex flex-wrap items-center gap-4 text-sm tabular-nums">
-                    {typeof hotel.averageRating === "number" && (
-                      <span>Rating: {hotel.averageRating.toFixed(1)} / 5</span>
-                    )}
-                    {typeof hotel.starRating === "number" && (
-                      <span>{hotel.starRating}-Star</span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="flex flex-col sm:items-end gap-3">
-                  <p className="text-lg tabular-nums">
-                    {typeof price === "number" && Number.isFinite(price)
-                      ? `$${price.toLocaleString()} / night`
-                      : "Rate on selection"}
-                  </p>
-                  <Link
-                    href={`/hotels/${hotel._id}${detailSuffix}`}
-                    className="border border-[var(--rule)] px-5 py-2 text-sm rounded-full inline-block"
-                  >
-                    View Rooms &amp; Details
-                  </Link>
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      )}
-    </section>
+      </section>
+    </div>
   );
 }

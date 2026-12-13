@@ -1,26 +1,42 @@
 "use client";
 
-import { useState } from "react";
+import { BookingHistory, type BookingTabFilter } from "./booking-history";
 import Link from "next/link";
 import { AirlineLogo } from "@/components/airlines/airline-logo";
-import { AirplaneIcon, ArrowRightIcon, UsersIcon } from "@/components/ui/icons";
+import { AirplaneIcon, ArrowRightIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
+import { formatTravelerSummary } from "@/lib/flight-search-persistence";
 import { FlightBookingRecord, FlightBookingStatus, PopulatedFlightSummary } from "@/types/flights";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { useCurrency } from "@/components/providers/currency-provider";
 
-const STATUS_TABS: Array<{ id: "ALL" | FlightBookingStatus; label: string }> = [
-  { id: "ALL", label: "All Bookings" },
-  { id: "CONFIRMED", label: "Confirmed" },
-  { id: "PENDING_PAYMENT", label: "Pending" },
-  { id: "HELD", label: "Held" },
-  { id: "CANCELLED", label: "Cancelled" },
-  { id: "EXPIRED", label: "Expired" },
-];
+function classifyBooking(booking: FlightBookingRecord): Exclude<BookingTabFilter, "ALL"> {
+  if (booking.status === "COMPLETED") return "PAST";
+  if (booking.status === "CANCELLED" || booking.status === "EXPIRED") {
+    return "CANCELLED";
+  }
+  const outbound =
+    typeof booking.flightId === "object" && booking.flightId !== null
+      ? (booking.flightId as PopulatedFlightSummary)
+      : null;
+  if (outbound?.departureTimeUtc) {
+    const depMs = new Date(outbound.departureTimeUtc).getTime();
+    if (Number.isFinite(depMs) && depMs <= Date.now()) {
+      return "PAST";
+    }
+  } else if (outbound?.departureDateLocal) {
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (outbound.departureDateLocal < todayIso) {
+      return "PAST";
+    }
+  }
+  return "UPCOMING";
+}
 
 function StatusBadge({ status }: { status: FlightBookingStatus }) {
   const configs: Record<FlightBookingStatus, { label: string; className: string }> = {
+    COMPLETED: { label: "Completed", className: "bg-[var(--panel-gray)] text-[var(--ink)] border-[var(--rule)]" },
     CONFIRMED: { label: "Confirmed", className: "bg-[var(--status-confirmed-bg)] text-[var(--status-confirmed)] border-[var(--status-confirmed)]" },
     PENDING_PAYMENT: { label: "Payment Pending", className: "bg-[var(--status-hold-bg)] text-[var(--status-hold)] border-[var(--status-hold)]" },
-    HELD: { label: "Seat Held", className: "bg-[var(--status-hold-bg)] text-[var(--status-hold)] border-[var(--status-hold)]" },
     CANCELLED: { label: "Cancelled", className: "bg-[var(--status-alert-bg)] text-[var(--status-alert)] border-[var(--status-alert)]" },
     EXPIRED: { label: "Expired", className: "bg-[var(--status-alert-bg)] text-[var(--status-alert)] border-[var(--status-alert)]" },
   };
@@ -103,28 +119,49 @@ function BookingRouteRow({ outbound, ret }: { outbound: PopulatedFlightSummary |
 
 function BookingCardFooter({
   passengerCount,
+  adultCount,
+  childCount,
+  infantCount,
   totalPrice,
   status,
   bookingId,
 }: {
   passengerCount: number;
+  adultCount?: number;
+  childCount?: number;
+  infantCount?: number;
   totalPrice: number;
   status: FlightBookingStatus;
   bookingId: string;
 }) {
-  const isHold = status === "HELD" || status === "PENDING_PAYMENT";
+  const { formatPrice } = useCurrency();
+  const isHold = status === "PENDING_PAYMENT";
   const href = isHold ? `/flights/checkout/${bookingId}` : `/bookings/flights/${bookingId}`;
   const label = isHold ? "Complete Checkout" : status === "CONFIRMED" ? "View E-Ticket" : "View Details";
+  const resolvedAdults = adultCount ?? passengerCount;
+  const resolvedChildren = childCount ?? 0;
+  const resolvedInfants = infantCount ?? 0;
+  const totalTravelers = resolvedAdults + resolvedChildren + resolvedInfants;
 
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[var(--rule)]">
       <div className="flex items-center gap-4 text-xs text-[var(--muted)]">
         <div className="flex items-center gap-1.5">
-          <UsersIcon className="w-3.5 h-3.5" />
-          <span>{passengerCount} {passengerCount === 1 ? "Traveler" : "Travelers"}</span>
+          {totalTravelers === 1 ? (
+            <UserIcon className="w-3.5 h-3.5" />
+          ) : (
+            <UsersIcon className="w-3.5 h-3.5" />
+          )}
+          <span>
+            {formatTravelerSummary({
+              adults: resolvedAdults,
+              children: resolvedChildren,
+              infants: resolvedInfants,
+            })}
+          </span>
         </div>
         <span>•</span>
-        <div className="text-sm font-bold text-[var(--ink)]">{formatCurrency(totalPrice)}</div>
+        <div className="text-sm font-bold text-[var(--ink)]">{formatPrice(totalPrice)}</div>
       </div>
       <Link
         href={href}
@@ -159,6 +196,9 @@ function BookingCard({ booking }: { booking: FlightBookingRecord }) {
       <BookingRouteRow outbound={outbound} ret={ret} />
       <BookingCardFooter
         passengerCount={booking.passengerCount}
+        adultCount={booking.adultCount ?? booking.priceBreakdown.adultCount}
+        childCount={booking.childCount ?? booking.priceBreakdown.childCount}
+        infantCount={booking.infantCount ?? booking.priceBreakdown.infantCount}
         totalPrice={booking.priceBreakdown.totalPrice}
         status={booking.status}
         bookingId={booking._id}
@@ -168,9 +208,6 @@ function BookingCard({ booking }: { booking: FlightBookingRecord }) {
 }
 
 export function MyBookingsClient({ initialBookings }: { initialBookings: FlightBookingRecord[] }) {
-  const [selectedTab, setSelectedTab] = useState<"ALL" | FlightBookingStatus>("ALL");
-  const filtered = initialBookings.filter((b) => (selectedTab === "ALL" ? true : b.status === selectedTab));
-
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-12 lg:px-[60px] py-10 space-y-8">
       <div>
@@ -180,51 +217,28 @@ export function MyBookingsClient({ initialBookings }: { initialBookings: FlightB
         </p>
       </div>
 
-      <div role="tablist" aria-label="Filter bookings by status" className="grid grid-cols-3 sm:grid-cols-6 border-y border-[var(--rule)] bg-white divide-x divide-[var(--rule)]">
-        {STATUS_TABS.map((tab) => {
-          const isSelected = selectedTab === tab.id;
-          const count = tab.id === "ALL" ? initialBookings.length : initialBookings.filter((b) => b.status === tab.id).length;
-          return (
-            <button
-              key={tab.id}
-              role="tab"
-              aria-selected={isSelected}
-              type="button"
-              onClick={() => setSelectedTab(tab.id)}
-              className={cn(
-                "py-3 px-2 text-center text-xs transition-colors cursor-pointer border-b-2",
-                isSelected
-                  ? "border-b-[var(--ink)] bg-[var(--panel-gray)] text-[var(--ink)] font-bold"
-                  : "border-b-transparent text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--panel-gray)]/50"
-              )}
+      <BookingHistory items={initialBookings} classify={classifyBooking}>
+        {(filtered) => filtered.length === 0 ? (
+          <div className="border border-[var(--rule)] rounded-none rounded-br-[25px] p-12 text-center bg-white space-y-4">
+            <p className="text-sm font-semibold text-[var(--ink)]">No reservations found for this view</p>
+            <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
+              Book your next journey across premier global routes with guaranteed seat holds.
+            </p>
+            <Link
+              href="/flights"
+              className="inline-flex items-center gap-2 px-6 py-2.5 bg-[var(--ink)] text-white text-xs font-semibold rounded-full hover:bg-[var(--ink-hover)] transition-colors"
             >
-              <span>{tab.label}</span>
-              <span className="text-[10px] ml-1.5 opacity-60 tabular-nums">({count})</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {filtered.length === 0 ? (
-        <div className="border border-[var(--rule)] rounded-none rounded-br-[25px] p-12 text-center bg-white space-y-4">
-          <p className="text-sm font-semibold text-[var(--ink)]">No reservations found for this view</p>
-          <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
-            Book your next journey across premier global routes with guaranteed seat holds.
-          </p>
-          <Link
-            href="/flights"
-            className="inline-flex items-center gap-2 px-6 py-2.5 bg-[var(--ink)] text-white text-xs font-semibold rounded-full hover:bg-[var(--ink-hover)] transition-colors"
-          >
-            <span>Search Flights</span>
-          </Link>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {filtered.map((b) => (
-            <BookingCard key={b._id} booking={b} />
-          ))}
-        </div>
-      )}
+              <span>Search Flights</span>
+            </Link>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            {filtered.map((b) => (
+              <BookingCard key={b._id} booking={b} />
+            ))}
+          </div>
+        )}
+      </BookingHistory>
     </div>
   );
 }

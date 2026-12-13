@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { btnOutline, btnPrimary, Notice, pageInset, SignInPrompt } from "@/components/ui/voya-ui";
-import { formatDateTime, formatPaymentAmount, RefundStatusTag } from "@/components/payments/payment-ui";
+import { RefundStatusTag } from "@/components/payments/payment-ui";
+import { formatDateTime, formatPaymentAmount } from "@/lib/payment-format";
 import { fetchRefund } from "@/lib/payments-server";
 import { cn } from "@/lib/utils";
 import type { RefundRecord } from "@/types/payments";
@@ -84,6 +85,16 @@ async function RefundLoader({ params }: { params: Params }) {
       )}
 
       <div className="mt-10 flex flex-wrap gap-3">
+        <Link
+          href={
+            r.bookingType === "hotel"
+              ? `/hotel-bookings/${r.bookingId}`
+              : `/bookings/flights/${r.bookingId}`
+          }
+          className={btnPrimary}
+        >
+          {r.bookingType === "hotel" ? "View Hotel Reservation" : "View Flight Booking"}
+        </Link>
         <Link href={`/payments/${r.bookingType}/${r.bookingId}`} className={btnOutline}>Booking payment details</Link>
         <Link href={`/payments/status/${r.paymentId}`} className={btnOutline}>Original payment</Link>
       </div>

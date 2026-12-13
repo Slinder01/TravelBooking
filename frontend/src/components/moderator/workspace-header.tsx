@@ -1,6 +1,10 @@
 "use client";
 
 import { AirlineLogo } from "@/components/airlines/airline-logo";
+import {
+  HotelSelectDropdown,
+  type VoyaSelectOption,
+} from "@/components/hotels/hotel-search-popovers";
 import { AirlineRecord } from "@/types/flights";
 import { BuildingsIcon, PlusIcon } from "@/components/ui/icons";
 
@@ -21,6 +25,12 @@ export function WorkspaceHeader({
   onSwitchAirline,
   onOpenDialog,
 }: WorkspaceHeaderProps) {
+  const airlineOptions: VoyaSelectOption[] = airlines.map((a) => ({
+    value: a._id,
+    label: `${a.name} (${a.iataCode})`,
+    sublabel: a.country,
+  }));
+
   return (
     <header className="border-b border-[var(--rule)] pb-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
       <div className="flex items-center gap-4">
@@ -44,17 +54,17 @@ export function WorkspaceHeader({
       {isAdmin && (
         <div className="flex items-center gap-3">
           {airlines.length > 0 && (
-            <select
-              aria-label="Switch Active Airline"
-              value={airline?._id || ""}
-              disabled={isSwitching}
-              onChange={(e) => onSwitchAirline(e.target.value)}
-              className="h-10 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] focus:outline-none focus:border-[var(--ink)]"
-            >
-              {airlines.map((a) => (
-                <option key={a._id} value={a._id}>{a.name} ({a.iataCode})</option>
-              ))}
-            </select>
+            <div className={isSwitching ? "min-w-[220px] pointer-events-none opacity-60" : "min-w-[220px]"}>
+              <HotelSelectDropdown
+                ariaLabel="Switch Active Airline"
+                value={airline?._id || ""}
+                options={airlineOptions}
+                onChange={(val) => {
+                  if (!isSwitching) onSwitchAirline(val);
+                }}
+                placeholder="Select airline"
+              />
+            </div>
           )}
           <button
             type="button"

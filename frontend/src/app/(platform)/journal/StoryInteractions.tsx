@@ -1,49 +1,71 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { useAuth } from "@/components/providers/auth-provider";
-
-type Comment = {
-  _id: string;
-  content: string;
-  createdAt: string;
-  author: { _id: string; name: string } | null;
-};
-
-type Discussion = {
-  likeCount: number;
-  likedByMe: boolean;
-  comments: Comment[];
-};
-
-const button =
-  "rounded-full border border-[var(--rule)] px-5 py-2 font-semibold " +
-  "hover:bg-[var(--panel-gray)] disabled:opacity-50";
-
-const field =
-  "block w-full border border-[var(--rule)] rounded-br-[25px] p-4";
+import { fetchWithSession } from "@/lib/session-refresh";
+import {
+  DiscussionCommentItem,
+  DiscussionComposer,
+  DiscussionData,
+  DiscussionEngagementBar,
+} from "./DiscussionParts";
 
 async function readDiscussion(postId: string, signal?: AbortSignal) {
-  const response = await fetch(`/api/posts/${postId}`, {
-    credentials: "include",
+  const response = await fetchWithSession(`/api/posts/${postId}`, {
     cache: "no-store",
     signal,
   });
 
   if (!response.ok) throw new Error("Could not load the discussion.");
 
-  const data: Discussion = await response.json();
+  const data: DiscussionData = await response.json();
   if (!Array.isArray(data.comments)) {
-    throw new Error("The story API is missing the comments field. Check Step 12.1.");
+    throw new Error("Comments are temporarily unavailable. Please try again.");
   }
   return data;
+}
+
+async function sendDiscussionMutation(
+  path: string,
+  method: "POST" | "PATCH" | "DELETE",
+  content?: string
+): Promise<{ likeCount?: number } | null> {
+  const response = await fetchWithSession(`/api/${path}`, {
+    method,
+    headers:
+      content === undefined ? undefined : { "Content-Type": "application/json" },
+    body:
+      content === undefined ? undefined : JSON.stringify({ content: content.trim() }),
+  });
+
+  const details = await response.json().catch(() => null);
+
+  if (!response.ok) {
+    const message = details?.message;
+    const err = new Error(
+      Array.isArray(message)
+        ? message.join(" ")
+        : message || "Could not save your change."
+    ) as Error & { status?: number };
+    err.status = response.status;
+    throw err;
+  }
+
+  return details;
 }
 
 export default function StoryInteractions({ postId }: { postId: string }) {
   const { user, isLoading } = useAuth();
 
-  if (isLoading) return <p>Loading discussion…</p>;
+  if (isLoading) {
+    return (
+      <div className="mt-10 border-t border-[var(--rule)] pt-8 space-y-4 animate-pulse">
+        <div className="h-10 w-44 bg-[var(--panel-gray)] rounded-full" />
+        <div className="h-24 bg-[var(--panel-gray)]" />
+      </div>
+    );
+  }
 
   return (
     <DiscussionPanel
@@ -54,33 +76,124 @@ export default function StoryInteractions({ postId }: { postId: string }) {
   );
 }
 
+function DiscussionLoadingState({
+  error,
+  onReload,
+}: {
+  error: string;
+  onReload: () => void;
+}) {
+  if (error) {
+    return (
+      <button
+        type="button"
+        className="h-10 px-5 rounded-full border border-[var(--ink)] text-xs font-bold text-[var(--ink)] cursor-pointer"
+        onClick={onReload}
+      >
+        Reload discussion
+      </button>
+    );
+  }
+  return (
+    <div className="space-y-4 animate-pulse">
+      <div className="h-10 w-44 bg-[var(--panel-gray)] rounded-full" />
+      <div className="h-24 bg-[var(--panel-gray)]" />
+    </div>
+  );
+}
+
 function DiscussionPanel({ postId, userId }: { postId: string; userId?: string }) {
-  const [discussion, setDiscussion] = useState<Discussion | null>(null);
+  const [discussion, setDiscussion] = useState<DiscussionData | null>(null);
   const [draft, setDraft] = useState("");
   const [editId, setEditId] = useState("");
   const [editText, setEditText] = useState("");
+  const [confirmDeleteId, setConfirmDeleteId] = useState("");
   const [busy, setBusy] = useState(false);
+  const [likeBusy, setLikeBusy] = useState(false);
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
+    let active = true;
 
     readDiscussion(postId, controller.signal)
       .then((result) => {
-        if (!controller.signal.aborted) setDiscussion(result);
+        if (active && !controller.signal.aborted) setDiscussion(result);
       })
       .catch((err: Error) => {
-        if (!controller.signal.aborted) setError(err.message);
+        if (active && !controller.signal.aborted) setError(err.message);
       });
 
-    return () => controller.abort();
+    return () => {
+      active = false;
+      controller.abort();
+    };
   }, [postId, reload]);
 
-  async function change(
+  async function toggleLike() {
+    if (!discussion || likeBusy) return;
+    setError("");
+    const wasLiked = discussion.likedByMe;
+    const prevCount = discussion.likeCount;
+    const nextLiked = !wasLiked;
+
+    // Instant optimistic toggle for tactile spring feedback
+    setDiscussion((prev) =>
+      prev
+        ? {
+            ...prev,
+            likedByMe: nextLiked,
+            likeCount: Math.max(0, prev.likeCount + (nextLiked ? 1 : -1)),
+          }
+        : prev
+    );
+
+    setLikeBusy(true);
+    try {
+      const result = await sendDiscussionMutation(
+        `posts/${postId}/like`,
+        wasLiked ? "DELETE" : "POST"
+      );
+      if (typeof result?.likeCount === "number") {
+        setDiscussion((prev) =>
+          prev
+            ? { ...prev, likedByMe: nextLiked, likeCount: result.likeCount! }
+            : prev
+        );
+      }
+    } catch (err) {
+      const status = (err as Error & { status?: number })?.status;
+      if (status === 409 && nextLiked) {
+        // Already liked on server (e.g. another tab) — reconcile smoothly to liked state
+        setDiscussion((prev) =>
+          prev ? { ...prev, likedByMe: true, likeCount: Math.max(1, prevCount) } : prev
+        );
+        setReload((value) => value + 1);
+      } else if (status === 404 && !nextLiked) {
+        // Already unliked on server — reconcile smoothly to unliked state
+        setDiscussion((prev) =>
+          prev ? { ...prev, likedByMe: false, likeCount: Math.max(0, prevCount) } : prev
+        );
+        setReload((value) => value + 1);
+      } else {
+        setDiscussion((prev) =>
+          prev ? { ...prev, likedByMe: wasLiked, likeCount: prevCount } : prev
+        );
+        const msg = err instanceof Error ? err.message : "Could not update like.";
+        setError(msg);
+        toast.error(msg);
+      }
+    } finally {
+      setLikeBusy(false);
+    }
+  }
+
+  async function mutate(
     path: string,
     method: "POST" | "PATCH" | "DELETE",
-    content?: string
+    content?: string,
+    successToast?: string
   ) {
     if (busy) return;
     setError("");
@@ -92,141 +205,107 @@ function DiscussionPanel({ postId, userId }: { postId: string; userId?: string }
 
     setBusy(true);
     try {
-      const response = await fetch(`/api/${path}`, {
-        method,
-        credentials: "include",
-        headers: content === undefined
-          ? undefined
-          : { "Content-Type": "application/json" },
-        body: content === undefined
-          ? undefined
-          : JSON.stringify({ content: content.trim() }),
-      });
-
-      if (!response.ok) {
-        const details = await response.json().catch(() => null);
-        const message = details?.message;
-        throw new Error(
-          Array.isArray(message) ? message.join(" ") : message || "Could not save the change."
-        );
-      }
-
+      await sendDiscussionMutation(path, method, content);
       if (content !== undefined && method === "POST") setDraft("");
-      if (method === "PATCH" || path === `comments/${editId}`) setEditId("");
-
-      // Read the saved state, including counts and comment authors.
-      setDiscussion(null);
+      if (method === "PATCH") setEditId("");
+      setConfirmDeleteId("");
+      if (successToast) toast.success(successToast);
       setReload((value) => value + 1);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Please try again.");
+      const msg = err instanceof Error ? err.message : "Please try again.";
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <section className="mt-10 border-t border-[var(--rule)] pt-8">
-      {error && <p role="alert" className="mb-4 text-red-700">{error}</p>}
+    <section className="mt-10 border-t border-[var(--rule)] pt-8 space-y-8">
+      {error && (
+        <p
+          role="alert"
+          className="border border-[var(--status-alert)] bg-[var(--status-alert-bg)] px-4 py-3 text-sm text-[var(--status-alert)]"
+        >
+          {error}
+        </p>
+      )}
 
       {!discussion ? (
-        error ? (
-          <button className={button} onClick={() => {
+        <DiscussionLoadingState
+          error={error}
+          onReload={() => {
             setError("");
             setReload((value) => value + 1);
-          }}>Reload discussion</button>
-        ) : <p>Loading discussion…</p>
+          }}
+        />
       ) : (
         <>
-          <div className="flex items-center gap-4">
-            {userId && (
-              <button
-                type="button"
-                className={button}
-                disabled={busy}
-                aria-pressed={discussion.likedByMe}
-                onClick={() => change(
-                  `posts/${postId}/like`,
-                  discussion.likedByMe ? "DELETE" : "POST"
-                )}
-              >
-                {discussion.likedByMe ? "Unlike" : "Like"}
-              </button>
-            )}
-            <span>{discussion.likeCount} {discussion.likeCount === 1 ? "like" : "likes"}</span>
-          </div>
+          <DiscussionEngagementBar
+            postId={postId}
+            userId={userId}
+            busy={likeBusy}
+            likedByMe={discussion.likedByMe}
+            likeCount={discussion.likeCount}
+            commentCount={discussion.comments.length}
+            onToggleLike={() => void toggleLike()}
+          />
 
-          <h2 className="mt-10 mb-5 text-2xl font-bold">
-            Comments ({discussion.comments.length})
-          </h2>
+          <DiscussionComposer
+            postId={postId}
+            userId={userId}
+            draft={draft}
+            busy={busy}
+            onDraftChange={setDraft}
+            onSubmit={() =>
+              void mutate(`posts/${postId}/comments`, "POST", draft, "Comment posted.")
+            }
+          />
 
-          {userId ? (
-            <form onSubmit={(event) => {
-              event.preventDefault();
-              void change(`posts/${postId}/comments`, "POST", draft);
-            }}>
-              <label htmlFor="new-comment" className="mb-2 block font-semibold">
-                Add a comment
-              </label>
-              <textarea
-                id="new-comment" className={field} rows={3} maxLength={500}
-                value={draft} disabled={busy}
-                onChange={(event) => setDraft(event.target.value)}
-              />
-              <div className="mt-2 flex items-center justify-between">
-                <small>{draft.length}/500</small>
-                <button className={button} disabled={busy || !draft.trim()}>
-                  Post Comment
-                </button>
-              </div>
-            </form>
+          {discussion.comments.length === 0 ? (
+            <p className="text-sm text-[var(--muted)]">
+              No comments yet. Start the discussion above.
+            </p>
           ) : (
-            <Link href="/login" className="underline">Sign in to like or comment</Link>
+            <div className="divide-y divide-[var(--rule)] border-t border-[var(--rule)]">
+              {discussion.comments.map((comment) => (
+                <DiscussionCommentItem
+                  key={comment._id}
+                  comment={comment}
+                  userId={userId}
+                  isEditing={editId === comment._id}
+                  editText={editText}
+                  confirmDeleteId={confirmDeleteId}
+                  busy={busy}
+                  onEditTextChange={setEditText}
+                  onSaveEdit={() =>
+                    void mutate(
+                      `comments/${comment._id}`,
+                      "PATCH",
+                      editText,
+                      "Comment updated."
+                    )
+                  }
+                  onCancelEdit={() => setEditId("")}
+                  onStartEdit={() => {
+                    setEditId(comment._id);
+                    setEditText(comment.content);
+                    setConfirmDeleteId("");
+                  }}
+                  onRequestDelete={() => setConfirmDeleteId(comment._id)}
+                  onCancelDelete={() => setConfirmDeleteId("")}
+                  onConfirmDelete={() =>
+                    void mutate(
+                      `comments/${comment._id}`,
+                      "DELETE",
+                      undefined,
+                      "Comment deleted."
+                    )
+                  }
+                />
+              ))}
+            </div>
           )}
-
-          {discussion.comments.length === 0 && (
-            <p className="mt-6">No comments yet.</p>
-          )}
-
-          {discussion.comments.map((comment) => (
-            <article key={comment._id} className="mt-6 border-t border-[var(--rule)] pt-5">
-              <p className="font-semibold">{comment.author?.name || "Traveler"}</p>
-
-              {editId === comment._id ? (
-                <form className="mt-3" onSubmit={(event) => {
-                  event.preventDefault();
-                  void change(`comments/${comment._id}`, "PATCH", editText);
-                }}>
-                  <textarea
-                    aria-label="Edit comment" className={field} rows={3}
-                    value={editText} maxLength={500} disabled={busy}
-                    onChange={(event) => setEditText(event.target.value)}
-                  />
-                  <div className="mt-2 flex gap-3">
-                    <button className={button} disabled={busy || !editText.trim()}>Save</button>
-                    <button type="button" className={button} disabled={busy}
-                      onClick={() => setEditId("")}>Cancel</button>
-                  </div>
-                </form>
-              ) : (
-                <>
-                  <p className="mt-2 whitespace-pre-wrap break-words">{comment.content}</p>
-                  {userId && userId === comment.author?._id && (
-                    <div className="mt-3 flex gap-4 text-sm">
-                      <button disabled={busy} className="underline" onClick={() => {
-                        setEditId(comment._id);
-                        setEditText(comment.content);
-                      }}>Edit</button>
-                      <button disabled={busy} className="text-red-700 underline" onClick={() => {
-                        if (window.confirm("Delete this comment?")) {
-                          void change(`comments/${comment._id}`, "DELETE");
-                        }
-                      }}>Delete</button>
-                    </div>
-                  )}
-                </>
-              )}
-            </article>
-          ))}
         </>
       )}
     </section>

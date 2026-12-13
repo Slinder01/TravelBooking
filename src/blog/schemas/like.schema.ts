@@ -1,14 +1,14 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type LikeDocument = HydratedDocument<Like>;
 
 @Schema({ timestamps: { createdAt: true, updatedAt: false } })
 export class Like {
-  @Prop({ type: Types.ObjectId, ref: 'Post', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Post', required: true })
   post: Types.ObjectId;
 
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   user: Types.ObjectId;
 
   createdAt?: Date;

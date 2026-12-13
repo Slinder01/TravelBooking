@@ -8,11 +8,17 @@ import {
   Patch,
   Post,
   Put,
+  Query,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
 import {
   ApiBadRequestResponse,
+  ApiBody,
   ApiConflictResponse,
+  ApiConsumes,
   ApiCookieAuth,
   ApiCreatedResponse,
   ApiForbiddenResponse,
@@ -28,11 +34,13 @@ import { UpdateAirlineDto } from './dtos/update-airline.dto';
 import { UpdateBaggagePolicyDto } from './dtos/update-baggage-policy.dto';
 import { UpdateCancellationPolicyDto } from './dtos/update-cancellation-policy.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../common/guards/jwt-auth/optional-jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles/roles.guard';
 import { Roles } from '../common/decorators/roles/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user/current-user.decorator';
 import { UserRole } from '../users/users-role.enum';
 import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
+import { imageUploadOptions } from '../uploads/image-uploads.options';
 
 @ApiTags('Airlines')
 @Controller('airlines')
@@ -54,10 +62,18 @@ export class AirlinesController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'List all active airlines' })
-  @ApiOkResponse({ description: 'List of active airlines' })
-  findAll() {
-    return this.airlinesService.findAll();
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({
+    summary: 'List active airlines (Administrators also see inactive airlines)',
+  })
+  @ApiOkResponse({ description: 'List of airlines' })
+  findAll(
+    @CurrentUser() currentUser?: AuthenticatedUser,
+    @Query('includeInactive') includeInactive?: string,
+  ) {
+    const showInactive =
+      currentUser?.role === UserRole.ADMINISTRATOR && includeInactive !== 'false';
+    return this.airlinesService.findAll(showInactive);
   }
 
   @Get(':id')
@@ -85,6 +101,38 @@ export class AirlinesController {
     @CurrentUser() currentUser: AuthenticatedUser,
   ) {
     return this.airlinesService.update(id, dto, currentUser);
+  }
+
+  @Post(':id/logo')
+  @HttpCode(HttpStatus.OK)
+  @ApiCookieAuth('access_token')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMINISTRATOR, UserRole.AIRLINE_MODERATOR)
+  @UseInterceptors(FileInterceptor('file', imageUploadOptions('airlines')))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      properties: {
+        file: { type: 'string', format: 'binary' },
+      },
+      required: ['file'],
+    },
+  })
+  @ApiOperation({
+    summary: 'Upload airline logo image (JPG/PNG, max 5 MB, GEN-08)',
+  })
+  @ApiOkResponse({ description: 'Airline logo uploaded and profile updated' })
+  @ApiBadRequestResponse({ description: 'Invalid image file or airline ID' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  @ApiForbiddenResponse({ description: 'Only assigned moderator or admin authorized' })
+  @ApiNotFoundResponse({ description: 'Airline not found' })
+  uploadLogo(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() currentUser: AuthenticatedUser,
+  ) {
+    return this.airlinesService.uploadLogo(id, file, currentUser);
   }
 
   @Put(':id/baggage-policy')

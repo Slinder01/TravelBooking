@@ -12,24 +12,50 @@ import {
 } from "@/components/flights/flight-detail-subcomponents";
 import { CabinClass, FlightDetail } from "@/types/flights";
 import { CABIN_LABELS } from "@/lib/flights";
+import { calculateGroupFare } from "@/lib/flight-search-persistence";
 import { cn, formatMinutes } from "@/lib/utils";
 
 interface FlightDetailClientProps {
   flight: FlightDetail;
+  initialAdults?: number;
+  initialChildren?: number;
+  initialInfants?: number;
+  initialCabinClass?: CabinClass;
 }
 
-export function FlightDetailClient({ flight }: FlightDetailClientProps) {
+export function FlightDetailClient({
+  flight,
+  initialAdults = 1,
+  initialChildren = 0,
+  initialInfants = 0,
+  initialCabinClass,
+}: FlightDetailClientProps) {
   const [selectedCabinClass, setSelectedCabinClass] = useState<CabinClass>(
-    flight.cheapestCabin || flight.cabins[0]?.cabinClass || "ECONOMY"
+    initialCabinClass || flight.cheapestCabin || flight.cabins[0]?.cabinClass || "ECONOMY"
   );
-  const [passengers, setPassengers] = useState<number>(1);
-  const { isHolding, handleHold } = useFlightDetailHold(flight, selectedCabinClass, passengers);
+  const [adults, setAdults] = useState<number>(initialAdults);
+  const [childrenCount, setChildrenCount] = useState<number>(initialChildren);
+  const [infants, setInfants] = useState<number>(initialInfants);
+  const passengers = adults + childrenCount;
+  const { isHolding, handleHold } = useFlightDetailHold(
+    flight,
+    selectedCabinClass,
+    passengers,
+    adults,
+    childrenCount,
+    infants
+  );
 
   const activeCabin = flight.cabins.find((c) => c.cabinClass === selectedCabinClass) || flight.cabins[0];
   const isScheduled = flight.status === "Scheduled";
   const availableSeats = activeCabin?.availableSeats ?? 0;
   const canBook = isScheduled && availableSeats >= passengers;
-  const totalPrice = (activeCabin?.price || 0) * passengers;
+  const fare = calculateGroupFare(activeCabin?.price || 0, {
+    adults,
+    children: childrenCount,
+    infants,
+  });
+  const totalPrice = fare.totalFare;
 
   return (
     <div className="space-y-10">
@@ -121,15 +147,22 @@ export function FlightDetailClient({ flight }: FlightDetailClientProps) {
       </section>
 
       <FlightReserveBar
+        cabinClass={selectedCabinClass}
         cabinLabel={CABIN_LABELS[selectedCabinClass]}
-        passengers={passengers}
+        adults={adults}
+        childrenCount={childrenCount}
+        infants={infants}
         availableSeats={availableSeats}
         canBook={canBook}
         isScheduled={isScheduled}
         isHolding={isHolding}
         totalPrice={totalPrice}
-        onDecrement={() => setPassengers((prev) => Math.max(1, prev - 1))}
-        onIncrement={() => setPassengers((prev) => Math.min(9, availableSeats > 0 ? Math.min(availableSeats, prev + 1) : prev + 1))}
+        onChangeCounts={({ adults: nextA, childrenCount: nextC, infants: nextI }) => {
+          setAdults(nextA);
+          setChildrenCount(nextC);
+          setInfants(nextI);
+        }}
+        onCabinSelect={setSelectedCabinClass}
         onHold={handleHold}
       />
     </div>

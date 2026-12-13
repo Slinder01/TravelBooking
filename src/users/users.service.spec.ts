@@ -30,8 +30,8 @@ describe('UsersService', () => {
 
   it('suspends a registered account and revokes its refresh token', async () => {
     const user = { role: UserRole.REGISTERED_USER };
-    userModel.findById.mockReturnValue({ exec: jest.fn().mockResolvedValue(user) });
-    const exec = jest.fn().mockResolvedValue({
+    userModel.findById.mockReturnValue({ exec: jest.fn<() => Promise<unknown>>().mockResolvedValue(user) });
+    const exec = jest.fn<() => Promise<unknown>>().mockResolvedValue({
       _id: 'user-id',
       isSuspended: true,
       role: UserRole.REGISTERED_USER,
@@ -50,7 +50,7 @@ describe('UsersService', () => {
 
   it('does not allow suspending an administrator', async () => {
     userModel.findById.mockReturnValue({
-      exec: jest.fn().mockResolvedValue({ role: UserRole.ADMINISTRATOR }),
+      exec: jest.fn<() => Promise<unknown>>().mockResolvedValue({ role: UserRole.ADMINISTRATOR }),
     });
 
     await expect(service.setAccountSuspended('admin-id', true)).rejects.toThrow(

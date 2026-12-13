@@ -16,6 +16,7 @@ export interface SessionUser {
   phone?: string;
   preferredCurrency?: string;
   mustChangePassword?: boolean;
+  emailVerified?: boolean;
   airlineId?: string;
   hotelId?: string;
 }
@@ -27,19 +28,29 @@ export interface CabinInventory {
   heldSeats: number;
   availableSeats: number;
   price: number;
+  infantPricePerPassenger?: number;
   baggageAllowanceKg: number;
   freeBaggageBags?: number;
+}
+
+export interface CancellationTier {
+  hoursBefore: number;
+  daysBefore?: number;
+  refundPercentage: number;
 }
 
 export interface BaggagePolicy {
   cabinBagAllowanceKg: number;
   checkedBagAllowanceKg: number;
   excessBagFeePerKg: number;
+  extraBagPrice?: number | null;
+  maxExtraBagsPerPassenger?: number;
 }
 
 export interface CancellationPolicy {
   freeCancellationHours: number;
   refundPercentage: number;
+  tiers?: CancellationTier[];
 }
 
 export interface AirlinePolicies {
@@ -92,23 +103,34 @@ export interface Airport {
   imageUrl?: string;
 }
 
+export type PassengerType = 'adult' | 'child' | 'infant';
+
 export interface FlightSearchParams {
   origin: string;
   destination: string;
   departureDate: string;
   returnDate?: string;
   passengers: number;
+  adults?: number;
+  children?: number;
+  infants?: number;
   cabinClass?: CabinClass;
   tripType: 'one-way' | 'round-trip';
 }
 
-export type FlightBookingStatus = 'HELD' | 'PENDING_PAYMENT' | 'CONFIRMED' | 'CANCELLED' | 'EXPIRED';
+export type FlightBookingStatus = 'PENDING_PAYMENT' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED' | 'EXPIRED';
 
 export interface PriceBreakdown {
   baseFarePerPassenger: number;
   passengerCount: number;
+  adultCount?: number;
+  childCount?: number;
+  infantCount?: number;
+  infantFarePerPassenger?: number;
+  infantTotal?: number;
   baseTotal: number;
   extraBaggageKg: number;
+  extraBagsCount?: number;
   extraBaggageFee: number;
   totalPrice: number;
   currency: string;
@@ -118,8 +140,11 @@ export interface BookingPolicySnapshot {
   cabinBagAllowanceKg: number;
   checkedBagAllowanceKg: number;
   excessBagFeePerKg: number;
+  extraBagPrice?: number | null;
+  maxExtraBagsPerPassenger?: number;
   freeCancellationHours: number;
   refundPercentage: number;
+  tiers?: CancellationTier[];
   acceptedAt?: string;
 }
 
@@ -142,18 +167,97 @@ export interface PopulatedFlightSummary {
   status: string;
 }
 
+export interface PopulatedBookingUser {
+  _id?: string;
+  name?: string;
+  email?: string;
+}
+
+export interface PendingFlightChangeSummary {
+  targetFlightId: string;
+  targetReturnFlightId?: string;
+  oldTotalPrice: number;
+  newTotalPrice: number;
+  fareDifference: number;
+  currency: string;
+  holdExpiresAt: string;
+  paymentId?: string;
+}
+
+export interface FlightChangeOption {
+  flightId: string;
+  flightNumber: string;
+  departureAirportIata: string;
+  arrivalAirportIata: string;
+  departureDateLocal: string;
+  departureTimeLocal: string;
+  arrivalTimeLocal: string;
+  departureTimeUtc: string;
+  arrivalTimeUtc: string;
+  durationMinutes: number;
+  cabinClass: BackendCabinClass;
+  cabinPrice: number;
+  availableSeats: number;
+  newTotalPrice: number;
+  fareDifference: number;
+  currency: string;
+  isCurrent: boolean;
+}
+
+export interface FlightChangeOptionsResponse {
+  bookingId: string;
+  isRoundTrip: boolean;
+  cabinClass: BackendCabinClass;
+  returnCabinClass?: BackendCabinClass | null;
+  currentFlightId: string;
+  currentReturnFlightId?: string | null;
+  currentOutboundPrice: number;
+  currentReturnPrice: number;
+  currentTotalPrice: number;
+  extraBaggageFee: number;
+  currency: string;
+  passengerCount: number;
+  adultCount: number;
+  childCount: number;
+  infantCount: number;
+  pendingChange?: PendingFlightChangeSummary | null;
+  outboundOptions: FlightChangeOption[];
+  returnOptions: FlightChangeOption[];
+}
+
+export interface ChangeFlightResponse {
+  mode: 'immediate' | 'refunded' | 'payment_required';
+  booking: FlightBookingRecord;
+  fareDifference: number;
+  refundAmount?: number;
+  refunds?: Array<{
+    _id: string;
+    amount: number;
+    currency: string;
+    status: string;
+    stripeRefundId?: string;
+  }>;
+  payment?: FlightPaymentRecord;
+  clientSecret?: string | null;
+}
+
 export interface FlightBookingRecord {
   _id: string;
-  userId?: string;
+  userId?: string | PopulatedBookingUser;
   flightId: string | PopulatedFlightSummary;
   returnFlightId?: string | PopulatedFlightSummary;
   cabinClass: BackendCabinClass;
   returnCabinClass?: BackendCabinClass;
   passengerCount: number;
+  adultCount?: number;
+  childCount?: number;
+  infantCount?: number;
   passengers?: PassengerInput[];
   status: FlightBookingStatus;
   holdExpiresAt?: string;
+  pendingChange?: PendingFlightChangeSummary | null;
   extraBaggageKg?: number;
+  extraBagsCount?: number;
   acceptPolicies?: boolean;
   priceBreakdown: PriceBreakdown;
   policySnapshot: BookingPolicySnapshot;
@@ -172,6 +276,7 @@ export interface CancelFlightBookingResponse {
   policyApplied: {
     freeCancellationHours: number;
     refundPercentage: number;
+    tiers?: CancellationTier[];
   };
   refund?: {
     _id: string;
@@ -197,6 +302,7 @@ export interface ETicketPayload {
     cabinBagAllowanceKg: number;
     checkedBagAllowanceKg: number;
     extraBaggageKg: number;
+    extraBagsCount?: number;
   };
   priceBreakdown: PriceBreakdown;
 }
@@ -214,10 +320,14 @@ export interface FlightHoldSession {
   departureDateLocal: string;
   cabinClass: CabinClass;
   passengerCount: number;
+  adultCount?: number;
+  childCount?: number;
+  infantCount?: number;
   seatPrice: number;
+  infantFarePerPassenger?: number;
   totalHoldPrice: number;
   expiresAt: string; // ISO Date string
-  holdDurationSeconds: number; // e.g. 900 for 15 min
+  holdDurationSeconds: number; // e.g. 600 for 10 min
   returnFlightId?: string;
   returnFlightNumber?: string;
   returnDepartureAirportIata?: string;
@@ -231,6 +341,41 @@ export interface PassengerInput {
   passportNumber: string;
   dateOfBirth: string; // YYYY-MM-DD
   nationality?: string;
+  passengerType?: PassengerType;
+  extraBagsCount?: number;
+  extraBaggageKg?: number;
+  seatNumber?: string;
+  returnSeatNumber?: string;
+}
+
+export interface SeatMapCell {
+  seatNumber: string;
+  column: string;
+  occupied: boolean;
+  position: 'window' | 'aisle' | 'middle';
+}
+
+export interface SeatMapRow {
+  rowNumber: number;
+  seats: SeatMapCell[];
+}
+
+export interface FlightSeatMapResponse {
+  flightId: string;
+  flightNumber?: string;
+  cabinClass: BackendCabinClass;
+  columns: string[];
+  aisleAfterIndices: number[];
+  totalSeats: number;
+  occupiedCount: number;
+  availableCount: number;
+  rows: SeatMapRow[];
+}
+
+export interface SeatAssignmentInput {
+  passengerIndex: number;
+  seatNumber?: string | null;
+  returnSeatNumber?: string | null;
 }
 
 export interface FlightPaymentRecord {
@@ -306,6 +451,7 @@ export interface ManifestPassenger {
   dateOfBirth: string;
   nationality: string;
   extraBaggageKg: number;
+  extraBagsCount?: number;
 }
 
 export interface FlightManifestResponse {

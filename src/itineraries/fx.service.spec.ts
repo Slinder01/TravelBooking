@@ -90,6 +90,15 @@ describe('FxService currency validation', () => {
     expect(fallback.codes).toContain('EGP');
   });
 
+  it('retains the persisted rate date across restarts and provider downtime', async () => {
+    const stored = { rates: { USD: 1, EGP: 50 }, fetchedAt: 0, rateDate: '2026-12-01' };
+    const connection = { db: { collection: () => ({ findOne: async () => stored }) } };
+    const fx = new FxService(connection as never);
+    mockFetch(async () => { throw new Error('offline'); });
+    await expect(fx.convert(100, 'EGP', 'USD')).resolves.toBe(2);
+    expect(fx.rateDate()).toBe('2026-12-01');
+  });
+
   it('converts using cached rates', async () => {
     const file = join(dir, 'Countries.csv');
     writeFileSync(file, 'name,currency\nEgypt,EGP\nUSA,USD\n');

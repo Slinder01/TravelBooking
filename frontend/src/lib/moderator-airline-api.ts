@@ -66,11 +66,12 @@ async function sendJsonRequest<T>(
       credentials: "include",
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
-    const data = await res.json().catch(() => null);
     if (!res.ok) {
-      const msg = Array.isArray(data?.message) ? data.message[0] : data?.message;
+      const errData = await res.json().catch(() => null);
+      const msg = Array.isArray(errData?.message) ? errData.message[0] : errData?.message;
       return { success: false, error: msg || `HTTP ${res.status}` };
     }
+    const data = await res.json().catch(() => null);
     return { success: true, data };
   } catch (err) {
     return { success: false, error: err instanceof Error ? err.message : "Network error" };
@@ -84,11 +85,40 @@ export async function updateAirlineProfile(
 ): Promise<{ success: boolean; airline?: AirlineRecord; error?: string }> {
   const body: Record<string, unknown> = { ...payload };
   if (isModerator) {
-    delete body.iataCode;
     delete body.isActive;
   }
   const result = await sendJsonRequest<AirlineRecord>(`/api/airlines/${id}`, "PATCH", body);
   return { success: result.success, airline: result.data, error: result.error };
+}
+
+export async function uploadAirlineLogo(
+  id: string,
+  file: File
+): Promise<{ success: boolean; airline?: AirlineRecord; error?: string }> {
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`/api/airlines/${id}/logo`, {
+      method: "POST",
+      credentials: "include",
+      body: formData,
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => null);
+      const msg = Array.isArray(errData?.message) ? errData.message[0] : errData?.message;
+      return {
+        success: false,
+        error:
+          res.status === 413
+            ? "Logo image exceeds the 5 MB maximum file size"
+            : msg || `HTTP ${res.status}`,
+      };
+    }
+    const data = (await res.json().catch(() => null)) as AirlineRecord | null;
+    return { success: true, airline: data ?? undefined };
+  } catch (err) {
+    return { success: false, error: err instanceof Error ? err.message : "Upload failed" };
+  }
 }
 
 export async function updateBaggagePolicy(

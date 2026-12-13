@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { stayDates, overlappingStays } from './stay';
+import { Injectable, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { Hotel, HotelDocument } from './schemas/hotel.schema';
 import { Room, RoomDocument } from './schemas/room.schema';
 import { Booking } from './schemas/booking.schema'; 
@@ -13,6 +14,11 @@ import { SearchHotelDto } from './dto/search-hotel.dto';
 import { UpdateHotelDto } from './dto/update-hotel.dto';
 import { CreateRoomAvailabilityDto } from './dto/create-room-availability.dto';
 import { UpdateRoomAvailabilityDto } from './dto/update-room-availability.dto';
+import { UploadsService } from '../uploads/uploads.service';
+import { UserRole } from '../users/users-role.enum';
+import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
+
+const MAX_HOTEL_PHOTOS = 5;
 
 
 @Injectable()
@@ -22,6 +28,7 @@ export class HotelService {
     @InjectModel(Room.name) private roomModel: Model<RoomDocument>,
     @InjectModel(RoomAvailability.name) private roomAvailabilityModel: Model<RoomAvailabilityDocument>,
     @InjectModel(Booking.name) private bookingModel: Model<Booking>,
+    private readonly uploadsService: UploadsService,
   ) {}
 
   async create(createHotelDto: CreateHotelDto, moderatorId: string): Promise<Hotel> {
@@ -36,12 +43,17 @@ export class HotelService {
     return this.hotelModel.find({ isActive: { $ne: false } }).exec();
   }
 
-  async findOne(id: string): Promise<Hotel> {
+  async findOne(id: string): Promise<any> {
     const hotel = await this.hotelModel.findOne({ _id: id, isActive: { $ne: false } }).exec();
     if (!hotel) {
       throw new NotFoundException(`Hotel with ID ${id} not found`);
     }
-    return hotel;
+    const rooms = await this.roomModel
+      .find({ hotelId: hotel._id, isAvailable: { $ne: false } })
+      .sort({ roomNumber: 1 })
+      .lean()
+      .exec();
+    return { ...hotel.toObject(), rooms };
   }
 
   async createRoom(hotelId: string, createRoomDto: CreateRoomDto): Promise<Room> {
@@ -111,39 +123,30 @@ export class HotelService {
 
     filter.isActive = { $ne: false };
     const hotels = await this.hotelModel.find(filter).lean().exec();
-    let results: any[] = hotels;
-
-    // Filter by price range and guests capacity across rooms if specified
-    if (minPrice !== undefined || maxPrice !== undefined || guests !== undefined) {
-      const filteredHotels = [];
-
-      for (const hotel of hotels) {
-        const rooms = await this.roomModel.find({
-          hotelId: hotel._id as any,
-          ...(guests ? { maxOccupancy: { $gte: Number(guests) } } : {}),
-          ...(minPrice !== undefined || maxPrice !== undefined ? {
-            pricePerNight: {
-              ...(minPrice !== undefined ? { $gte: Number(minPrice) } : {}),
-              ...(maxPrice !== undefined ? { $lte: Number(maxPrice) } : {}),
-            }
-          } : {})
-        }).lean().exec();
-
-        if (rooms.length > 0) {
-          filteredHotels.push({
-            ...hotel,
-            availableMatchingRooms: rooms,
-          });
-        }
-      }
-      results = filteredHotels;
+    const { checkIn, checkOut, rooms = 1 } = searchDto;
+    if (checkIn !== undefined || checkOut !== undefined) stayDates(checkIn!, checkOut!);
+    if (minPrice !== undefined && maxPrice !== undefined && minPrice > maxPrice) {
+      throw new BadRequestException('Minimum price exceeds maximum price.');
     }
-
-    // Optional sorting
-    if (sortBy === 'rating') {
-      results.sort((a, b) => (b.averageRating || 0) - (a.averageRating || 0));
+    const results = [];
+    for (const hotel of hotels) {
+      const available = checkIn && checkOut
+        ? await this.getAvailableRooms(String(hotel._id), checkIn, checkOut)
+        : await this.roomModel.find({ hotelId: hotel._id, isAvailable: true }).lean();
+      if (available.length < rooms) continue;
+      const sorted = [...available].sort((a, b) => b.maxOccupancy - a.maxOccupancy);
+      const otherCapacity = sorted.slice(0, rooms - 1).reduce((sum, r) => sum + r.maxOccupancy, 0);
+      const qualifying = sorted.filter((r, i) => {
+        const capacity = otherCapacity + (i < rooms - 1 ? sorted[rooms - 1].maxOccupancy : r.maxOccupancy);
+        return capacity >= (guests ?? 1);
+      });
+      if (!qualifying.length) continue;
+      const price = Math.min(...qualifying.map(r => r.pricePerNight));
+      if ((minPrice !== undefined && price < minPrice) || (maxPrice !== undefined && price > maxPrice)) continue;
+      results.push({ ...hotel, pricePerNight: price, availableMatchingRooms: qualifying });
     }
-
+    if (sortBy === 'rating') results.sort((a, b) => (b.averageRating || 0) - (a.averageRating || 0));
+    if (sortBy === 'price') results.sort((a, b) => a.pricePerNight - b.pricePerNight);
     return results;
   }
 
@@ -212,24 +215,32 @@ export class HotelService {
   }
 
   // View Available Rooms for Specific Dates (Requirement HTL-15)
-  async getAvailableRooms(hotelId: string, checkIn: string, checkOut: string): Promise<any[]> {
-    const startDate = new Date(checkIn);
-    const endDate = new Date(checkOut);
-
-    const availabilities = await this.roomAvailabilityModel.find({
-      hotelId: hotelId as any,
-      date: { $gte: startDate, $lte: endDate },
-      availableCount: { $gt: 0 },
-      isBlocked: { $ne: true },
-    }).exec();
-
-    const roomIds = [...new Set(availabilities.map((a) => String(a.roomId)))];
-
-    return this.roomModel.find({
-      _id: { $in: roomIds as any },
-      hotelId: hotelId as any,
-    }).exec();
+  async getAvailableRooms(hotelId: string, checkIn: string, checkOut: string) {
+    const { start, end, nights } = stayDates(checkIn, checkOut);
+    if (!Types.ObjectId.isValid(hotelId) ||
+        !await this.hotelModel.exists({ _id: hotelId, isActive: true })) return [];
+    const [availability, reservations] = await Promise.all([
+      this.roomAvailabilityModel.find({ hotelId, date: { $gte: start, $lt: end } }).lean(),
+      this.bookingModel.find({ hotelId, ...overlappingStays(start, end) }).select('roomId rooms.roomId').lean(),
+    ]);
+    const unavailable = new Set(reservations.flatMap(b =>
+      [String(b.roomId), ...(b.rooms ?? []).map(r => String(r.roomId))]));
+    const dates = new Map<string, Set<number>>();
+    for (const day of availability) {
+      const id = String(day.roomId);
+      const entries = dates.get(id) ?? new Set<number>();
+      const time = day.date.getTime();
+      if (day.isBlocked || day.availableCount < 1 || entries.has(time) || time % 86400000) unavailable.add(id);
+      entries.add(time);
+      dates.set(id, entries);
+    }
+    const free = [...dates].filter(([id, days]) => days.size === nights && !unavailable.has(id));
+    const rooms = await this.roomModel.find({
+      hotelId, _id: { $in: free.map(([id]) => id) }, isAvailable: true,
+    }).lean();
+    return rooms.map(r => ({ ...r, totalPrice: r.pricePerNight * nights }));
   }
+
   // Hotel Moderator View of Reservations (Requirement HTL-22)
   async getHotelReservations(hotelId: string): Promise<any[]> {
     return this.bookingModel.find({ hotelId: hotelId as any }).exec();
@@ -243,6 +254,92 @@ export class HotelService {
     ).exec();
     if (!hotel) throw new NotFoundException(`Hotel with ID ${id} not found`);
     return hotel;
+  }
+
+  private assertHotelPhotoAccess(hotel: HotelDocument, user: AuthenticatedUser) {
+    if (user.role === UserRole.ADMINISTRATOR) return;
+    if (hotel.moderatorId && String(hotel.moderatorId) !== String(user.id)) {
+      throw new ForbiddenException('You can only manage photos for your assigned hotel');
+    }
+  }
+
+  async uploadPhoto(
+    hotelId: string,
+    file: Express.Multer.File | undefined,
+    user: AuthenticatedUser,
+  ): Promise<Hotel> {
+    if (!file) {
+      throw new BadRequestException('A JPG or PNG image file is required');
+    }
+    await this.uploadsService.assertImageSignature(file);
+
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+    if (!hotel) {
+      await this.uploadsService.deleteFile('hotels', file.filename);
+      throw new NotFoundException(`Hotel with ID ${hotelId} not found`);
+    }
+
+    try {
+      this.assertHotelPhotoAccess(hotel, user);
+    } catch (err) {
+      await this.uploadsService.deleteFile('hotels', file.filename);
+      throw err;
+    }
+
+    const currentImages = Array.isArray(hotel.images) ? hotel.images : [];
+    if (currentImages.length >= MAX_HOTEL_PHOTOS) {
+      await this.uploadsService.deleteFile('hotels', file.filename);
+      throw new BadRequestException(`A hotel can have at most ${MAX_HOTEL_PHOTOS} photos`);
+    }
+
+    const imageUrl = `/uploads/hotels/${file.filename}`;
+    const updated = await this.hotelModel
+      .findByIdAndUpdate(
+        hotelId,
+        { $set: { images: [...currentImages, imageUrl] } },
+        { new: true },
+      )
+      .exec();
+    return updated!;
+  }
+
+  async removePhoto(
+    hotelId: string,
+    imageUrl: string,
+    user: AuthenticatedUser,
+  ): Promise<Hotel> {
+    const trimmed = (imageUrl || '').trim();
+    if (!trimmed) {
+      throw new BadRequestException('Photo URL is required');
+    }
+
+    const hotel = await this.hotelModel.findById(hotelId).exec();
+    if (!hotel) {
+      throw new NotFoundException(`Hotel with ID ${hotelId} not found`);
+    }
+    this.assertHotelPhotoAccess(hotel, user);
+
+    const currentImages = Array.isArray(hotel.images) ? hotel.images : [];
+    if (!currentImages.includes(trimmed)) {
+      throw new NotFoundException('Photo not found on this hotel');
+    }
+
+    const nextImages = currentImages.filter((img) => img !== trimmed);
+    const saved = await this.hotelModel
+      .findByIdAndUpdate(
+        hotelId,
+        { $set: { images: nextImages } },
+        { new: true },
+      )
+      .exec();
+
+    if (trimmed.startsWith('/uploads/hotels/')) {
+      const filename = trimmed.slice('/uploads/hotels/'.length);
+      if (filename && !filename.includes('/') && !filename.includes('..')) {
+        await this.uploadsService.deleteFile('hotels', filename);
+      }
+    }
+    return saved!;
   }
 
 }

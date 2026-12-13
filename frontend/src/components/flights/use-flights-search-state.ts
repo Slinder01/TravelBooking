@@ -14,6 +14,9 @@ export function useFlightHoldFlow(
   hasReturnLeg: boolean,
   effectiveLeg: "outbound" | "return",
   passengers: number,
+  adults: number,
+  childrenCount: number,
+  infants: number,
   setActiveLeg: (leg: "outbound" | "return") => void
 ) {
   const router = useRouter();
@@ -49,11 +52,14 @@ export function useFlightHoldFlow(
         flightId: outbound._id,
         cabinClass: toBackendCabinClass(outboundCabin),
         passengerCount: passengers,
+        adults,
+        children: childrenCount,
+        infants,
         ...(retFlight ? { returnFlightId: retFlight._id, returnCabinClass: toBackendCabinClass(retCabin!) } : {}),
       });
 
       setActiveHold(createHoldSessionFromRecord(booking, outbound, outboundCabin, passengers, retFlight, retCabin));
-      toast.success("Seats reserved for 15 minutes");
+      toast.success("Seats reserved for 10 minutes");
     } catch (err) {
       handleHoldError(err, router, window.location.pathname + window.location.search);
     } finally {
@@ -69,6 +75,7 @@ export function useFlightSearchFilterState(currentPoolFlights: Flight[], cabinCl
     directOnly: false,
     selectedAirlines: [],
     selectedCabins: cabinClassParam ? [cabinClassParam] : [],
+    minPrice: null,
     maxPrice: null,
     timeOfDay: [],
   });
@@ -78,22 +85,32 @@ export function useFlightSearchFilterState(currentPoolFlights: Flight[], cabinCl
   const priceBounds = useMemo(() => computePriceBounds(currentPoolFlights), [currentPoolFlights]);
   const effectiveMaxPrice =
     filters.maxPrice !== null ? Math.min(Math.max(filters.maxPrice, priceBounds.min), priceBounds.max) : priceBounds.max;
+  const effectiveMinPrice =
+    filters.minPrice !== null ? Math.min(Math.max(filters.minPrice, priceBounds.min), effectiveMaxPrice) : priceBounds.min;
 
   const filteredFlights = useMemo(
-    () => filterFlights(currentPoolFlights, filters, effectiveMaxPrice),
-    [currentPoolFlights, filters, effectiveMaxPrice]
+    () => filterFlights(currentPoolFlights, filters, effectiveMinPrice, effectiveMaxPrice),
+    [currentPoolFlights, filters, effectiveMinPrice, effectiveMaxPrice]
   );
   const sortedFlights = useMemo(() => sortFlights(filteredFlights, sortOption), [filteredFlights, sortOption]);
   const sortMeta = useMemo(() => computeSortMeta(filteredFlights), [filteredFlights]);
 
   const handleResetFilters = () =>
-    setFilters({ directOnly: false, selectedAirlines: [], selectedCabins: [], maxPrice: null, timeOfDay: [] });
+    setFilters({
+      directOnly: false,
+      selectedAirlines: [],
+      selectedCabins: [],
+      minPrice: null,
+      maxPrice: null,
+      timeOfDay: [],
+    });
 
   const activeFilterCount =
     (filters.directOnly ? 1 : 0) +
     filters.selectedAirlines.length +
     filters.selectedCabins.length +
-    (filters.maxPrice !== null && filters.maxPrice < priceBounds.max ? 1 : 0) +
+    (effectiveMinPrice > priceBounds.min ? 1 : 0) +
+    (effectiveMaxPrice < priceBounds.max ? 1 : 0) +
     filters.timeOfDay.length;
 
   return {

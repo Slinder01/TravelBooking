@@ -19,6 +19,30 @@ async function buildCookieHeader(): Promise<string> {
     .join("; ");
 }
 
+async function requireAuth(): Promise<string | null> {
+  const cookieStore = await cookies();
+  const accessToken = cookieStore.get("access_token")?.value;
+  if (!accessToken) {
+    return null;
+  }
+  const cookieHeader = cookieStore
+    .getAll()
+    .map((c) => `${c.name}=${encodeURIComponent(c.value)}`)
+    .join("; ");
+  try {
+    const res = await fetch(`${BACKEND_BASE_URL}/api/auth/me`, {
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+      },
+    });
+    return res.ok ? cookieHeader : null;
+  } catch {
+    return null;
+  }
+}
+
 function normalizeBookingsArray(payload: unknown): HotelBookingRecord[] {
   if (Array.isArray(payload)) {
     return payload as HotelBookingRecord[];
@@ -98,71 +122,35 @@ export async function fetchHotelBookingByIdServer(
 export async function createHotelBookingsBatchAction(
   inputs: CreateHotelBookingInput[]
 ): Promise<BookingActionResult> {
+  const cookieHeader = await requireAuth();
+  if (!cookieHeader) {
+    return {
+      ok: false,
+      requiresAuth: true,
+      message: "Please sign in to reserve rooms.",
+    };
+  }
   if (!Array.isArray(inputs) || inputs.length === 0) {
     return { ok: false, message: "Select at least one room to book." };
   }
 
   try {
-    const cookieHeader = await buildCookieHeader();
-    const created: HotelBookingRecord[] = [];
-
-    for (const input of inputs) {
-      const extra = input as CreateHotelBookingInput & {
-        adults?: number;
-        children?: number;
-        guests?: number;
-      };
-      const guestsCount =
-        typeof extra.guests === "number"
-          ? extra.guests
-          : typeof extra.adults === "number"
-            ? extra.adults + (extra.children ?? 0)
-            : undefined;
-
-      const response = await fetch(`${BACKEND_BASE_URL}/api/hotel-bookings`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(cookieHeader ? { Cookie: cookieHeader } : {}),
-        },
-        body: JSON.stringify({
-          hotelId: input.hotelId,
-          roomId: input.roomId,
-          checkInDate: input.checkInDate,
-          checkOutDate: input.checkOutDate,
-          ...(typeof extra.adults === "number" ? { adults: extra.adults } : {}),
-          ...(typeof extra.children === "number"
-            ? { children: extra.children }
-            : {}),
-          ...(typeof guestsCount === "number" ? { guests: guestsCount } : {}),
-        }),
-      });
-
-      if (response.status === 401) {
-        return {
-          ok: false,
-          requiresAuth: true,
-          message: "Please sign in first to complete your hotel reservation.",
-        };
-      }
-
-      if (!response.ok) {
-        const errMsg = await extractErrorMessage(
-          response,
-          `Could not reserve room (${response.status}).`
-        );
-        return { ok: false, message: errMsg };
-      }
-
-      const booking = (await response.json()) as HotelBookingRecord;
-      created.push(booking);
+    const { hotelId, checkInDate, checkOutDate } = inputs[0];
+    if (inputs.some(r => r.hotelId !== hotelId || r.checkInDate !== checkInDate || r.checkOutDate !== checkOutDate)) {
+      return { ok: false, message: "Choose rooms in one hotel for the same dates." };
     }
-
-    return {
-      ok: true,
-      bookings: created,
-      booking: created[0],
-    };
+    const response = await fetch(`${BACKEND_BASE_URL}/api/hotel-bookings`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Cookie: cookieHeader },
+      body: JSON.stringify({
+        hotelId, checkInDate, checkOutDate,
+        rooms: inputs.map(({ roomId, adults, children, childAges }) => ({ roomId, adults, children, childAges })),
+      }),
+    });
+    if (response.status === 401) return { ok: false, requiresAuth: true, message: "Please sign in to reserve rooms." };
+    if (!response.ok) return { ok: false, message: await extractErrorMessage(response, "Could not reserve these rooms.") };
+    const booking = await response.json() as HotelBookingRecord;
+    return { ok: true, booking, bookings: [booking] };
   } catch {
     return {
       ok: false,
@@ -174,17 +162,24 @@ export async function createHotelBookingsBatchAction(
 export async function cancelHotelBookingAction(
   bookingId: string
 ): Promise<BookingActionResult> {
+  const cookieHeader = await requireAuth();
+  if (!cookieHeader) {
+    return {
+      ok: false,
+      requiresAuth: true,
+      message: "Please sign in first to cancel this reservation.",
+    };
+  }
   if (!bookingId) {
     return { ok: false, message: "Missing booking ID." };
   }
 
   try {
-    const cookieHeader = await buildCookieHeader();
     const response = await fetch(
       `${BACKEND_BASE_URL}/api/hotel-bookings/${encodeURIComponent(bookingId)}/cancel`,
       {
         method: "POST",
-        headers: cookieHeader ? { Cookie: cookieHeader } : {},
+        headers: { Cookie: cookieHeader },
       }
     );
 

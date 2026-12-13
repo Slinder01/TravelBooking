@@ -6,6 +6,7 @@ import { useLenis } from "lenis/react";
 import { m } from "motion/react";
 import { CloseIcon } from "@/components/ui/icons";
 import { CustomFlightCalendar } from "@/components/flights/custom-flight-calendar";
+import { useViewportPopoverShift } from "@/lib/use-viewport-popover";
 
 const emptySubscribe = () => () => {};
 
@@ -32,6 +33,7 @@ export function DatePickerPopover({
     () => false
   );
   const lenis = useLenis();
+  const { ref: desktopPopoverRef, shiftX } = useViewportPopoverShift<HTMLDivElement>();
 
   // Mobile Lenis scroll-lock to prevent background canvas jitter
   useEffect(() => {
@@ -125,26 +127,32 @@ export function DatePickerPopover({
       {/* Mobile Rendering via React Portal */}
       {isMounted && createPortal(mobileContent, document.body)}
 
-      {/* Desktop Popover (Anchored cleanly to trigger) */}
-      <m.div
-        role="dialog"
-        aria-label="Select travel dates"
-        data-lenis-prevent
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: 12 }}
-        transition={{ duration: 0.16 }}
-        className="hidden sm:block absolute left-0 top-full mt-2.5 z-50 w-[min(420px,calc(100vw-2rem))] bg-white border border-[var(--ink)] p-5 rounded-none rounded-br-[25px]"
+      {/* Desktop Popover (Anchored cleanly to trigger & clamped to viewport) */}
+      <div
+        ref={desktopPopoverRef}
+        style={shiftX !== 0 ? { transform: `translateX(${shiftX}px)` } : undefined}
+        className="hidden sm:block absolute left-0 top-full mt-2.5 z-50 w-[min(420px,calc(100vw-2rem))]"
       >
-        <CustomFlightCalendar
-          departureDate={departureDate}
-          returnDate={returnDate}
-          tripType={tripType}
-          onSelectDeparture={onSelectDeparture}
-          onSelectReturn={onSelectReturn}
-          onConfirm={onClose}
-        />
-      </m.div>
+        <m.div
+          role="dialog"
+          aria-label="Select travel dates"
+          data-lenis-prevent
+          initial={{ opacity: 0, y: -6, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          exit={{ opacity: 0, y: -4, scale: 0.98 }}
+          transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+          className="origin-top-left bg-white border border-[var(--ink)] p-5 rounded-none rounded-br-[25px] max-h-[min(82vh,540px)] overflow-y-auto shadow-[0_20px_48px_-20px_rgba(9,15,19,0.2)]"
+        >
+          <CustomFlightCalendar
+            departureDate={departureDate}
+            returnDate={returnDate}
+            tripType={tripType}
+            onSelectDeparture={onSelectDeparture}
+            onSelectReturn={onSelectReturn}
+            onConfirm={onClose}
+          />
+        </m.div>
+      </div>
     </>
   );
 }

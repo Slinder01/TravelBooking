@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Types } from 'mongoose';
+import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export type PostDocument = HydratedDocument<Post>;
 
@@ -70,6 +70,9 @@ export class Post {
 
   @Prop({ default: 0, min: 0 })
   commentCount: number;
+
+  @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Itinerary', default: null })
+  itineraryId?: Types.ObjectId | null;
 
   // Set when the post is first published; used for ordering and tie-breaking
   @Prop()

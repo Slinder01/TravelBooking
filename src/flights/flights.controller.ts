@@ -20,6 +20,7 @@ import {
   ApiOkResponse,
   ApiOperation,
   ApiParam,
+  ApiQuery,
   ApiTags,
   ApiUnauthorizedResponse,
 } from '@nestjs/swagger';
@@ -108,8 +109,39 @@ export class FlightsController {
     @CurrentUser() currentUser: AuthenticatedUser,
     @Query('airlineId') airlineId?: string,
     @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.flightsService.findManagedFlights(currentUser, airlineId, status);
+    const parsedPage = page !== undefined && page !== '' ? Number(page) : undefined;
+    const parsedLimit = limit !== undefined && limit !== '' ? Number(limit) : undefined;
+    return this.flightsService.findManagedFlights(
+      currentUser,
+      airlineId,
+      status,
+      parsedPage,
+      parsedLimit,
+    );
+  }
+
+  @Get(':id/seat-map')
+  @ApiOperation({
+    summary: 'Get interactive cabin seat map for a flight (FLT-28)',
+    description:
+      'Returns the deterministic row/column seat map and occupied seat state for the requested cabin class (or cheapest available cabin if omitted).',
+  })
+  @ApiQuery({
+    name: 'cabinClass',
+    required: false,
+    description: 'Cabin class (Economy, Premium Economy, Business, First). Defaults to cheapest available cabin.',
+  })
+  @ApiOkResponse({ description: 'Cabin seat map with row layout and occupancy' })
+  @ApiNotFoundResponse({ description: 'Flight or cabin not found' })
+  @ApiBadRequestResponse({ description: 'Invalid flight ID format' })
+  getSeatMap(
+    @Param('id') id: string,
+    @Query('cabinClass') cabinClass?: string,
+  ) {
+    return this.flightsService.getSeatMap(id, cabinClass);
   }
 
   @Get(':id')

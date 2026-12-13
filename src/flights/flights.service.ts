@@ -1,3 +1,4 @@
+import { FlightSettlementService } from './flight-settlement.service';
 import {
   BadRequestException,
   ConflictException,
@@ -27,6 +28,13 @@ import { UpdateCabinDto } from './dtos/update-cabin.dto';
 import { SearchFlightsDto, FlightSortBy } from './dtos/search-flights.dto';
 import { AirlinesService } from '../airlines/airlines.service';
 import { AirportsService } from '../airports/airports.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/schemas/notification.schema';
+import {
+  calculateFlightFareBreakdown,
+  PassengerCounts,
+  resolvePassengerCounts,
+} from '../flight-bookings/utils/passenger-pricing.util';
 import { UserRole } from '../users/users-role.enum';
 import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
 import {
@@ -34,6 +42,10 @@ import {
   isValidCalendarDate,
   localToUtc,
 } from './utils/timezone.util';
+import {
+  generateCabinSeatMap,
+  isValidSeatForCabin,
+} from '../flight-bookings/seat-map.util';
 
 @Injectable()
 export class FlightsService {
@@ -47,6 +59,9 @@ export class FlightsService {
     @Optional()
     @InjectModel(FlightBooking.name)
     private readonly flightBookingModel?: Model<FlightBookingDocument>,
+    @Optional()
+    private readonly notificationsService?: NotificationsService,
+    @Optional() private readonly settlement?: FlightSettlementService,
   ) {}
 
   async create(
@@ -187,14 +202,28 @@ export class FlightsService {
       throw new BadRequestException('minPrice cannot exceed maxPrice');
     }
 
-    const passengers =
-      query.passengers && query.passengers > 0 ? query.passengers : 1;
+    const [originAirport, destinationAirport] = await Promise.all([
+      this.airportsService.findByIataCode(origin),
+      this.airportsService.findByIataCode(destination),
+    ]);
+    if (!originAirport || !destinationAirport) {
+      throw new NotFoundException('Airport not found');
+    }
+
+    await this.syncDepartedFlights();
+
+    const passengerCounts = resolvePassengerCounts({
+      passengers: query.passengers,
+      adults: query.adults,
+      children: query.children,
+      infants: query.infants,
+    });
 
     const outbound = await this.searchLeg({
       origin,
       destination,
       departureDate: query.departureDate,
-      passengers,
+      passengerCounts,
       cabinClass: query.cabinClass,
       sortBy: query.sortBy,
       minPrice: query.minPrice,
@@ -202,8 +231,24 @@ export class FlightsService {
       airline: query.airline,
     });
 
+    const isPaginated = query.page !== undefined || query.limit !== undefined;
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+
     if (!query.returnDate) {
-      return outbound;
+      if (!isPaginated) {
+        return outbound;
+      }
+      const total = outbound.length;
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      const start = (page - 1) * limit;
+      return {
+        items: outbound.slice(start, start + limit),
+        total,
+        page,
+        limit,
+        totalPages,
+      };
     }
 
     if (outbound.length === 0) {
@@ -211,6 +256,12 @@ export class FlightsService {
         tripType: 'round-trip',
         outbound: [],
         return: [],
+        ...(isPaginated
+          ? {
+              outboundPagination: { total: 0, page, limit, totalPages: 1 },
+              returnPagination: { total: 0, page, limit, totalPages: 1 },
+            }
+          : {}),
       };
     }
 
@@ -222,7 +273,7 @@ export class FlightsService {
       origin: destination,
       destination: origin,
       departureDate: query.returnDate,
-      passengers,
+      passengerCounts,
       cabinClass: query.cabinClass,
       sortBy: query.sortBy,
       minPrice: query.minPrice,
@@ -231,10 +282,31 @@ export class FlightsService {
       minDepartureMs,
     });
 
+    if (!isPaginated) {
+      return {
+        tripType: 'round-trip',
+        outbound,
+        return: returnFlights,
+      };
+    }
+
+    const start = (page - 1) * limit;
     return {
       tripType: 'round-trip',
-      outbound,
-      return: returnFlights,
+      outbound: outbound.slice(start, start + limit),
+      return: returnFlights.slice(start, start + limit),
+      outboundPagination: {
+        total: outbound.length,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(outbound.length / limit)),
+      },
+      returnPagination: {
+        total: returnFlights.length,
+        page,
+        limit,
+        totalPages: Math.max(1, Math.ceil(returnFlights.length / limit)),
+      },
     };
   }
 
@@ -242,6 +314,8 @@ export class FlightsService {
     if (!isValidObjectId(id)) {
       throw new BadRequestException(`Invalid flight ID format: '${id}'`);
     }
+
+    await this.syncDepartedFlights();
 
     const flight = await this.flightModel
       .findById(id)
@@ -255,6 +329,14 @@ export class FlightsService {
 
     if (!flight) {
       throw new NotFoundException(`Flight with ID '${id}' not found`);
+    }
+
+    if (
+      flight.status === FlightStatus.SCHEDULED &&
+      flight.departureTimeUtc &&
+      new Date(flight.departureTimeUtc).getTime() <= Date.now()
+    ) {
+      flight.status = FlightStatus.DEPARTED;
     }
 
     return flight;
@@ -357,6 +439,28 @@ export class FlightsService {
         throw new BadRequestException(
           'Flight status changed concurrently or has already departed',
         );
+      }
+
+      if (this.notificationsService && this.flightBookingModel) {
+        const affected = await this.flightBookingModel
+          .find({
+            $or: [{ flightId: updated._id }, { returnFlightId: updated._id }],
+            status: FlightBookingStatus.CONFIRMED,
+          })
+          .exec();
+        if (affected.length > 0) {
+          await this.notificationsService.createManyForUsers(
+            affected.map((b) => b.userId),
+            {
+              type: NotificationType.FLIGHT_SCHEDULE_CHANGE,
+              title: `Schedule updated for flight ${updated.flightNumber}`,
+              message: `New local schedule: ${updated.departureTimeLocal} (${updated.departureAirportIata}) → ${updated.arrivalTimeLocal} (${updated.arrivalAirportIata}).`,
+              entityType: 'flight',
+              entityId: updated._id.toString(),
+              linkUrl: '/bookings/flights',
+            },
+          );
+        }
       }
 
       return updated;
@@ -541,6 +645,18 @@ export class FlightsService {
       );
     }
 
+    if (dto.seatCount !== undefined) {
+      const takenSeats = Array.isArray(cabin.takenSeats) ? cabin.takenSeats : [];
+      const orphanedSeats = takenSeats.filter(
+        (seat) => !isValidSeatForCabin(cabin.cabinClass, dto.seatCount!, seat),
+      );
+      if (orphanedSeats.length > 0) {
+        throw new ConflictException(
+          `Cannot reduce seatCount to ${dto.seatCount}: occupied seats (${orphanedSeats.join(', ')}) fall outside the reduced cabin layout`,
+        );
+      }
+    }
+
     const setFields: Record<string, number> = {};
     if (dto.seatCount !== undefined) {
       setFields['cabins.$[target].seatCount'] = dto.seatCount;
@@ -564,6 +680,35 @@ export class FlightsService {
 
     if (dto.seatCount !== undefined) {
       const requestedSeatCount = dto.seatCount;
+      const conds: Record<string, unknown>[] = [
+        { $eq: ['$$c.cabinClass', cabin.cabinClass] },
+        {
+          $gte: [
+            requestedSeatCount,
+            {
+              $add: [
+                { $ifNull: ['$$c.bookedSeats', 0] },
+                { $ifNull: ['$$c.heldSeats', 0] },
+              ],
+            },
+          ],
+        },
+      ];
+
+      if (requestedSeatCount < cabin.seatCount) {
+        const validSeatsForReducedCabin = generateCabinSeatMap(
+          cabin.cabinClass,
+          requestedSeatCount,
+          [],
+        ).rows.flatMap((r) => r.seats.map((s) => s.seatNumber));
+        conds.push({
+          $setIsSubset: [
+            { $ifNull: ['$$c.takenSeats', []] },
+            validSeatsForReducedCabin,
+          ],
+        });
+      }
+
       filter.$expr = {
         $gt: [
           {
@@ -572,20 +717,7 @@ export class FlightsService {
                 input: '$cabins',
                 as: 'c',
                 cond: {
-                  $and: [
-                    { $eq: ['$$c.cabinClass', cabin.cabinClass] },
-                    {
-                      $gte: [
-                        requestedSeatCount,
-                        {
-                          $add: [
-                            { $ifNull: ['$$c.bookedSeats', 0] },
-                            { $ifNull: ['$$c.heldSeats', 0] },
-                          ],
-                        },
-                      ],
-                    },
-                  ],
+                  $and: conds,
                 },
               },
             },
@@ -619,7 +751,7 @@ export class FlightsService {
     origin: string;
     destination: string;
     departureDate: string;
-    passengers: number;
+    passengerCounts: PassengerCounts;
     cabinClass?: CabinClass;
     sortBy?: FlightSortBy;
     minPrice?: number;
@@ -674,18 +806,23 @@ export class FlightsService {
         .map((cabin) => {
           const availableSeats =
             cabin.seatCount - (cabin.bookedSeats || 0) - (cabin.heldSeats || 0);
+          const fare = calculateFlightFareBreakdown(
+            cabin.price,
+            params.passengerCounts,
+          );
           return {
             cabinClass: cabin.cabinClass,
             seatCount: cabin.seatCount,
             availableSeats,
             price: cabin.price,
-            totalPrice: Math.round(cabin.price * params.passengers * 100) / 100,
+            infantPricePerPassenger: fare.infantFarePerPassenger,
+            totalPrice: fare.baseTotal,
             freeBaggageBags: cabin.freeBaggageBags,
             baggageMaxWeightKg: cabin.baggageMaxWeightKg,
           };
         })
         .filter((c) => {
-          if (c.availableSeats < params.passengers) {
+          if (c.availableSeats < params.passengerCounts.seatedCount) {
             return false;
           }
           if (params.cabinClass && c.cabinClass !== params.cabinClass) {
@@ -726,6 +863,7 @@ export class FlightsService {
         selectedCabin: {
           cabinClass: selectedCabin.cabinClass,
           pricePerPassenger: selectedCabin.price,
+          infantPricePerPassenger: selectedCabin.infantPricePerPassenger,
           totalPrice: selectedCabin.totalPrice,
           availableSeats: selectedCabin.availableSeats,
           freeBaggageBags: selectedCabin.freeBaggageBags,
@@ -795,7 +933,13 @@ export class FlightsService {
     currentUser: AuthenticatedUser,
     airlineIdParam?: string,
     statusParam?: string,
-  ): Promise<{ airline: any; flights: FlightDocument[] }> {
+    pageParam?: number,
+    limitParam?: number,
+  ): Promise<{
+    airline: any;
+    flights: FlightDocument[];
+    pagination?: { page: number; limit: number; total: number; totalPages: number };
+  }> {
     let targetAirlineId: string;
 
     if (currentUser.role === UserRole.AIRLINE_MODERATOR) {
@@ -807,7 +951,7 @@ export class FlightsService {
       if (airlineIdParam) {
         targetAirlineId = airlineIdParam;
       } else {
-        const allAirlines = await this.airlinesService.findAll();
+        const allAirlines = await this.airlinesService.findAll(true);
         if (!allAirlines || allAirlines.length === 0) {
           return { airline: null, flights: [] };
         }
@@ -819,11 +963,48 @@ export class FlightsService {
 
     const airline = await this.airlinesService.findById(targetAirlineId);
 
+    await this.syncDepartedFlights();
+
     const query: Record<string, any> = {
       airlineId: new Types.ObjectId(targetAirlineId),
     };
     if (statusParam) {
       query.status = statusParam;
+    }
+
+    const isPaginated = pageParam !== undefined || limitParam !== undefined;
+    if (isPaginated) {
+      const page =
+        Number.isInteger(pageParam) && (pageParam as number) >= 1
+          ? (pageParam as number)
+          : 1;
+      const limit =
+        Number.isInteger(limitParam) &&
+        (limitParam as number) >= 1 &&
+        (limitParam as number) <= 50
+          ? (limitParam as number)
+          : 10;
+
+      const [flights, total] = await Promise.all([
+        this.flightModel
+          .find(query)
+          .sort({ departureTimeUtc: -1 })
+          .skip((page - 1) * limit)
+          .limit(limit)
+          .exec(),
+        this.flightModel.countDocuments(query).exec(),
+      ]);
+
+      return {
+        airline,
+        flights,
+        pagination: {
+          page,
+          limit,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / limit)),
+        },
+      };
     }
 
     const flights = await this.flightModel
@@ -832,6 +1013,21 @@ export class FlightsService {
       .exec();
 
     return { airline, flights };
+  }
+
+  private async syncDepartedFlights(): Promise<void> {
+    if (typeof this.flightModel.updateMany !== 'function') {
+      return;
+    }
+    await this.flightModel
+      .updateMany(
+        {
+          status: FlightStatus.SCHEDULED,
+          departureTimeUtc: { $lte: new Date() },
+        },
+        { $set: { status: FlightStatus.DEPARTED } },
+      )
+      .exec();
   }
 
   private resolveAirlineId(
@@ -895,10 +1091,14 @@ export class FlightsService {
 
     const activeBookings = await this.flightBookingModel
       .find({
-        $or: [{ flightId }, { returnFlightId: flightId }],
+        $or: [
+          { flightId },
+          { returnFlightId: flightId },
+          { 'pendingChange.targetFlightId': flightId },
+          { 'pendingChange.targetReturnFlightId': flightId },
+        ],
         status: {
           $in: [
-            FlightBookingStatus.HELD,
             FlightBookingStatus.PENDING_PAYMENT,
             FlightBookingStatus.CONFIRMED,
           ],
@@ -906,66 +1106,225 @@ export class FlightsService {
       })
       .exec();
 
+    const cancelledFlightIdStr = flightId.toString();
+
     for (const candidate of activeBookings) {
       try {
-        const seatField: 'heldSeats' | 'bookedSeats' =
-          candidate.status === FlightBookingStatus.CONFIRMED
-            ? 'bookedSeats'
-            : 'heldSeats';
-        const refundAmount =
-          candidate.status === FlightBookingStatus.CONFIRMED
-            ? (candidate.priceBreakdown?.totalPrice ?? 0)
-            : 0;
+        const isPrimaryLeg =
+          candidate.flightId.toString() === cancelledFlightIdStr ||
+          candidate.returnFlightId?.toString() === cancelledFlightIdStr;
 
-        const cancelled = await this.flightBookingModel
-          .findOneAndUpdate(
-            { _id: candidate._id, status: candidate.status },
-            {
+        // If the cancelled flight is ONLY a pendingChange target (not the primary booking flight),
+        // cancel the pending change and release target heldSeats WITHOUT touching the original CONFIRMED booking.
+        if (!isPrimaryLeg) {
+          const priorDoc = await this.flightBookingModel
+            .findOneAndUpdate(
+              {
+                _id: candidate._id,
+                status: FlightBookingStatus.CONFIRMED,
+                $or: [
+                  { 'pendingChange.targetFlightId': flightId },
+                  { 'pendingChange.targetReturnFlightId': flightId },
+                ],
+              },
+              { $unset: { pendingChange: 1 } },
+              { new: false },
+            )
+            .exec();
+
+          if (!priorDoc || !priorDoc.pendingChange) {
+            continue;
+          }
+
+          const pendingReleaseOps: Array<Promise<unknown>> = [];
+          if (
+            priorDoc.pendingChange.targetFlightId.toString() !==
+            priorDoc.flightId.toString()
+          ) {
+            pendingReleaseOps.push(
+              this.releaseBookingSeatsOnFlight(
+                priorDoc.pendingChange.targetFlightId.toString(),
+                priorDoc.cabinClass,
+                priorDoc.passengerCount,
+                'heldSeats',
+                [],
+              ),
+            );
+          }
+          if (
+            priorDoc.pendingChange.targetReturnFlightId &&
+            priorDoc.returnFlightId &&
+            priorDoc.returnCabinClass &&
+            priorDoc.pendingChange.targetReturnFlightId.toString() !==
+              priorDoc.returnFlightId.toString()
+          ) {
+            pendingReleaseOps.push(
+              this.releaseBookingSeatsOnFlight(
+                priorDoc.pendingChange.targetReturnFlightId.toString(),
+                priorDoc.returnCabinClass,
+                priorDoc.passengerCount,
+                'heldSeats',
+                [],
+              ),
+            );
+          }
+
+          await Promise.allSettled(pendingReleaseOps);
+          await this.settlement?.retireIntent(
+            priorDoc._id,
+            undefined,
+            'flight_change',
+          );
+          await this.notificationsService?.createNotification({
+            userId: priorDoc.userId,
+            type: NotificationType.FLIGHT_SCHEDULE_CHANGE,
+            title: `Pending flight change cancelled (${priorDoc.bookingReference ?? 'Booking'})`,
+            message:
+              'Your requested new flight was cancelled by the airline. Your original confirmed flight remains intact.',
+            entityType: 'flight_booking',
+            entityId: priorDoc._id.toString(),
+            linkUrl: `/bookings/flights/${priorDoc._id.toString()}`,
+          });
+          continue;
+        }
+
+        const isConfirmed = candidate.status === FlightBookingStatus.CONFIRMED;
+        const seatField: 'heldSeats' | 'bookedSeats' = isConfirmed
+          ? 'bookedSeats'
+          : 'heldSeats';
+        const refundAmount = isConfirmed
+          ? (candidate.priceBreakdown?.totalPrice ?? 0)
+          : 0;
+
+        const updatePayload = isConfirmed
+          ? {
               $set: {
                 status: FlightBookingStatus.CANCELLED,
                 cancelledAt: new Date(),
                 cancellationReason: 'Flight cancelled by airline',
                 refundAmount,
               },
-            },
-            { new: true },
+              $unset: { pendingChange: 1 },
+            }
+          : {
+              $set: {
+                status: FlightBookingStatus.EXPIRED,
+                cancellationReason: 'Flight cancelled by airline',
+              },
+              $unset: { holdExpiresAt: 1 },
+            };
+
+        const priorBooking = await this.flightBookingModel
+          .findOneAndUpdate(
+            { _id: candidate._id, status: candidate.status },
+            updatePayload,
+            { new: !isConfirmed },
           )
           .exec();
 
-        if (!cancelled) {
+        if (!priorBooking) {
           continue;
         }
 
+        const effectivePendingChange =
+          priorBooking.pendingChange ?? candidate.pendingChange;
+        const outboundTakenSeats = (priorBooking.passengers ?? [])
+          .map((p) => p.seatNumber)
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0);
+        const returnTakenSeats = (priorBooking.passengers ?? [])
+          .map((p) => p.returnSeatNumber)
+          .filter((s): s is string => typeof s === 'string' && s.trim().length > 0);
+
         const releaseOps: Array<Promise<unknown>> = [
           this.releaseBookingSeatsOnFlight(
-            cancelled.flightId.toString(),
-            cancelled.cabinClass,
-            cancelled.passengerCount,
+            priorBooking.flightId.toString(),
+            priorBooking.cabinClass,
+            priorBooking.passengerCount,
             seatField,
+            outboundTakenSeats,
           ),
         ];
 
-        if (cancelled.returnFlightId && cancelled.returnCabinClass) {
+        if (priorBooking.returnFlightId && priorBooking.returnCabinClass) {
           releaseOps.push(
             this.releaseBookingSeatsOnFlight(
-              cancelled.returnFlightId.toString(),
-              cancelled.returnCabinClass,
-              cancelled.passengerCount,
+              priorBooking.returnFlightId.toString(),
+              priorBooking.returnCabinClass,
+              priorBooking.passengerCount,
               seatField,
+              returnTakenSeats,
             ),
           );
+        }
+
+        if (effectivePendingChange) {
+          if (
+            effectivePendingChange.targetFlightId.toString() !==
+            priorBooking.flightId.toString()
+          ) {
+            releaseOps.push(
+              this.releaseBookingSeatsOnFlight(
+                effectivePendingChange.targetFlightId.toString(),
+                priorBooking.cabinClass,
+                priorBooking.passengerCount,
+                'heldSeats',
+                [],
+              ),
+            );
+          }
+          if (
+            effectivePendingChange.targetReturnFlightId &&
+            priorBooking.returnFlightId &&
+            priorBooking.returnCabinClass &&
+            effectivePendingChange.targetReturnFlightId.toString() !==
+              priorBooking.returnFlightId.toString()
+          ) {
+            releaseOps.push(
+              this.releaseBookingSeatsOnFlight(
+                effectivePendingChange.targetReturnFlightId.toString(),
+                priorBooking.returnCabinClass,
+                priorBooking.passengerCount,
+                'heldSeats',
+                [],
+              ),
+            );
+          }
         }
 
         const results = await Promise.allSettled(releaseOps);
         for (const result of results) {
           if (result.status === 'rejected') {
             this.logger.error(
-              `Failed to release ${seatField} while cancelling booking ${cancelled._id.toString()}`,
+              `Failed to release ${seatField} while cancelling booking ${priorBooking._id.toString()}`,
               result.reason instanceof Error
                 ? result.reason.stack
                 : String(result.reason),
             );
           }
+        }
+        if (candidate.status === FlightBookingStatus.CONFIRMED) {
+          if (effectivePendingChange) {
+            await this.settlement?.retireIntent(
+              priorBooking._id,
+              undefined,
+              'flight_change',
+            );
+          }
+          const state = await this.settlement?.refundCancelledFlight(priorBooking);
+          const message = state === 'succeeded' ? 'Your full refund was processed.'
+            : state === 'pending' ? 'Your full refund is pending.'
+            : 'We could not verify your refund. Please contact support.';
+          await this.notificationsService?.createNotification({
+            userId: priorBooking.userId,
+            type: NotificationType.CANCELLATION_REFUND,
+            title: `Flight cancelled (${priorBooking.bookingReference ?? 'Booking'})`,
+            message: 'The airline cancelled your flight. ' + message,
+            entityType: 'flight_booking',
+            entityId: priorBooking._id.toString(),
+            linkUrl: `/bookings/flights/${priorBooking._id.toString()}`,
+          });
+        } else {
+          await this.settlement?.retireIntent(priorBooking._id);
         }
       } catch (error: unknown) {
         this.logger.error(
@@ -976,14 +1335,81 @@ export class FlightsService {
     }
   }
 
+  async getSeatMap(id: string, cabinClassParam?: string) {
+    if (!isValidObjectId(id)) {
+      throw new BadRequestException(`Invalid flight ID format: '${id}'`);
+    }
+
+    const flight = await this.flightModel.findById(id).lean().exec();
+    if (!flight) {
+      throw new NotFoundException(`Flight with ID '${id}' not found`);
+    }
+
+    const cabins = flight.cabins ?? [];
+    if (cabins.length === 0) {
+      throw new NotFoundException(
+        `No cabin inventory configured for flight '${flight.flightNumber}'`,
+      );
+    }
+
+    let selectedCabin = cabins[0];
+    if (cabinClassParam && cabinClassParam.trim()) {
+      const normalized = cabinClassParam
+        .replace(/_/g, ' ')
+        .trim()
+        .toLowerCase();
+      const matched = cabins.find(
+        (c) => c.cabinClass.toLowerCase() === normalized,
+      );
+      if (!matched) {
+        throw new NotFoundException(
+          `Cabin '${cabinClassParam}' not found on flight '${flight.flightNumber}'`,
+        );
+      }
+      selectedCabin = matched;
+    } else {
+      const availableCabins = cabins.filter(
+        (c) => c.seatCount - (c.bookedSeats || 0) - (c.heldSeats || 0) > 0,
+      );
+      const pool = availableCabins.length > 0 ? availableCabins : cabins;
+      selectedCabin = [...pool].sort((a, b) => a.price - b.price)[0];
+    }
+
+    const seatMap = generateCabinSeatMap(
+      selectedCabin.cabinClass,
+      selectedCabin.seatCount,
+      selectedCabin.takenSeats ?? [],
+    );
+
+    return {
+      flightId: flight._id.toString(),
+      flightNumber: flight.flightNumber,
+      cabinClass: selectedCabin.cabinClass,
+      columns: seatMap.columns,
+      aisleAfterIndices: seatMap.aisleAfterIndices,
+      totalSeats: seatMap.totalSeats,
+      occupiedCount: seatMap.occupiedCount,
+      availableCount: seatMap.availableCount,
+      rows: seatMap.rows,
+    };
+  }
+
   private async releaseBookingSeatsOnFlight(
     flightId: string,
     cabinClass: CabinClass,
     count: number,
     field: 'heldSeats' | 'bookedSeats',
+    seatNumbers: string[] = [],
   ): Promise<void> {
     if (!isValidObjectId(flightId) || count <= 0) {
       return;
+    }
+
+    const update: Record<string, unknown> = {
+      $inc: { [`cabins.$[target].${field}`]: -count },
+    };
+    if (seatNumbers.length > 0) {
+      update.$pullAll = { 'cabins.$[target].takenSeats': seatNumbers };
     }
 
     await this.flightModel
@@ -997,9 +1423,7 @@ export class FlightsService {
             },
           },
         },
-        {
-          $inc: { [`cabins.$[target].${field}`]: -count },
-        },
+        update,
         {
           arrayFilters: [{ 'target.cabinClass': cabinClass }],
         },

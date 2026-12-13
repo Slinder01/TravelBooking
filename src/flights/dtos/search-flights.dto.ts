@@ -94,7 +94,7 @@ export class SearchFlightsDto {
 
   @ApiPropertyOptional({
     example: 1,
-    description: 'Number of passenger seats required (1 to 9, default: 1)',
+    description: 'Total seated passenger count (1 to 9, default: 1)',
     default: 1,
   })
   @IsOptional()
@@ -104,7 +104,46 @@ export class SearchFlightsDto {
   @IsInt()
   @Min(1)
   @Max(9)
-  passengers?: number = 1;
+  passengers?: number;
+
+  @ApiPropertyOptional({
+    example: 1,
+    description: 'Number of adult travelers (age 12+, 1 to 9) (FLT-12)',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === '' || value === null || value === undefined ? undefined : Number(value),
+  )
+  @IsInt()
+  @Min(1)
+  @Max(9)
+  adults?: number;
+
+  @ApiPropertyOptional({
+    example: 0,
+    description: 'Number of child travelers (age 2-11, 0 to 8) (FLT-12)',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === '' || value === null || value === undefined ? undefined : Number(value),
+  )
+  @IsInt()
+  @Min(0)
+  @Max(8)
+  children?: number;
+
+  @ApiPropertyOptional({
+    example: 0,
+    description: 'Number of infant travelers (under 2 years, 10% fare, 0 seats) (FLT-12)',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === '' || value === null || value === undefined ? undefined : Number(value),
+  )
+  @IsInt()
+  @Min(0)
+  @Max(9)
+  infants?: number;
 
   @ApiPropertyOptional({
     enum: CabinClass,
@@ -159,4 +198,32 @@ export class SearchFlightsDto {
   @Transform(({ value }) => (value === '' || value === null ? undefined : value))
   @IsEnum(FlightSortBy)
   sortBy?: FlightSortBy = FlightSortBy.PRICE;
+
+  @ApiPropertyOptional({
+    example: 1,
+    minimum: 1,
+    description: 'Optional 1-based page number for paginated search results (GEN-05)',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === '' || value === null || value === undefined ? undefined : Number(value),
+  )
+  @IsInt()
+  @Min(1)
+  page?: number;
+
+  @ApiPropertyOptional({
+    example: 10,
+    minimum: 1,
+    maximum: 50,
+    description: 'Optional page size when paginating search results (default 10, GEN-05)',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    value === '' || value === null || value === undefined ? undefined : Number(value),
+  )
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit?: number;
 }

@@ -6,9 +6,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useLenis } from "lenis/react";
 import { AnimatePresence, m } from "motion/react";
-import { CloseIcon } from "@/components/ui/icons";
+import { CloseIcon, RestartIcon } from "@/components/ui/icons";
+import { SlidingTabIndicator, TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import { FlightsReturnLink } from "@/components/flights/flights-back-link";
 import { useAuth } from "@/components/providers/auth-provider";
+import { useCurrency } from "@/components/providers/currency-provider";
+import { SUPPORTED_CURRENCIES } from "@/lib/currency-config";
 import { PlatformRole, SessionUser } from "@/types/flights";
 import { cn } from "@/lib/utils";
 
@@ -34,7 +37,6 @@ const EXPLORE_ITEMS: NavigationItem[] = [
   { label: "Itineraries", href: "/itineraries" },
   { label: "Travel Journal", href: "/journal" },];
 
-const CURRENCIES = ["USD", "EUR", "GBP", "EGP"] as const;
 const ROLE_LABELS: Record<PlatformRole, string> = {
   REGISTERED_USER: "Traveler",
   AIRLINE_MODERATOR: "Airline Partner",
@@ -55,6 +57,7 @@ function getPortalItems(user?: SessionUser | null): NavigationItem[] {
     { label: "My Bookings & E-Tickets", href: "/bookings/flights" },
     { label: "My Hotel Bookings", href: "/hotel-bookings" },
     { label: "My Itineraries", href: "/itineraries/mine" },
+    { label: "Saved & Favourites", href: "/favourites" },
     { label: "Profile & security", href: "/account" },
   ];
   if (user.role === "ADMINISTRATOR") {
@@ -109,9 +112,10 @@ export function NavigationDrawer({
   const router = useRouter();
   const lenis = useLenis();
   const { user: sessionUser, logout } = useAuth();
+  const { currency, setCurrency } = useCurrency();
   const activeUser = currentUser !== undefined ? currentUser : sessionUser;
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
-  const [currency, setCurrency] = useState<(typeof CURRENCIES)[number]>("USD");
+  const [isSigningOut, setIsSigningOut] = useState(false);
   const isMounted = useSyncExternalStore(
     emptySubscribe,
     () => true,
@@ -173,19 +177,22 @@ export function NavigationDrawer({
             animate={{ x: 0 }}
             exit={{ x: "100%" }}
             transition={{ duration: 0.42, ease: [0.22, 1, 0.36, 1] }}
-            className="relative z-10 w-full sm:w-[74vw] lg:w-[56vw] max-w-[760px] h-full bg-white text-[var(--ink)] border-l border-[var(--rule)] flex flex-col justify-between px-6 sm:px-12 lg:px-16 py-6 sm:py-8 overflow-y-auto"
+            className="relative z-10 w-full sm:w-[74vw] lg:w-[56vw] max-w-[760px] h-full bg-white text-[var(--ink)] border-l border-[var(--rule)] flex flex-col justify-between px-6 sm:px-12 lg:px-16 py-6 sm:py-8 overflow-y-auto overscroll-contain"
           >
             {/* Top Row: Matching Circular Close Control */}
             <div className="flex items-center justify-end">
-              <button
-                ref={closeButtonRef}
-                type="button"
-                onClick={onClose}
-                aria-label="Close navigation menu"
-                className="w-12 h-12 rounded-full bg-[var(--ink)] text-white hover:bg-[var(--midnight)] flex items-center justify-center transition-colors duration-300 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
-              >
-                <CloseIcon className="w-5 h-5" />
-              </button>
+                <button
+                  ref={closeButtonRef}
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Close navigation menu"
+                  className={cn(
+                    "w-12 h-12 rounded-full bg-[var(--ink)] text-white hover:bg-[var(--midnight)] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]",
+                    TACTILE_BUTTON
+                  )}
+                >
+                  <CloseIcon className="w-5 h-5" />
+                </button>
             </div>
 
             {/* 2-Column Navigation Grid */}
@@ -199,15 +206,22 @@ export function NavigationDrawer({
                   Explore
                 </h2>
                 <ul className="space-y-4">
-                  {EXPLORE_ITEMS.map((item) => (
-                    <li key={item.label}>
-                      <DrawerNavLink
-                        item={item}
-                        isActive={item.href ? pathname === item.href : false}
-                        onClose={onClose}
-                      />
-                    </li>
-                  ))}
+                  {EXPLORE_ITEMS.map((item) => {
+                    const active = item.href
+                      ? item.href === "/"
+                        ? pathname === "/"
+                        : pathname === item.href || pathname.startsWith(`${item.href}/`)
+                      : false;
+                    return (
+                      <li key={item.label}>
+                        <DrawerNavLink
+                          item={item}
+                          isActive={active}
+                          onClose={onClose}
+                        />
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
 
@@ -217,11 +231,16 @@ export function NavigationDrawer({
                   {activeUser?.role ? "Portal" : "Account"}
                 </h2>
                 <ul className="space-y-4">
-                  {portalItems.map((item) => (
-                    <li key={item.label}>
-                      <DrawerNavLink item={item} onClose={onClose} />
-                    </li>
-                  ))}
+                  {portalItems.map((item) => {
+                    const active = item.href
+                      ? pathname === item.href || pathname.startsWith(`${item.href}/`)
+                      : false;
+                    return (
+                      <li key={item.label}>
+                        <DrawerNavLink item={item} isActive={active} onClose={onClose} />
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             </nav>
@@ -235,9 +254,9 @@ export function NavigationDrawer({
                 <div
                   role="group"
                   aria-label="Display currency"
-                  className="flex items-center gap-1.5"
+                  className="inline-flex items-center gap-1 p-1 rounded-full bg-[var(--panel-gray)] border border-[var(--rule)]"
                 >
-                  {CURRENCIES.map((code) => {
+                  {SUPPORTED_CURRENCIES.map((code) => {
                     const selected = currency === code;
                     return (
                       <button
@@ -246,13 +265,18 @@ export function NavigationDrawer({
                         onClick={() => setCurrency(code)}
                         aria-pressed={selected}
                         className={cn(
-                          "px-3 py-1 rounded-full text-xs font-medium transition-colors cursor-pointer",
-                          selected
-                            ? "bg-[var(--ink)] text-white"
-                            : "bg-[var(--panel-gray)] text-[var(--ink)]/75 hover:text-[var(--ink)]"
+                          "relative px-3 py-1 rounded-full text-xs font-semibold cursor-pointer",
+                          TACTILE_BUTTON,
+                          selected ? "text-white" : "text-[var(--ink)]/75 hover:text-[var(--ink)]"
                         )}
                       >
-                        {code}
+                        {selected && (
+                          <SlidingTabIndicator
+                            layoutId="drawer-currency-pill"
+                            className="absolute inset-0 rounded-full bg-[var(--ink)]"
+                          />
+                        )}
+                        <span className="relative z-10">{code}</span>
                       </button>
                     );
                   })}
@@ -267,14 +291,25 @@ export function NavigationDrawer({
                   </div>
                   <button
                     type="button"
+                    disabled={isSigningOut}
                     onClick={async () => {
-                      await logout();
-                      onClose();
-                      router.refresh();
+                      if (isSigningOut) return;
+                      setIsSigningOut(true);
+                      try {
+                        await logout();
+                        onClose();
+                        router.refresh();
+                      } finally {
+                        setIsSigningOut(false);
+                      }
                     }}
-                    className="px-4 py-1.5 rounded-full border border-[var(--rule)] text-xs font-semibold text-[var(--ink)] hover:border-[var(--ink)] transition-colors cursor-pointer"
+                    className={cn(
+                      "px-4 py-1.5 rounded-full border border-[var(--rule)] text-xs font-semibold text-[var(--ink)] hover:border-[var(--ink)] inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50",
+                      TACTILE_BUTTON
+                    )}
                   >
-                    Sign Out
+                    {isSigningOut && <RestartIcon className="w-3 h-3 animate-spin" />}
+                    <span>{isSigningOut ? "Signing out…" : "Sign Out"}</span>
                   </button>
                 </div>
               ) : null}

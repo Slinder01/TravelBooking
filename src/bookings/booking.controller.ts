@@ -1,5 +1,7 @@
 import { Controller, Get, Post, Body, Param, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse, ApiCookieAuth } from '@nestjs/swagger';
+import { ModuleRef } from '@nestjs/core';
+import { RefundsService } from '../payments/refunds.service';
 import { BookingService } from './booking.service';
 import { CreateBookingDto } from './dto/create-booking.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth/jwt-auth.guard';
@@ -9,7 +11,7 @@ import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.
 @ApiTags('Hotel Bookings')
 @Controller('hotel-bookings')
 export class BookingController {
-  constructor(private readonly bookingService: BookingService) {}
+  constructor(private readonly bookingService: BookingService, private readonly modules: ModuleRef) {}
 
   @Post()
   @UseGuards(JwtAuthGuard)
@@ -56,6 +58,6 @@ export class BookingController {
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
   ) {
-    return this.bookingService.cancelBooking(id, user.id);
+    return this.modules.get(RefundsService, { strict: false }).processCancellation('hotel', id, user);
   }
 }

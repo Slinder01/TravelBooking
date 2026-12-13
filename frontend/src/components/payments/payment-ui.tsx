@@ -6,6 +6,8 @@ const PAYMENT_LABELS: Record<PaymentStatus, string> = {
   processing: "Processing",
   succeeded: "Paid",
   failed: "Failed",
+  refund_pending: "Refund pending",
+  refund_failed: "Refund failed",
   refunded: "Refunded",
 };
 
@@ -39,20 +41,4 @@ function Tag({ tone, className, children }: { tone: keyof typeof TONES; classNam
       {children}
     </span>
   );
-}
-
-export function formatPaymentAmount(amount: number, currency: string) {
-  try {
-    return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(amount);
-  } catch {
-    return `${amount.toFixed(2)} ${currency}`;
-  }
-}
-
-export function formatDateTime(value?: string | null) {
-  if (!value) return "";
-  const d = new Date(value);
-  return Number.isNaN(d.getTime())
-    ? ""
-    : new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(d);
 }

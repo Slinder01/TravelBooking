@@ -2,13 +2,19 @@
 
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowUpRightIcon } from "@/components/ui/icons";
+import { useCurrency } from "@/components/providers/currency-provider";
+import { HotelBookingRoomCard } from "@/components/hotels/hotel-booking-room-card";
 import { createHotelBookingsBatchAction } from "@/lib/bookings-server";
-import { HotelBookingRecord, RoomGuestAssignment } from "@/types/bookings";
+import { resolveRoomImage } from "@/lib/hotel-media";
+import { RoomGuestAssignment } from "@/types/bookings";
 import { HotelRoom } from "@/types/hotels";
 
 interface HotelBookingPanelProps {
   hotelId: string;
   hotelName: string;
+  hotelImages?: string[];
   checkIn?: string;
   checkOut?: string;
   rooms: HotelRoom[];
@@ -37,9 +43,41 @@ function calculateNights(checkIn?: string, checkOut?: string): number {
   return nights > 0 ? nights : 1;
 }
 
+function validateSelection(
+  checkIn: string | undefined,
+  checkOut: string | undefined,
+  selectedRooms: { room: HotelRoom; index: number; key: string }[],
+  getAssignment: (key: string) => RoomGuestAssignment
+): string | null {
+  if (!checkIn || !checkOut) {
+    return "Please select both Check-in and Check-out dates above first.";
+  }
+  if (new Date(checkOut) <= new Date(checkIn)) {
+    return "Check-out date must be after check-in date.";
+  }
+  if (selectedRooms.length === 0) {
+    return "Select at least one room to proceed with reservation.";
+  }
+
+  let totalAdults = 0;
+  for (const { room, index, key } of selectedRooms) {
+    const maxOcc = getRoomMaxOccupancy(room);
+    const assign = getAssignment(key);
+    totalAdults += assign.adults;
+    if (assign.adults + assign.children > maxOcc) {
+      return `${getRoomTitle(room, index)} exceeds maximum occupancy of ${maxOcc} guests.`;
+    }
+  }
+  if (totalAdults < 1) {
+    return "At least one adult is required per reservation.";
+  }
+  return null;
+}
+
 export function HotelBookingPanel({
   hotelId,
   hotelName,
+  hotelImages,
   checkIn,
   checkOut,
   rooms,
@@ -50,15 +88,17 @@ export function HotelBookingPanel({
   >({});
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [requiresAuth, setRequiresAuth] = useState(false);
-  const [createdBookings, setCreatedBookings] = useState<HotelBookingRecord[]>(
-    []
-  );
+  const router = useRouter();
+  const [ages, setAges] = useState<Record<string, number[]>>({});
   const [isPending, startTransition] = useTransition();
+  const { formatPrice } = useCurrency();
 
   const nights = useMemo(
     () => calculateNights(checkIn, checkOut),
     [checkIn, checkOut]
   );
+
+  const selectedIdSet = useMemo(() => new Set(selectedIds), [selectedIds]);
 
   function ensureAssignment(roomId: string): RoomGuestAssignment {
     return guestAssignments[roomId] ?? { adults: 1, children: 0 };
@@ -66,19 +106,24 @@ export function HotelBookingPanel({
 
   function toggleRoomSelection(room: HotelRoom, index: number) {
     const key = getRoomKey(room, index);
+    const isCurrentlySelected = selectedIdSet.has(key);
     setErrorMsg(null);
     setRequiresAuth(false);
 
-    setSelectedIds((prev) => {
-      if (prev.includes(key)) {
-        return prev.filter((item) => item !== key);
-      }
+    setSelectedIds((prev) =>
+      isCurrentlySelected
+        ? prev.filter((item) => item !== key)
+        : prev.includes(key)
+          ? prev
+          : [...prev, key]
+    );
+
+    if (!isCurrentlySelected) {
       setGuestAssignments((curr) => ({
         ...curr,
         [key]: curr[key] ?? { adults: 1, children: 0 },
       }));
-      return [...prev, key];
-    });
+    }
   }
 
   function updateGuests(
@@ -87,7 +132,7 @@ export function HotelBookingPanel({
     field: "adults" | "children",
     nextValue: number
   ) {
-    const safeVal = Math.max(field === "adults" ? 1 : 0, Math.min(17, nextValue));
+    const safeVal = Math.max(0, Math.min(maxOccupancy, nextValue));
     setGuestAssignments((prev) => {
       const current = prev[roomKey] ?? { adults: 1, children: 0 };
       const updated: RoomGuestAssignment = {
@@ -100,18 +145,26 @@ export function HotelBookingPanel({
         if (field === "children") {
           updated.children = Math.max(0, updated.children - overflow);
         } else {
-          updated.adults = Math.max(1, updated.adults - overflow);
+          updated.adults = Math.max(0, updated.adults - overflow);
         }
       }
       return { ...prev, [roomKey]: updated };
     });
   }
 
+  function updateChildAge(roomKey: string, childIndex: number, age: number) {
+    setAges((prev) => {
+      const next = [...(prev[roomKey] ?? [])];
+      next[childIndex] = age;
+      return { ...prev, [roomKey]: next };
+    });
+  }
+
   const selectedRooms = useMemo(() => {
     return rooms
       .map((room, index) => ({ room, index, key: getRoomKey(room, index) }))
-      .filter(({ key }) => selectedIds.includes(key));
-  }, [rooms, selectedIds]);
+      .filter(({ key }) => selectedIdSet.has(key));
+  }, [rooms, selectedIdSet]);
 
   const totalPrice = useMemo(() => {
     return selectedRooms.reduce(
@@ -123,38 +176,15 @@ export function HotelBookingPanel({
   function handleReserve() {
     setErrorMsg(null);
     setRequiresAuth(false);
-    setCreatedBookings([]);
 
-    if (!checkIn || !checkOut) {
-      setErrorMsg("Please select both Check-in and Check-out dates above first.");
-      return;
-    }
-
-    if (new Date(checkOut) <= new Date(checkIn)) {
-      setErrorMsg("Check-out date must be after check-in date.");
-      return;
-    }
-
-    if (selectedRooms.length === 0) {
-      setErrorMsg("Select at least one room to proceed with reservation.");
-      return;
-    }
-
-    let totalAdults = 0;
-    for (const { room, index, key } of selectedRooms) {
-      const maxOcc = getRoomMaxOccupancy(room);
-      const assign = ensureAssignment(key);
-      totalAdults += assign.adults;
-      if (assign.adults + assign.children > maxOcc) {
-        setErrorMsg(
-          `${getRoomTitle(room, index)} exceeds maximum occupancy of ${maxOcc} guests.`
-        );
-        return;
-      }
-    }
-
-    if (totalAdults < 1) {
-      setErrorMsg("At least one adult is required per reservation.");
+    const validationError = validateSelection(
+      checkIn,
+      checkOut,
+      selectedRooms,
+      ensureAssignment
+    );
+    if (validationError) {
+      setErrorMsg(validationError);
       return;
     }
 
@@ -163,13 +193,17 @@ export function HotelBookingPanel({
       return {
         hotelId,
         roomId: room._id || "",
-        checkInDate: checkIn,
-        checkOutDate: checkOut,
+        checkInDate: checkIn!,
+        checkOutDate: checkOut!,
         adults: assign.adults,
         children: assign.children,
-        guests: assign.adults + assign.children,
+        childAges: Array.from({ length: assign.children }, (_, i) => ages[key]?.[i] ?? -1),
       };
     });
+    if (inputs.some((room) => room.childAges.includes(-1))) {
+      setErrorMsg("Select an age for each child.");
+      return;
+    }
     startTransition(async () => {
       const result = await createHotelBookingsBatchAction(inputs);
       if (!result.ok) {
@@ -177,8 +211,7 @@ export function HotelBookingPanel({
         setRequiresAuth(Boolean(result.requiresAuth));
         return;
       }
-      setCreatedBookings(result.bookings ?? []);
-      setSelectedIds([]);
+      if (result.booking) router.push(`/payments/hotel/${result.booking._id}`);
     });
   }
 
@@ -187,113 +220,43 @@ export function HotelBookingPanel({
       <div className="space-y-4">
         {rooms.map((room, index) => {
           const key = getRoomKey(room, index);
-          const isSelected = selectedIds.includes(key);
           const maxOccupancy = getRoomMaxOccupancy(room);
-          const assignment = ensureAssignment(key);
-          const roomTotal = Number(room.pricePerNight || 0) * nights;
-
           return (
-            <article
+            <HotelBookingRoomCard
               key={key}
-              className="border border-[var(--rule)] bg-[var(--panel-gray)] p-6 rounded-none rounded-br-[25px] space-y-4"
-            >
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                <div className="space-y-1">
-                  <h3 className="text-lg font-normal">
-                    {getRoomTitle(room, index)}
-                  </h3>
-                  {room.description && (
-                    <p className="text-sm text-[var(--muted)]">
-                      {room.description}
-                    </p>
-                  )}
-                  <p className="text-sm tabular-nums">
-                    Max Occupancy: {maxOccupancy} guests
-                  </p>
-                </div>
-
-                <div className="flex sm:flex-col items-start sm:items-end justify-between gap-2 tabular-nums">
-                  <div>
-                    <p className="text-lg">
-                      ${Number(room.pricePerNight).toLocaleString()} / night
-                    </p>
-                    <p className="text-xs text-[var(--muted)]">
-                      ${roomTotal.toLocaleString()} for {nights}{" "}
-                      {nights === 1 ? "night" : "nights"}
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => toggleRoomSelection(room, index)}
-                    className="border border-[var(--rule)] px-4 py-2 text-sm rounded-full cursor-pointer"
-                  >
-                    {isSelected ? "Selected" : "Select Room"}
-                  </button>
-                </div>
-              </div>
-
-              {isSelected && (
-                <div className="border-t border-[var(--rule)] pt-4 flex flex-wrap items-center gap-6 text-sm tabular-nums">
-                  <label className="flex items-center gap-2">
-                    <span>Adults (18+)</span>
-                    <input
-                      type="number"
-                      min={1}
-                      max={maxOccupancy}
-                      value={assignment.adults}
-                      onChange={(e) =>
-                        updateGuests(
-                          key,
-                          maxOccupancy,
-                          "adults",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="w-20 border border-[var(--rule)] bg-transparent px-2.5 py-1.5 rounded-none"
-                    />
-                  </label>
-
-                  <label className="flex items-center gap-2">
-                    <span>Children (0–17)</span>
-                    <input
-                      type="number"
-                      min={0}
-                      max={Math.max(0, maxOccupancy - 1)}
-                      value={assignment.children}
-                      onChange={(e) =>
-                        updateGuests(
-                          key,
-                          maxOccupancy,
-                          "children",
-                          Number(e.target.value)
-                        )
-                      }
-                      className="w-20 border border-[var(--rule)] bg-transparent px-2.5 py-1.5 rounded-none"
-                    />
-                  </label>
-                </div>
-              )}
-            </article>
+              room={room}
+              roomKey={key}
+              roomTitle={getRoomTitle(room, index)}
+              roomThumb={resolveRoomImage(room.images, index, hotelImages)}
+              nights={nights}
+              maxOccupancy={maxOccupancy}
+              isSelected={selectedIdSet.has(key)}
+              assignment={ensureAssignment(key)}
+              childAges={ages[key] ?? []}
+              onToggle={() => toggleRoomSelection(room, index)}
+              onUpdateGuests={(field, val) => updateGuests(key, maxOccupancy, field, val)}
+              onChangeChildAge={(childIndex, age) => updateChildAge(key, childIndex, age)}
+            />
           );
         })}
       </div>
 
-      <div className="border border-[var(--rule)] bg-[var(--panel-gray)] p-6 rounded-none rounded-br-[25px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+      <div className="border border-[var(--ink)] bg-white p-6 rounded-none rounded-br-[25px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1 tabular-nums">
-          <p className="text-sm text-[var(--muted)]">
-            {hotelName} • {selectedRooms.length} room(s) selected • {nights}{" "}
+          <p className="text-xs font-medium text-[var(--muted)]">
+            {hotelName} · {selectedRooms.length}{" "}
+            {selectedRooms.length === 1 ? "room" : "rooms"} selected · {nights}{" "}
             {nights === 1 ? "night" : "nights"}
           </p>
-          <p className="text-xl font-normal">
-            Estimated Total: ${totalPrice.toLocaleString()}
+          <p className="text-2xl font-bold text-[var(--ink)]">
+            {formatPrice(totalPrice)}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-3">
           <Link
             href="/hotel-bookings"
-            className="border border-[var(--rule)] px-5 py-2.5 text-sm rounded-full"
+            className="h-11 px-5 border border-[var(--rule)] hover:border-[var(--ink)] text-sm font-semibold text-[var(--ink)] rounded-full inline-flex items-center transition-colors"
           >
             My Bookings
           </Link>
@@ -301,50 +264,28 @@ export function HotelBookingPanel({
             type="button"
             disabled={isPending || selectedRooms.length === 0}
             onClick={handleReserve}
-            className="border border-[var(--rule)] px-6 py-2.5 text-sm rounded-full cursor-pointer disabled:opacity-50"
+            className="h-11 px-6 bg-[var(--ink)] hover:bg-[#303131] text-white text-sm font-bold rounded-full inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors group"
           >
-            {isPending ? "Reserving..." : "Reserve Selected Rooms"}
+            <span>{isPending ? "Reserving..." : "Continue to payment"}</span>
+            <ArrowUpRightIcon className="w-4 h-4 text-white transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
           </button>
         </div>
       </div>
 
       {errorMsg && (
-        <div className="border border-[var(--rule)] bg-[var(--panel-gray)] p-5 space-y-2">
-          <p className="text-sm">{errorMsg}</p>
+        <div
+          role="alert"
+          className="border border-[var(--status-alert)] bg-[var(--status-alert-bg)] text-[var(--status-alert)] p-5 space-y-2.5"
+        >
+          <p className="text-sm font-medium">{errorMsg}</p>
           {requiresAuth && (
             <Link
               href="/login"
-              className="inline-block border border-[var(--rule)] px-4 py-1.5 text-xs rounded-full"
+              className="inline-flex h-9 items-center px-4 bg-[var(--ink)] text-white text-xs font-bold rounded-full"
             >
-              Go to Sign In
+              Sign In to Continue
             </Link>
           )}
-        </div>
-      )}
-
-      {createdBookings.length > 0 && (
-        <div className="border border-[var(--rule)] bg-[var(--panel-gray)] p-6 rounded-none rounded-br-[25px] space-y-3">
-          <p className="text-base font-normal">
-            Reservation created ({createdBookings.length})
-          </p>
-          <ul className="space-y-2 text-sm tabular-nums">
-            {createdBookings.map((b) => (
-              <li
-                key={b._id}
-                className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--rule)] pt-2"
-              >
-                <span>
-                  Ref #{b._id} • Status: {b.status}
-                </span>
-                <Link
-                  href={`/hotel-bookings/${b._id}`}
-                  className="border border-[var(--rule)] px-4 py-1 text-xs rounded-full"
-                >
-                  View Reservation
-                </Link>
-              </li>
-            ))}
-          </ul>
         </div>
       )}
     </div>

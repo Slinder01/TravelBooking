@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { BookingPaymentHistory } from "@/types/payments";
-import { formatDateTime, formatPaymentAmount, PaymentStatusTag, RefundStatusTag } from "./payment-ui";
+import { formatDateTime, formatPaymentAmount } from "@/lib/payment-format";
+import { PaymentStatusTag, RefundStatusTag } from "./payment-ui";
 
 /** PAY-01 / PAY-03: every payment attempt and refund for a booking. */
 export function PaymentHistory({ history }: { history: BookingPaymentHistory }) {
@@ -25,7 +26,9 @@ export function PaymentHistory({ history }: { history: BookingPaymentHistory }) 
                 </p>
                 {p.status === "failed" && p.failureReason && <p className="mt-1 text-xs text-[var(--status-alert)]">{p.failureReason}</p>}
               </div>
-              <PaymentStatusTag status={p.status} />
+              {p.status === "refunded" && !refunds.some(r => r.paymentId === p._id && r.status === "succeeded")
+                ? <span className="text-xs">See refund activity</span>
+                : <PaymentStatusTag status={p.status} />}
             </li>
           ))}
         </ul>

@@ -3,10 +3,21 @@ import { FlightsReturnLink } from "@/components/flights/flights-back-link";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { fetchFlightByIdServer } from "@/lib/flights-server";
 import { FlightDetailClient } from "@/components/flights/flight-detail-client";
+import { CabinClass } from "@/types/flights";
+
+type RawSearchParams = Record<string, string | string[] | undefined>;
 
 interface FlightDetailPageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<RawSearchParams>;
 }
+
+function readSingleParam(sp: RawSearchParams, key: string): string | undefined {
+  const val = sp[key];
+  return Array.isArray(val) ? val[0] : val;
+}
+
+const VALID_CABINS = new Set<CabinClass>(["ECONOMY", "PREMIUM_ECONOMY", "BUSINESS", "FIRST"]);
 
 function FlightDetailSkeleton() {
   return (
@@ -45,11 +56,23 @@ function FlightDetailSkeleton() {
 
 async function FlightDetailLoader({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<RawSearchParams>;
 }) {
-  const { id } = await params;
+  const [{ id }, sp] = await Promise.all([params, searchParams]);
   const flight = await fetchFlightByIdServer(id);
+
+  const rawAdults = Number(readSingleParam(sp, "adults"));
+  const rawChildren = Number(readSingleParam(sp, "children"));
+  const rawInfants = Number(readSingleParam(sp, "infants"));
+  const rawCabin = readSingleParam(sp, "cabinClass") as CabinClass | undefined;
+
+  const initialAdults = Number.isFinite(rawAdults) && rawAdults >= 1 ? Math.min(9, Math.floor(rawAdults)) : 1;
+  const initialChildren = Number.isFinite(rawChildren) && rawChildren >= 0 ? Math.min(9 - initialAdults, Math.floor(rawChildren)) : 0;
+  const initialInfants = Number.isFinite(rawInfants) && rawInfants >= 0 ? Math.min(initialAdults, Math.floor(rawInfants)) : 0;
+  const initialCabinClass = rawCabin && VALID_CABINS.has(rawCabin) ? rawCabin : undefined;
 
   if (!flight) {
     return (
@@ -74,10 +97,18 @@ async function FlightDetailLoader({
     );
   }
 
-  return <FlightDetailClient flight={flight} />;
+  return (
+    <FlightDetailClient
+      flight={flight}
+      initialAdults={initialAdults}
+      initialChildren={initialChildren}
+      initialInfants={initialInfants}
+      initialCabinClass={initialCabinClass}
+    />
+  );
 }
 
-export default function FlightDetailPage({ params }: FlightDetailPageProps) {
+export default function FlightDetailPage({ params, searchParams }: FlightDetailPageProps) {
   return (
     <PageTransition>
       <main className="flex-1 bg-white">
@@ -95,7 +126,7 @@ export default function FlightDetailPage({ params }: FlightDetailPageProps) {
           </div>
 
           <SuspenseReveal fallback={<FlightDetailSkeleton />}>
-            <FlightDetailLoader params={params} />
+            <FlightDetailLoader params={params} searchParams={searchParams} />
           </SuspenseReveal>
         </div>
       </main>

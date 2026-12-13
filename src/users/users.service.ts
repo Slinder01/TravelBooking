@@ -17,8 +17,8 @@ export class UsersService {
 
   async findByEmail(email: string) {
     return this.userModel
-      .findOne({ email: email.toLowerCase() })
-      .select('+password')
+      .findOne({ email: email.trim().toLowerCase() })
+      .select('+password +passwordResetExpiresAt')
       .exec();
   }
 
@@ -59,6 +59,92 @@ export class UsersService {
 
   async findByIdWithPassword(id: string) {
     return this.userModel.findById(id).select('+password').exec();
+  }
+
+  async findByIdWithVerificationMeta(id: string) {
+    return this.userModel
+      .findById(id)
+      .select('+emailVerificationExpiresAt')
+      .exec();
+  }
+
+  async setEmailVerificationToken(id: string, hash: string, expiresAt: Date) {
+    return this.userModel
+      .updateOne(
+        { _id: id },
+        {
+          $set: {
+            emailVerificationTokenHash: hash,
+            emailVerificationExpiresAt: expiresAt,
+          },
+        },
+      )
+      .exec();
+  }
+
+  async consumeEmailVerificationToken(hash: string, now: Date = new Date()) {
+    return this.userModel
+      .findOneAndUpdate(
+        {
+          emailVerificationTokenHash: hash,
+          emailVerificationExpiresAt: { $gt: now },
+          isSuspended: { $ne: true },
+          isDeactivated: { $ne: true },
+        },
+        {
+          $set: {
+            emailVerified: true,
+            emailVerificationTokenHash: null,
+            emailVerificationExpiresAt: null,
+          },
+        },
+        { new: true },
+      )
+      .exec();
+  }
+
+  async setPasswordResetToken(id: string, hash: string, expiresAt: Date) {
+    return this.userModel
+      .updateOne(
+        { _id: id },
+        {
+          $set: {
+            passwordResetTokenHash: hash,
+            passwordResetExpiresAt: expiresAt,
+          },
+        },
+      )
+      .exec();
+  }
+
+  async consumePasswordResetToken(
+    hash: string,
+    now: Date,
+    passwordHash: string,
+  ) {
+    return this.userModel
+      .findOneAndUpdate(
+        {
+          passwordResetTokenHash: hash,
+          passwordResetExpiresAt: { $gt: now },
+          isSuspended: { $ne: true },
+          isDeactivated: { $ne: true },
+        },
+        {
+          $set: {
+            password: passwordHash,
+            passwordResetTokenHash: null,
+            passwordResetExpiresAt: null,
+            refreshTokenHash: null,
+            failedLoginAttempts: 0,
+            lockUntil: null,
+            mustChangePassword: false,
+            emailVerified: true,
+          },
+        },
+        { new: true },
+      )
+      .exec();
   }
 
   async updateProfile(
@@ -184,5 +270,18 @@ export class UsersService {
       if (error?.code === 11000) throw new BadRequestException('Email already registered');
       throw error;
     }
+  }
+
+  async findUserIdsByProvider(
+    type: 'airline' | 'hotel',
+    providerId: string,
+  ): Promise<string[]> {
+    const field = type === 'airline' ? 'airlineId' : 'hotelId';
+    const docs = await this.userModel
+      .find({ [field]: providerId })
+      .select('_id')
+      .lean()
+      .exec();
+    return docs.map((d: any) => String(d._id));
   }
 }

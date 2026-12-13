@@ -70,8 +70,23 @@ refreshTokenHash: string | null;
 
  
 
-@Prop({ type: Date, default: null })
-lastActivityAt: Date | null;
+  @Prop({ default: true })
+  emailVerified: boolean;
+
+  @Prop({ type: String, default: null, select: false })
+  emailVerificationTokenHash: string | null;
+
+  @Prop({ type: Date, default: null, select: false })
+  emailVerificationExpiresAt: Date | null;
+
+  @Prop({ type: String, default: null, select: false })
+  passwordResetTokenHash: string | null;
+
+  @Prop({ type: Date, default: null, select: false })
+  passwordResetExpiresAt: Date | null;
+
+  @Prop({ type: Date, default: null })
+  lastActivityAt: Date | null;
 }
 
 export const UserSchema = SchemaFactory.createForClass(User);

@@ -32,6 +32,13 @@ export class Hotel {
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'User', required: true })
   moderatorId: MongooseSchema.Types.ObjectId;
 
+  @Prop({ default: 0 }) averageRating: number;
+  @Prop({ default: 0 }) reviewCount: number;
+  @Prop({ type: Object })
+  policies?: { cancellationTiers: Array<{
+    daysBefore?: number; daysBeforeCheckIn?: number; hoursBefore?: number; refundPercentage: number;
+  }> };
+
   @Prop({ default: true })
   isActive: boolean;
 }

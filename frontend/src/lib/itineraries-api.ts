@@ -5,7 +5,10 @@ import type {
   Itinerary,
   ItineraryFlightSearch,
   ItineraryHotelSearch,
+  ItinerarySummaryItem,
   ItineraryVisibility,
+  LinkedBooking,
+  Paginated,
   TransportCost,
 } from "@/types/itineraries";
 import { fetchWithSession } from "./session-refresh";
@@ -47,10 +50,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const json = (body: unknown) => JSON.stringify(body);
 
 export const itinerariesApi = {
+  list: (page = 1) =>
+    request<Paginated<ItinerarySummaryItem>>(`/api/itineraries?page=${page}&limit=10`),
   get: (id: string) => request<Itinerary>(`/api/itineraries/${id}`),
-  create: (body: { title: string; country: string; startDate: string; visibility?: ItineraryVisibility }) =>
+  create: (body: { title: string; countries: string[]; startDate: string; visibility?: ItineraryVisibility }) =>
     request<Itinerary>("/api/itineraries", { method: "POST", body: json(body) }),
-  update: (id: string, body: Partial<{ title: string; country: string; startDate: string; visibility: ItineraryVisibility }>) =>
+  update: (id: string, body: Partial<{ title: string; countries: string[]; startDate: string; visibility: ItineraryVisibility }>) =>
     request<Itinerary>(`/api/itineraries/${id}`, { method: "PATCH", body: json(body) }),
   remove: (id: string) => request<{ deleted: boolean }>(`/api/itineraries/${id}`, { method: "DELETE" }),
   clone: (id: string) => request<Itinerary>(`/api/itineraries/${id}/clone`, { method: "POST" }),
@@ -94,6 +99,36 @@ export const itinerariesApi = {
 
   budgetSummary: (id: string, currency: string) =>
     request<BudgetSummary>(`/api/itineraries/${id}/budget-summary?currency=${encodeURIComponent(currency)}`),
+  exportPdf: async (id: string, currency = "EGP"): Promise<{ blob: Blob; filename: string }> => {
+    const query = currency ? `?currency=${encodeURIComponent(currency)}` : "";
+    let res: Response;
+    try {
+      res = await fetchWithSession(`/api/itineraries/${id}/pdf${query}`, {
+        headers: { Accept: "application/pdf" },
+      });
+    } catch {
+      throw new ItineraryApiError(0, "We could not reach the server. Check your connection and try again.");
+    }
+    if (!res.ok) {
+      const payload = await res.json().catch(() => null);
+      const raw = payload?.message;
+      const message =
+        (Array.isArray(raw) ? raw.join(". ") : raw) ||
+        (res.status === 401 ? "Please sign in to continue." : "Could not export itinerary PDF.");
+      throw new ItineraryApiError(res.status, message);
+    }
+    const disposition = res.headers.get("content-disposition") ?? "";
+    const match = disposition.match(/filename="([^"]+)"/i);
+    const filename = match?.[1] || "itinerary.pdf";
+    const blob = await res.blob();
+    return { blob, filename };
+  },
+  linkBooking: (
+    id: string,
+    body: { bookingType: "flight" | "hotel"; bookingId: string; dayId: string }
+  ) => request<LinkedBooking>(`/api/itineraries/${id}/bookings`, { method: "POST", body: json(body) }),
+  unlinkBooking: (id: string, linkId: string) =>
+    request<{ deleted: boolean }>(`/api/itineraries/${id}/bookings/${linkId}`, { method: "DELETE" }),
   hotels: (id: string, guests?: number) =>
     request<ItineraryHotelSearch>(`/api/itineraries/${id}/hotels${guests ? `?guests=${guests}` : ""}`),
   flights: (id: string, passengers?: number) =>

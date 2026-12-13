@@ -2,12 +2,18 @@ import type { FlightBookingRecord, PopulatedFlightSummary } from "@/types/flight
 import type { BookingPaymentHistory, BookingPolicies, BookingType, PaymentBookingSummary, PaymentRecord, RefundRecord } from "@/types/payments";
 import { privateGet, type ServerResult } from "./backend-server";
 
+const SHORT_DATE_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  weekday: "short",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+
 const shortDate = (value?: string) => {
   if (!value) return "";
   const d = new Date(value);
-  return Number.isNaN(d.getTime())
-    ? value
-    : new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(d);
+  return Number.isNaN(d.getTime()) ? value : SHORT_DATE_FORMATTER.format(d);
 };
 
 const flightLine = (f: string | PopulatedFlightSummary | undefined) => {
@@ -22,6 +28,8 @@ interface RawHotelBooking {
   checkOutDate?: string;
   hotelId?: string | { _id: string; name?: string; city?: string };
   roomId?: string | { _id: string; roomNumber?: string; type?: string };
+  holdExpiresAt?: string;
+  rooms?: { roomNumber: string; adults: number; children: number }[];
   totalPrice?: number;
   currency?: string;
   bookingReference?: string;
@@ -48,7 +56,7 @@ export async function fetchBookingSummary(type: BookingType, id: string): Promis
         status: b.status,
         title: "Flight booking",
         lines,
-        total: b.priceBreakdown ? { amount: b.priceBreakdown.totalPrice, currency: b.priceBreakdown.currency || "USD" } : undefined,
+        total: b.priceBreakdown ? { amount: b.priceBreakdown.totalPrice, currency: b.priceBreakdown.currency || "EGP" } : undefined,
         holdExpiresAt: b.holdExpiresAt,
         reference: b.bookingReference,
       },
@@ -65,12 +73,17 @@ export async function fetchBookingSummary(type: BookingType, id: string): Promis
       type,
       id: b._id,
       status: b.status,
+      holdExpiresAt: b.holdExpiresAt,
       title: hotelName ? `Stay at ${hotelName}` : "Hotel reservation",
       lines: [
+        ...(b.rooms ?? []).map(r => ({
+          label: `Room ${r.roomNumber}`,
+          value: `${r.adults} ${r.adults === 1 ? "adult" : "adults"} · ${r.children} ${r.children === 1 ? "child" : "children"}`,
+        })),
         { label: "Check-in", value: shortDate(b.checkInDate) },
         { label: "Check-out", value: shortDate(b.checkOutDate) },
       ].filter((l) => l.value),
-      total: typeof b.totalPrice === "number" ? { amount: b.totalPrice, currency: b.currency || "USD" } : undefined,
+      total: typeof b.totalPrice === "number" ? { amount: b.totalPrice, currency: b.currency || "EGP" } : undefined,
       reference: b.bookingReference,
     },
   };

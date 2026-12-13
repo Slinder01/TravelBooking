@@ -6,7 +6,7 @@ import { m, AnimatePresence } from "motion/react";
 import { ClockIcon, ArrowRightIcon, CloseIcon } from "@/components/ui/icons";
 import { AirlineLogo } from "@/components/airlines/airline-logo";
 import { FlightHoldSession } from "@/types/flights";
-import { formatCurrency } from "@/lib/utils";
+import { useCurrency } from "@/components/providers/currency-provider";
 
 interface SeatHoldBannerProps {
   holdSession: FlightHoldSession | null;
@@ -15,7 +15,7 @@ interface SeatHoldBannerProps {
   onProceed?: () => void;
 }
 
-function getInitialSecondsLeft(expiresAt?: string, maxDuration = 900): number {
+function getInitialSecondsLeft(expiresAt?: string, maxDuration = 600): number {
   if (!expiresAt) return maxDuration;
   const diff = Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000);
   return diff > 0 ? Math.min(maxDuration, diff) : 0;
@@ -32,7 +32,8 @@ function SeatHoldBannerInner({
   onDismiss?: () => void;
   onProceed?: () => void;
 }) {
-  const totalDuration = holdSession.holdDurationSeconds || 900;
+  const { formatPrice } = useCurrency();
+  const totalDuration = holdSession.holdDurationSeconds || 600;
   const [secondsLeft, setSecondsLeft] = useState<number>(() =>
     getInitialSecondsLeft(holdSession.expiresAt, totalDuration)
   );
@@ -122,7 +123,8 @@ function SeatHoldBannerInner({
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-white/70 truncate">
-                {holdSession.passengerCount} {holdSession.passengerCount === 1 ? "seat" : "seats"} · {holdSession.cabinClass} ({formatCurrency(holdSession.totalHoldPrice)})
+                {holdSession.passengerCount} {holdSession.passengerCount === 1 ? "seat" : "seats"}
+                {holdSession.infantCount ? ` + ${holdSession.infantCount} infant` : ""} · {holdSession.cabinClass} ({formatPrice(holdSession.totalHoldPrice)})
               </p>
             </div>
           </div>

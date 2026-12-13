@@ -1,5 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Types } from 'mongoose';
+import { HydratedDocument, Types } from 'mongoose';
+
+export type RefundDocument = HydratedDocument<Refund>;
 
 @Schema({ timestamps: true })
 export class Refund {
@@ -15,3 +17,4 @@ export class Refund {
   @Prop({ type: Object }) policyApplied?: any;   // snapshot of the tiers used
 }
 export const RefundSchema = SchemaFactory.createForClass(Refund);
+RefundSchema.index({ status: 1, createdAt: 1 });

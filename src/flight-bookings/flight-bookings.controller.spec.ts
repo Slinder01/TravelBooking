@@ -22,22 +22,22 @@ describe('FlightBookingsController', () => {
   };
 
   let mockBookingsService: {
-    cancelBooking: jest.Mock<any>;
-    updateCancellationReason: jest.Mock<any>;
-    findOneById: jest.Mock<any>;
+    cancelBooking: jest.Mock<() => Promise<unknown>>;
+    updateCancellationReason: jest.Mock<() => Promise<unknown>>;
+    findOneById: jest.Mock<() => Promise<unknown>>;
   };
   let mockRefundsService: {
-    processCancellation: jest.Mock<any>;
+    processCancellation: jest.Mock<() => Promise<unknown>>;
   };
 
   beforeEach(() => {
     mockBookingsService = {
-      cancelBooking: jest.fn(),
-      updateCancellationReason: jest.fn(),
-      findOneById: jest.fn(),
+      cancelBooking: jest.fn<() => Promise<unknown>>(),
+      updateCancellationReason: jest.fn<() => Promise<unknown>>(),
+      findOneById: jest.fn<() => Promise<unknown>>(),
     };
     mockRefundsService = {
-      processCancellation: jest.fn(),
+      processCancellation: jest.fn<() => Promise<unknown>>(),
     };
   });
 

@@ -6,29 +6,29 @@ import type { Appearance } from "@stripe/stripe-js";
 import { ShieldCheckIcon } from "@/components/ui/icons";
 import { btnPrimary, Notice } from "@/components/ui/voya-ui";
 import { getStripe, isStripeConfigured } from "@/lib/stripe-client";
+import { formatPaymentAmount } from "@/lib/payment-format";
 import { cn } from "@/lib/utils";
-import { formatPaymentAmount } from "./payment-ui";
 
-/** Stripe Elements styled with Voya tokens: square fields, ink accents, Hanken Grotesk. */
+/** Stripe Elements styled with Voya tokens: square fields, #202121 ink, HelveticaNowDisplay. */
 const appearance: Appearance = {
   theme: "flat",
   variables: {
-    colorPrimary: "#000d10",
-    colorText: "#000d10",
-    colorTextSecondary: "#8e8e95",
-    colorDanger: "#8c2d2d",
-    colorBackground: "#ffffff",
-    fontFamily: '"Hanken Grotesk", Arial, sans-serif',
+    colorPrimary: "#202121",
+    colorText: "#202121",
+    colorTextSecondary: "#7A7A7A",
+    colorDanger: "#8C2D2D",
+    colorBackground: "#FFFFFF",
+    fontFamily: '"HelveticaNowDisplay", "Helvetica Neue", Arial, sans-serif',
     fontSizeBase: "15px",
     borderRadius: "0px",
     spacingUnit: "4px",
   },
   rules: {
-    ".Input": { border: "1px solid #d5d3d4", boxShadow: "none", padding: "12px 14px" },
-    ".Input:focus": { border: "1px solid #000d10", boxShadow: "none" },
+    ".Input": { border: "1px solid #D4D3D2", boxShadow: "none", padding: "12px 14px" },
+    ".Input:focus": { border: "1px solid #202121", boxShadow: "none" },
     ".Label": { fontWeight: "600", fontSize: "13px" },
-    ".Tab": { border: "1px solid #d5d3d4", boxShadow: "none" },
-    ".Tab--selected": { border: "1px solid #000d10" },
+    ".Tab": { border: "1px solid #D4D3D2", boxShadow: "none" },
+    ".Tab--selected": { border: "1px solid #202121" },
   },
 };
 
@@ -46,7 +46,7 @@ export function StripePaymentForm(props: StripePaymentFormProps) {
   if (!isStripeConfigured) {
     return (
       <Notice tone="error">
-        Payments aren’t configured on this site yet. Add a Stripe test publishable key as NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY in frontend/.env.local and restart the frontend.
+        Online card checkout is temporarily unavailable. Please try again shortly or contact Voya support.
       </Notice>
     );
   }
@@ -69,25 +69,28 @@ function PaymentFields({ paymentId, amount, currency, onConfirmed }: StripePayme
     if (!stripe || !elements) return;
     setSubmitting(true);
     setError("");
+    try {
+      const { error: stripeError, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        confirmParams: { return_url: `${window.location.origin}/payments/status/${paymentId}` },
+        redirect: "if_required",
+      });
 
-    const { error: stripeError, paymentIntent } = await stripe.confirmPayment({
-      elements,
-      confirmParams: { return_url: `${window.location.origin}/payments/status/${paymentId}` },
-      redirect: "if_required",
-    });
-
-    if (stripeError) {
-      // Card declined, authentication failed, etc. The same form can be used again.
-      setError(stripeError.message || "Your payment couldn’t be completed. Please check your details and try again.");
+      if (stripeError) {
+        // Card declined, authentication failed, etc. The same form can be used again.
+        setError(stripeError.message || "Your payment couldn’t be completed. Please check your details and try again.");
+        return;
+      }
+      if (paymentIntent && ["succeeded", "processing", "requires_capture"].includes(paymentIntent.status)) {
+        onConfirmed();
+        return;
+      }
+      setError("Your payment needs another step. Please try again.");
+    } catch {
+      setError("Your payment couldn’t be completed. Please try again.");
+    } finally {
       setSubmitting(false);
-      return;
     }
-    if (paymentIntent && ["succeeded", "processing", "requires_capture"].includes(paymentIntent.status)) {
-      onConfirmed();
-      return;
-    }
-    setError("Your payment needs another step. Please try again.");
-    setSubmitting(false);
   }
 
   return (
@@ -103,7 +106,7 @@ function PaymentFields({ paymentId, amount, currency, onConfirmed }: StripePayme
       <p className="flex items-start gap-2 text-xs leading-snug text-[var(--muted)]">
         <ShieldCheckIcon className="mt-0.5 h-4 w-4 shrink-0" />
         <span>
-          Card details are sent directly to Stripe and are never stored by Voya. Test mode: use card 4242 4242 4242 4242, any future date and any CVC.
+          Payments are encrypted and processed directly by Stripe. Voya never stores your card details.
         </span>
       </p>
     </form>

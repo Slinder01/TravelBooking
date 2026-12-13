@@ -1,3 +1,4 @@
+import { fetchWithSession } from "@/lib/session-refresh";
 import type {
     HotelReview,
     HotelReviewsSummary,
@@ -5,7 +6,7 @@ import type {
   } from "@/types/reviews";
   
   const PUBLIC_API_BASE = (
-    process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001"
+    process.env.NEXT_PUBLIC_API_URL || ""
   ).replace(/\/+$/, "");
   
   const SERVER_API_BASE = (
@@ -149,4 +150,71 @@ import type {
     if (!res.ok) {
       throw new Error(await parseErrorMessage(res, "Failed to delete review."));
     }
+  }
+
+  export async function fetchHotelReviewsClient(hotelId: string): Promise<HotelReview[]> {
+    if (!hotelId) return [];
+    const res = await fetchWithSession(
+      `${PUBLIC_API_BASE}/api/hotels/${encodeURIComponent(hotelId)}/reviews`,
+      {
+        method: "GET",
+        cache: "no-store",
+      }
+    );
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, "Failed to load hotel reviews."));
+    }
+    const raw: unknown = await res.json();
+    return normalizeReviewsArray(raw);
+  }
+
+  export async function replyToReviewClient(
+    reviewId: string,
+    text: string
+  ): Promise<HotelReview> {
+    const res = await fetchWithSession(
+      `${PUBLIC_API_BASE}/api/reviews/${encodeURIComponent(reviewId)}/reply`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      }
+    );
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, "Failed to post reply."));
+    }
+    return (await res.json()) as HotelReview;
+  }
+
+  export async function updateReviewReplyClient(
+    reviewId: string,
+    text: string
+  ): Promise<HotelReview> {
+    const res = await fetchWithSession(
+      `${PUBLIC_API_BASE}/api/reviews/${encodeURIComponent(reviewId)}/reply`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text }),
+      }
+    );
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, "Failed to update reply."));
+    }
+    return (await res.json()) as HotelReview;
+  }
+
+  export async function deleteReviewReplyClient(
+    reviewId: string
+  ): Promise<HotelReview> {
+    const res = await fetchWithSession(
+      `${PUBLIC_API_BASE}/api/reviews/${encodeURIComponent(reviewId)}/reply`,
+      {
+        method: "DELETE",
+      }
+    );
+    if (!res.ok) {
+      throw new Error(await parseErrorMessage(res, "Failed to remove reply."));
+    }
+    return (await res.json()) as HotelReview;
   }

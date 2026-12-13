@@ -4,6 +4,8 @@ import {
   HttpException,
   HttpStatus,
   Injectable,
+  Logger,
+  Optional,
   UnauthorizedException,
   ForbiddenException,
   NotFoundException,
@@ -15,20 +17,28 @@ import { UsersService } from '../users/users.service';
 import { LoginDto } from './dtos/login.dto';
 import { RegisterDto } from './dtos/register.dto';
 import { UserRole } from '../users/users-role.enum';
-import { randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { UpdateProfileDto } from './dtos/update-profile.dto';
 import { ChangePasswordDto } from './dtos/change-password.dto';
 import { UserDocument } from '../users/schemas/user.schema';
-// import { error } from 'console';
+import { MailService } from '../mail/mail.service';
 
-
-
+const EMAIL_VERIFICATION_TTL_MS = 24 * 60 * 60 * 1000;
+const EMAIL_VERIFICATION_COOLDOWN_MS = 60 * 1000;
+const PASSWORD_RESET_TTL_MINUTES = 30;
+const PASSWORD_RESET_TTL_MS = PASSWORD_RESET_TTL_MINUTES * 60 * 1000;
+const PASSWORD_RESET_COOLDOWN_MS = 60 * 1000;
+const FORGOT_PASSWORD_MESSAGE =
+  'If an account exists for that email, a password reset link has been sent.';
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
+    @Optional() private readonly mailService?: MailService,
   ) {}
 
    async login(dto: LoginDto) {
@@ -108,6 +118,7 @@ export class AuthService {
         email: user.email,
         role: user.role,
         mustChangePassword: user.mustChangePassword,
+        emailVerified: user.emailVerified !== false,
       },
       redirectTo: this.getSafeReturnPath(dto.returnTo) ?? this.getRoleHome(user.role),
     };
@@ -150,6 +161,7 @@ export class AuthService {
     }
 
     const hashedPassword = await bcrypt.hash(dto.password, 12);
+    const { rawToken, tokenHash, expiresAt } = this.createEmailVerificationToken();
 
     try {
       const user = await this.usersService.create({
@@ -159,7 +171,12 @@ export class AuthService {
         role: UserRole.REGISTERED_USER,
         termsAccepted: true,
         termsAcceptedAt: new Date(),
+        emailVerified: false,
+        emailVerificationTokenHash: tokenHash,
+        emailVerificationExpiresAt: expiresAt,
       });
+
+      this.dispatchVerificationEmail(user.email, user.name, rawToken);
 
       return {
         message: 'Registration successful',
@@ -168,6 +185,7 @@ export class AuthService {
           name: user.name,
           email: user.email,
           role: user.role,
+          emailVerified: user.emailVerified ?? false,
         },
       };
     }  catch (e: any) {
@@ -176,6 +194,191 @@ export class AuthService {
       }
 
       throw e;
+    }
+  }
+
+  async verifyEmail(token: string) {
+    const trimmed = token?.trim();
+    if (!trimmed) {
+      throw new BadRequestException('Invalid or expired verification link.');
+    }
+
+    const tokenHash = this.hashVerificationToken(trimmed);
+    const user = await this.usersService.consumeEmailVerificationToken(tokenHash);
+    if (!user) {
+      throw new BadRequestException('Invalid or expired verification link.');
+    }
+
+    return {
+      verified: true,
+      message: 'Your email address has been verified.',
+    };
+  }
+
+  async resendVerification(userId: string) {
+    const user = await this.usersService.findByIdWithVerificationMeta(userId);
+    if (!user || user.isSuspended || user.isDeactivated) {
+      throw new UnauthorizedException();
+    }
+
+    if (user.emailVerified !== false) {
+      throw new BadRequestException('Your email address is already verified.');
+    }
+
+    if (user.emailVerificationExpiresAt) {
+      const sentAtMs =
+        user.emailVerificationExpiresAt.getTime() - EMAIL_VERIFICATION_TTL_MS;
+      const elapsedMs = Date.now() - sentAtMs;
+      if (elapsedMs < EMAIL_VERIFICATION_COOLDOWN_MS) {
+        const retryAfterSeconds = Math.max(
+          1,
+          Math.ceil((EMAIL_VERIFICATION_COOLDOWN_MS - elapsedMs) / 1000),
+        );
+        throw new HttpException(
+          `Please wait ${retryAfterSeconds} seconds before requesting another verification email.`,
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+
+    const { rawToken, tokenHash, expiresAt } = this.createEmailVerificationToken();
+    await this.usersService.setEmailVerificationToken(
+      user._id.toString(),
+      tokenHash,
+      expiresAt,
+    );
+
+    this.dispatchVerificationEmail(user.email, user.name, rawToken);
+
+    return {
+      sent: true,
+      message: 'A new verification link has been sent to your email address.',
+    };
+  }
+
+  private createEmailVerificationToken() {
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = this.hashVerificationToken(rawToken);
+    const expiresAt = new Date(Date.now() + EMAIL_VERIFICATION_TTL_MS);
+    return { rawToken, tokenHash, expiresAt };
+  }
+
+  private hashVerificationToken(rawToken: string): string {
+    return createHash('sha256').update(rawToken).digest('hex');
+  }
+
+  private dispatchVerificationEmail(email: string, name: string, rawToken: string) {
+    if (!this.mailService) {
+      return;
+    }
+
+    const frontendBase = (
+      process.env.FRONTEND_URL?.trim() || 'http://localhost:3000'
+    ).replace(/\/+$/, '');
+    const verifyUrl = `${frontendBase}/verify-email?token=${encodeURIComponent(rawToken)}`;
+
+    Promise.resolve(
+      this.mailService.sendVerificationEmail({
+        to: email,
+        name,
+        verifyUrl,
+      }),
+    ).catch((err: unknown) => {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      this.logger.warn(`Failed to send verification email to ${email}: ${message}`);
+    });
+  }
+
+  async forgotPassword(email: string) {
+    const normalizedEmail = email?.trim().toLowerCase();
+    if (!normalizedEmail) {
+      return { message: FORGOT_PASSWORD_MESSAGE };
+    }
+
+    const user = await this.usersService.findByEmail(normalizedEmail);
+    if (!user || user.isSuspended || user.isDeactivated) {
+      return { message: FORGOT_PASSWORD_MESSAGE };
+    }
+
+    if (user.passwordResetExpiresAt) {
+      const sentAtMs =
+        user.passwordResetExpiresAt.getTime() - PASSWORD_RESET_TTL_MS;
+      if (Date.now() - sentAtMs < PASSWORD_RESET_COOLDOWN_MS) {
+        return { message: FORGOT_PASSWORD_MESSAGE };
+      }
+    }
+
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = this.hashVerificationToken(rawToken);
+    const expiresAt = new Date(Date.now() + PASSWORD_RESET_TTL_MS);
+
+    await this.usersService.setPasswordResetToken(
+      user._id.toString(),
+      tokenHash,
+      expiresAt,
+    );
+
+    this.dispatchPasswordResetEmail(user.email, user.name, rawToken);
+
+    return { message: FORGOT_PASSWORD_MESSAGE };
+  }
+
+  async resetPassword(token: string, newPassword: string) {
+    const trimmed = token?.trim();
+    if (!trimmed) {
+      throw new BadRequestException('Reset link is invalid or has expired.');
+    }
+
+    const tokenHash = this.hashVerificationToken(trimmed);
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    const user = await this.usersService.consumePasswordResetToken(
+      tokenHash,
+      new Date(),
+      passwordHash,
+    );
+
+    if (!user) {
+      throw new BadRequestException('Reset link is invalid or has expired.');
+    }
+
+    return {
+      message: 'Password has been reset successfully.',
+    };
+  }
+
+  private dispatchPasswordResetEmail(
+    email: string,
+    name: string,
+    rawToken: string,
+  ) {
+    if (!this.mailService) {
+      return;
+    }
+
+    const frontendBase = (
+      process.env.FRONTEND_URL?.trim() || 'http://localhost:3000'
+    ).replace(/\/+$/, '');
+    const resetUrl = `${frontendBase}/reset-password?token=${encodeURIComponent(rawToken)}`;
+
+    try {
+      void Promise.resolve(
+        this.mailService.sendPasswordResetEmail({
+          to: email,
+          name,
+          resetUrl,
+          expiresMinutes: PASSWORD_RESET_TTL_MINUTES,
+        }),
+      ).catch((err: unknown) => {
+        const message = err instanceof Error ? err.message : 'Unknown error';
+        this.logger.warn(
+          `Failed to send password reset email to ${email}: ${message}`,
+        );
+      });
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Unknown error';
+      this.logger.warn(
+        `Failed to dispatch password reset email to ${email}: ${message}`,
+      );
     }
   }
 
@@ -199,6 +402,7 @@ export class AuthService {
       phone: user.phone,
       preferredCurrency: user.preferredCurrency,
       mustChangePassword: user.mustChangePassword,
+      emailVerified: user.emailVerified !== false,
     };
   }
   private async generateTokens(user: UserDocument) {
@@ -345,6 +549,7 @@ async updateProfile(
       phone: user.phone,
       preferredCurrency: user.preferredCurrency,
       role: user.role,
+      emailVerified: user.emailVerified !== false,
     },
   };
 }

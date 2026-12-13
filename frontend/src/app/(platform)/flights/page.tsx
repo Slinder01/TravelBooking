@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { FlightsSearchClient } from "@/components/flights/flights-search-client";
 import { fetchAirportsServer } from "@/lib/airports-server";
@@ -18,31 +19,29 @@ function readParam(params: RawSearchParams, key: string): string | undefined {
   return Array.isArray(val) ? val[0] : val;
 }
 
-async function FlightsSearchLoader({
-  searchParams,
-}: {
-  searchParams: Promise<RawSearchParams>;
-}) {
-  const resolved = await searchParams;
-  const hasExplicitSearchParams = Boolean(
-    readParam(resolved, "origin") ||
-      readParam(resolved, "destination") ||
-      readParam(resolved, "departureDate") ||
-      readParam(resolved, "returnDate") ||
-      readParam(resolved, "tripType") ||
-      readParam(resolved, "passengers") ||
-      readParam(resolved, "cabinClass")
-  );
+const EXPLICIT_KEYS = [
+  "origin",
+  "destination",
+  "departureDate",
+  "returnDate",
+  "tripType",
+  "passengers",
+  "adults",
+  "children",
+  "infants",
+  "cabinClass",
+] as const;
 
-  let savedSearch: ReturnType<typeof parseFlightSearchQueryString> = {};
-  if (!hasExplicitSearchParams) {
-    const cookieStore = await cookies();
-    savedSearch = parseFlightSearchQueryString(
-      cookieStore.get(LAST_FLIGHT_SEARCH_COOKIE)?.value
-    );
-  }
+function clampInt(raw: string | number | undefined, min: number, max: number, fallback: number): number {
+  const parsed = Math.floor(Number(raw ?? fallback) || fallback);
+  return Math.min(max, Math.max(min, parsed));
+}
 
+function parseFlightSearchRequest(resolved: RawSearchParams, cookieValue?: string) {
+  const hasExplicit = EXPLICIT_KEYS.some((key) => Boolean(readParam(resolved, key)));
+  const savedSearch = hasExplicit ? {} : parseFlightSearchQueryString(cookieValue);
   const defaults = getDefaultFlightDates(1, 7);
+
   const safeSavedDeparture =
     savedSearch.departureDate && savedSearch.departureDate >= defaults.todayIso
       ? savedSearch.departureDate
@@ -55,57 +54,134 @@ async function FlightsSearchLoader({
 
   const origin = readParam(resolved, "origin") || savedSearch.origin || "CAI";
   const destination = readParam(resolved, "destination") || savedSearch.destination || "DXB";
-  const departureDate = readParam(resolved, "departureDate") || safeSavedDeparture || defaults.departureDate;
+  const departureDate =
+    readParam(resolved, "departureDate") || safeSavedDeparture || defaults.departureDate;
   const tripTypeParam =
     (readParam(resolved, "tripType") as "one-way" | "round-trip" | undefined) ||
     savedSearch.tripType;
   const rawReturnDate = readParam(resolved, "returnDate") || safeSavedReturn || undefined;
   const tripType = tripTypeParam || (rawReturnDate ? "round-trip" : "one-way");
   const returnDate = tripType === "round-trip" ? rawReturnDate : undefined;
-  const passengers = Math.max(
+
+  const adultsParam = readParam(resolved, "adults");
+  const childrenParam = readParam(resolved, "children");
+  const infantsParam = readParam(resolved, "infants");
+  const passengersParam = readParam(resolved, "passengers");
+  const hasTyped = Boolean(adultsParam || childrenParam || infantsParam);
+
+  const adults = clampInt(
+    adultsParam ??
+      (hasTyped ? undefined : passengersParam) ??
+      savedSearch.adults ??
+      savedSearch.passengers,
     1,
-    Number(readParam(resolved, "passengers") || savedSearch.passengers || 1)
+    9,
+    1
   );
+  const childrenCount =
+    hasTyped || savedSearch.children !== undefined
+      ? clampInt(childrenParam ?? savedSearch.children, 0, 9 - adults, 0)
+      : 0;
+  const infants =
+    hasTyped || savedSearch.infants !== undefined
+      ? clampInt(infantsParam ?? savedSearch.infants, 0, adults, 0)
+      : 0;
+  const passengers =
+    hasTyped || savedSearch.adults !== undefined
+      ? Math.min(9, adults + childrenCount)
+      : clampInt(passengersParam || savedSearch.passengers, 1, 9, 1);
+
   const cabinClassParam =
     (readParam(resolved, "cabinClass") as CabinClass) || savedSearch.cabinClass || undefined;
 
-  const [{ outboundFlights, returnFlights }, airports, outboundWeather, returnWeather] =
-    await Promise.all([
-      fetchFlightsForSearch({
-        origin,
-        destination,
-        departureDate,
-        returnDate,
-        tripType,
-        passengers,
-      }),
-      fetchAirportsServer(),
-      fetchRouteWeatherServer(origin, destination, departureDate),
-      returnDate
-        ? fetchRouteWeatherServer(destination, origin, returnDate)
-        : Promise.resolve(null),
-    ]);
-
-  const searchKey = JSON.stringify({
+  return {
     origin,
     destination,
     departureDate,
     returnDate,
     tripType,
     passengers,
+    adults,
+    childrenCount,
+    infants,
     cabinClassParam,
-  });
+  };
+}
+
+function UnavailableSearchState({ resolved }: { resolved: RawSearchParams }) {
+  return (
+    <section className="mx-auto max-w-xl px-6 py-24 text-center" role="alert">
+      <h1 className="text-2xl font-semibold">Flight search is temporarily unavailable</h1>
+      <p className="my-4">We couldn’t check seat availability. Please try again.</p>
+      <form action="/flights" method="get">
+        {Object.entries(resolved).map(([name, value]) => (
+          <input
+            key={name}
+            type="hidden"
+            name={name}
+            value={Array.isArray(value) ? value[0] : value ?? ""}
+          />
+        ))}
+        <button type="submit" className="bg-[var(--ink)] px-6 py-3 text-white">
+          Try again
+        </button>
+      </form>
+    </section>
+  );
+}
+
+async function FlightsSearchLoader({
+  searchParams,
+}: {
+  searchParams: Promise<RawSearchParams>;
+}) {
+  await connection();
+  const resolved = await searchParams;
+  const cookieStore = await cookies();
+  const parsed = parseFlightSearchRequest(
+    resolved,
+    cookieStore.get(LAST_FLIGHT_SEARCH_COOKIE)?.value
+  );
+
+  const [{ outboundFlights, returnFlights, unavailable }, airports, outboundWeather, returnWeather] =
+    await Promise.all([
+      fetchFlightsForSearch({
+        origin: parsed.origin,
+        destination: parsed.destination,
+        departureDate: parsed.departureDate,
+        returnDate: parsed.returnDate,
+        tripType: parsed.tripType,
+        passengers: parsed.passengers,
+        adults: parsed.adults,
+        children: parsed.childrenCount,
+        infants: parsed.infants,
+      }),
+      fetchAirportsServer(),
+      fetchRouteWeatherServer(parsed.origin, parsed.destination, parsed.departureDate),
+      parsed.returnDate
+        ? fetchRouteWeatherServer(parsed.destination, parsed.origin, parsed.returnDate)
+        : Promise.resolve(null),
+    ]);
+
+  if (unavailable) {
+    return <UnavailableSearchState resolved={resolved} />;
+  }
+
+  const searchKey = JSON.stringify(parsed);
 
   return (
     <FlightsSearchClient
       key={searchKey}
-      origin={origin}
-      destination={destination}
-      departureDate={departureDate}
-      returnDate={returnDate}
-      tripType={tripType}
-      passengers={passengers}
-      cabinClassParam={cabinClassParam}
+      origin={parsed.origin}
+      destination={parsed.destination}
+      departureDate={parsed.departureDate}
+      returnDate={parsed.returnDate}
+      tripType={parsed.tripType}
+      passengers={parsed.passengers}
+      adults={parsed.adults}
+      childrenCount={parsed.childrenCount}
+      infants={parsed.infants}
+      cabinClassParam={parsed.cabinClassParam}
       searchKey={searchKey}
       outboundFlights={outboundFlights}
       returnFlights={returnFlights}

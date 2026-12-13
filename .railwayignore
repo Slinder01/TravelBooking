@@ -1,0 +1,17 @@
+/frontend/
+/our_docs/
+/docs/
+/scripts/
+/uploads/
+/node_modules/
+/dist/
+/coverage/
+/test/
+/.git/
+/.github/
+/.agents/
+/.env
+/.env.*
+/*.log
+/*.md
+/*.txt

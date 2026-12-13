@@ -7,8 +7,11 @@ export type HotelSortBy =
 export interface HotelRoom {
   _id: string;
   hotelId: string;
+  roomNumber?: string;
   name?: string;
+  type?: string;
   roomType?: string;
+  beds?: number;
   description?: string;
   maxOccupancy?: number;
   capacity?: number;
@@ -19,10 +22,20 @@ export interface HotelRoom {
   isAvailable?: boolean;
 }
 
+export interface HotelCancellationTier {
+  daysBefore?: number;
+  daysBeforeCheckIn?: number;
+  hoursBefore?: number;
+  refundPercentage: number;
+}
+
 export interface HotelPolicy {
   checkInTime?: string;
   checkOutTime?: string;
   cancellationPolicy?: string;
+  cancellationTiers?: HotelCancellationTier[];
+  freeCancellationHours?: number;
+  refundPercentage?: number;
   freeCancellation?: boolean;
   petPolicy?: string;
   notes?: string;
@@ -40,6 +53,8 @@ export interface HotelItem {
   reviewCount?: number;
   amenities?: string[];
   images?: string[];
+  checkInTime?: string;
+  checkOutTime?: string;
   policies?: HotelPolicy;
   isActive?: boolean;
   startingPrice?: number;

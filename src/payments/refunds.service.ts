@@ -1,7 +1,6 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
-import Stripe from 'stripe';
+import { HydratedDocument, Model, Types } from 'mongoose';
 import { Payment } from './schemas/payment.schema';
 import { Refund } from './schemas/refund.schema';
 import { PaymentsService } from './payments.service';
@@ -10,6 +9,8 @@ import { BOOKING_STATUS } from '../common/booking-status';
 import { UserRole } from '../users/users-role.enum';
 import { FlightBookingsService } from '../flight-bookings/flight-bookings.service';
 import { BookingService } from '../bookings/booking.service';
+import { NotificationsService } from '../notifications/notifications.service';
+import { NotificationType } from '../notifications/schemas/notification.schema';
 
 export interface PolicyTier { hoursBefore: number; refundPercent: number }
 
@@ -23,32 +24,38 @@ export function calculateRefundPercent(policy: PolicyTier[] | undefined, eventDa
 
 @Injectable()
 export class RefundsService {
-  private stripe = new Stripe(process.env.STRIPE_SECRET_KEY || 'sk_test_dummy');
   constructor(
     @InjectModel(Refund.name) private refundModel: Model<Refund>,
     @InjectModel(Payment.name) private paymentModel: Model<Payment>,
     private payments: PaymentsService,
     private readonly flightBookingsService: FlightBookingsService,
     @Optional() private readonly bookingService?: BookingService,
+    @Optional() private readonly notificationsService?: NotificationsService,
   ) {}
 
   /** Teammates call this from POST /flight-bookings/:id/cancel and POST /hotel-bookings/:id/cancel */
   async processCancellation(type: 'flight' | 'hotel', bookingId: string, user: AuthUser) {
     if (type === 'flight') {
       const b = await this.payments.loadOwnedBooking(type, bookingId, user);
-      const payment = await this.paymentModel.findOne({
-        bookingType: 'flight',
-        bookingId: b._id,
-        status: 'succeeded',
-      });
+      const succeededPayments = await this.paymentModel
+        .find({
+          bookingType: 'flight',
+          bookingId: b._id,
+          status: 'succeeded',
+        })
+        .sort({ createdAt: 1, _id: 1 });
+      if (!succeededPayments.length && b.status === BOOKING_STATUS.CONFIRMED) {
+        throw new ConflictException('Payment is still being verified. Please try again shortly.');
+      }
       const cancelResult = await this.flightBookingsService.cancelBooking(
         bookingId,
         { reason: 'Customer requested refund via payment service' },
         { id: user.id, email: user.email, role: user.role as any },
+        b.status,
       );
 
       // Unpaid HELD/PENDING_PAYMENT cancellations have no Payment record; do not create an invalid Refund
-      if (!payment) {
+      if (!succeededPayments.length) {
         return {
           cancelled: true,
           refund: null,
@@ -57,42 +64,69 @@ export class RefundsService {
         };
       }
 
+      const primaryPayment = succeededPayments[0];
       const amount = cancelResult.refundAmount;
-      const currency = String(payment.currency || 'USD').toUpperCase();
+      const currency = String(primaryPayment.currency || 'EGP').toUpperCase();
+      const totalBookingPrice = Number(
+        (cancelResult.booking as { priceBreakdown?: { totalPrice?: number } })?.priceBreakdown
+          ?.totalPrice ?? 0,
+      );
+      const totalPaid = succeededPayments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+      const denom = totalBookingPrice > 0 ? totalBookingPrice : totalPaid;
       const refundPercent =
         amount <= 0
           ? 0
-          : payment.amount > 0
-            ? Math.min(100, Math.round((amount / payment.amount) * 100))
+          : denom > 0
+            ? Math.min(100, Math.round((amount / denom) * 100))
             : cancelResult.policyApplied.refundPercentage;
 
-      const refund = await this.refundModel.create({
-        paymentId: payment._id,
-        bookingId: b._id,
-        bookingType: type,
-        userId: b.userId,
+      if (amount <= 0) {
+        const refund = await this.refundModel.create({
+          paymentId: primaryPayment._id,
+          bookingId: b._id,
+          bookingType: type,
+          userId: b.userId,
+          amount: 0,
+          currency,
+          refundPercent: 0,
+          status: 'not_applicable',
+          policyApplied: cancelResult.policyApplied,
+        });
+        return refund;
+      }
+
+      const refunds = await this.payments.issueMultiPaymentRefund({
+        bookingType: 'flight',
+        bookingId: String(b._id),
+        userId: String(b.userId),
         amount,
         currency,
         refundPercent,
-        status: amount > 0 ? 'pending' : 'not_applicable',
-        policyApplied: cancelResult.policyApplied,
+        policyApplied: cancelResult.policyApplied as Record<string, unknown>,
+        idempotencyScope: `flight-cancel-${String(b._id)}`,
       });
 
-      if (amount > 0 && payment.stripePaymentIntentId) {
-        try {
-          const zero = ['JPY', 'KRW', 'VND', 'CLP'].includes(currency);
-          const r = await this.stripe.refunds.create({
-            payment_intent: payment.stripePaymentIntentId,
-            amount: zero ? Math.round(amount) : Math.round(amount * 100),
-          });
-          refund.stripeRefundId = r.id;
-          refund.status = r.status === 'failed' ? 'failed' : 'succeeded';
-        } catch {
-          refund.status = 'failed';
-        }
-        await refund.save();
+      if (!refunds.length) {
+        return this.refundModel.create({
+          paymentId: primaryPayment._id,
+          bookingId: b._id,
+          bookingType: type,
+          userId: b.userId,
+          amount: 0,
+          currency,
+          refundPercent: 0,
+          status: 'not_applicable',
+          policyApplied: cancelResult.policyApplied,
+        });
       }
-      return refund;
+
+      const aggregateStatus = refunds.some((r) => r.status === 'failed')
+        ? 'failed'
+        : refunds.some((r) => r.status === 'pending')
+          ? 'pending'
+          : 'succeeded';
+      await this.notifyRefund(b.userId, type, String(b._id), amount, currency, aggregateStatus);
+      return refunds[0];
     }
 
     // ---------- hotel ----------
@@ -109,13 +143,12 @@ export class RefundsService {
     const payment = await this.paymentModel.findOne({
       bookingType: 'hotel',
       bookingId: b._id,
+      ...(b.paymentId && { _id: b.paymentId }),
       status: 'succeeded',
     });
 
-    // Unpaid reservation: release inventory only, nothing to refund (mirrors the flight branch).
     if (!payment) {
-      const booking = await this.cancelHotelBooking(b, bookingId, user);
-      return { cancelled: true, refund: null, refundAmount: 0, booking };
+      throw new ConflictException('Payment is still being verified. Please try again shortly.');
     }
 
     // Policy at booking time; fall back to the snapshot stored when the user accepted it (PAY-02).
@@ -130,43 +163,43 @@ export class RefundsService {
     const amount = Math.round(payment.amount * percent) / 100;
     const currency = String(payment.currency || 'USD').toUpperCase();
 
-    // Cancel first: if the cancellation fails (e.g. concurrent cancel), no money is refunded.
-    await this.cancelHotelBooking(b, bookingId, user);
-
-    const refund = await this.refundModel.create({
-      paymentId: payment._id, bookingId: b._id, bookingType: type, userId: b.userId,
-      amount, currency, refundPercent: percent,
-      status: amount > 0 ? 'pending' : 'not_applicable',
-      policyApplied: policy ? { tiers: policy } : { reason: 'No cancellation policy recorded; non-refundable' },
+    if (!this.bookingService) throw new ConflictException('Reservation service unavailable');
+    let refund!: HydratedDocument<Refund>;
+    await this.bookingService.cancelBooking(bookingId, user.id, async session => {
+      [refund] = await this.refundModel.create([{
+        paymentId: payment._id, bookingId: b._id, bookingType: type, userId: b.userId,
+        amount, currency, refundPercent: percent,
+        status: amount > 0 ? 'pending' : 'not_applicable',
+        policyApplied: policy ? { tiers: policy } : { reason: 'No cancellation policy recorded; non-refundable' },
+      }], { session });
     });
 
-    if (amount > 0) {
-      try {
-        const zero = ['JPY', 'KRW', 'VND', 'CLP'].includes(currency);
-        const r = await this.stripe.refunds.create({
-          payment_intent: payment.stripePaymentIntentId,
-          amount: zero ? Math.round(amount) : Math.round(amount * 100),
-        });
-        refund.stripeRefundId = r.id;
-        refund.status = r.status === 'failed' ? 'failed' : 'succeeded';
-      } catch {
-        refund.status = 'failed';
-      }
-      await refund.save();
-    }
+    await this.payments.settleTravelerRefund(refund, payment);
+    await this.notifyRefund(b.userId, type, String(b._id), amount, currency, refund.status);
     return refund;
   }
 
-  /** Delegates to BookingService so RoomAvailability nights are restored; falls back to a status update. */
-  private async cancelHotelBooking(b: any, bookingId: string, user: AuthUser) {
-    if (this.bookingService) return this.bookingService.cancelBooking(bookingId, user.id);
-    const res = await this.payments.bookingModel('hotel').findOneAndUpdate(
-      { _id: b._id, status: b.status },
-      { status: 'cancelled' },
-      { new: true },
-    );
-    if (!res) throw new BadRequestException('Booking was modified concurrently, please retry');
-    return res;
+  private async notifyRefund(
+    userId: unknown,
+    type: 'flight' | 'hotel',
+    bookingId: string,
+    amount: number,
+    currency: string,
+    status: string,
+  ): Promise<void> {
+    if (!this.notificationsService || !userId || amount <= 0) {
+      return;
+    }
+    const label = type === 'flight' ? 'Flight' : 'Hotel';
+    await this.notificationsService.createNotification({
+      userId: String(userId),
+      type: NotificationType.CANCELLATION_REFUND,
+      title: `${label} booking cancelled & refund ${status}`,
+      message: `Your refund of ${amount} ${currency} is currently ${status}.`,
+      entityType: type === 'flight' ? 'flight_booking' : 'hotel_booking',
+      entityId: bookingId,
+      linkUrl: type === 'flight' ? `/bookings/flights/${bookingId}` : `/hotel-bookings/${bookingId}`,
+    });
   }
 
   async get(id: string, user: AuthUser) {

@@ -1,12 +1,16 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 import { FlightDetail } from "@/types/flights";
 import { CABIN_LABELS } from "@/lib/flights";
 import { cancelFlight, updateFlightSchedule } from "@/lib/moderator-airline-api";
-import { useDialogLenisLock } from "@/lib/use-dialog-lenis-lock";
+import { EditorialDateTimePicker } from "@/components/ui/editorial-time-picker";
+import { EditorialConfirmDialog, EditorialModal } from "@/components/ui/micro-interactions";
 import { AirplaneIcon, ClockIcon, UsersIcon } from "@/components/ui/icons";
+import { PaginationControls } from "@/components/ui/pagination-controls";
+
+const INVENTORY_PAGE_SIZE = 10;
 
 interface FlightInventoryTableProps {
   flights: FlightDetail[];
@@ -29,37 +33,46 @@ export function FlightInventoryTable({
   onViewManifest,
 }: FlightInventoryTableProps) {
   const [filter, setFilter] = useState<string>("All");
+  const [currentPage, setCurrentPage] = useState(1);
   const [activeFlight, setActiveFlight] = useState<FlightDetail | null>(null);
 
   // Reschedule Dialog State
-  const rescheduleDialogRef = useRef<HTMLDialogElement>(null);
+  const [isRescheduleOpen, setIsRescheduleOpen] = useState(false);
   const [reschedDep, setReschedDep] = useState("");
   const [reschedArr, setReschedArr] = useState("");
   const [isRescheduling, setIsRescheduling] = useState(false);
 
   // Cancel Dialog State
-  const cancelDialogRef = useRef<HTMLDialogElement>(null);
+  const [isCancelOpen, setIsCancelOpen] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
-
-  useDialogLenisLock(rescheduleDialogRef);
-  useDialogLenisLock(cancelDialogRef);
 
   const filteredFlights = flights.filter((f) => {
     if (filter === "All") return true;
     return f.status === filter;
   });
 
+  const totalPages = Math.max(1, Math.ceil(filteredFlights.length / INVENTORY_PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedFlights = filteredFlights.slice(
+    (safePage - 1) * INVENTORY_PAGE_SIZE,
+    safePage * INVENTORY_PAGE_SIZE
+  );
+
   const handleOpenReschedule = (flight: FlightDetail) => {
     setActiveFlight(flight);
     const arrDate = flight.arrivalDateLocal || flight.departureDateLocal;
     setReschedDep(flight.departureDateLocal && flight.departureTimeLocal ? `${flight.departureDateLocal}T${flight.departureTimeLocal.slice(0, 5)}` : "");
     setReschedArr(arrDate && flight.arrivalTimeLocal ? `${arrDate}T${flight.arrivalTimeLocal.slice(0, 5)}` : "");
-    rescheduleDialogRef.current?.showModal();
+    setIsRescheduleOpen(true);
   };
 
   const handleConfirmReschedule = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeFlight) return;
+    if (!reschedDep || !reschedArr) {
+      toast.error("Please select both departure and arrival date and time");
+      return;
+    }
     setIsRescheduling(true);
     const res = await updateFlightSchedule(activeFlight._id, {
       departureTimeLocal: normalizeLocalTime(reschedDep),
@@ -69,7 +82,7 @@ export function FlightInventoryTable({
     if (res.success && res.flight) {
       toast.success(`Flight ${activeFlight.flightNumber} rescheduled`);
       onFlightsUpdated(flights.map((f) => (f._id === activeFlight._id ? res.flight! : f)));
-      rescheduleDialogRef.current?.close();
+      setIsRescheduleOpen(false);
     } else {
       toast.error(res.error || "Failed to reschedule flight");
     }
@@ -77,7 +90,7 @@ export function FlightInventoryTable({
 
   const handleOpenCancel = (flight: FlightDetail) => {
     setActiveFlight(flight);
-    cancelDialogRef.current?.showModal();
+    setIsCancelOpen(true);
   };
 
   const handleConfirmCancel = async () => {
@@ -88,7 +101,7 @@ export function FlightInventoryTable({
     if (res.success && res.flight) {
       toast.success(`Flight ${activeFlight.flightNumber} cancelled`);
       onFlightsUpdated(flights.map((f) => (f._id === activeFlight._id ? res.flight! : f)));
-      cancelDialogRef.current?.close();
+      setIsCancelOpen(false);
     } else {
       toast.error(res.error || "Failed to cancel flight");
     }
@@ -107,7 +120,10 @@ export function FlightInventoryTable({
             <button
               key={s}
               type="button"
-              onClick={() => setFilter(s)}
+              onClick={() => {
+                setFilter(s);
+                setCurrentPage(1);
+              }}
               className={`px-3 py-1 text-xs font-semibold rounded-full transition-colors ${filter === s ? "bg-[var(--ink)] text-white" : "bg-[var(--panel-gray)] text-[var(--muted)] hover:text-[var(--ink)]"}`}
             >
               {s}
@@ -123,7 +139,7 @@ export function FlightInventoryTable({
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredFlights.map((f) => {
+          {paginatedFlights.map((f) => {
             const isSched = f.status === "Scheduled";
             return (
               <div key={f._id} className="p-4 sm:p-5 rounded-none rounded-br-[18px] border border-[var(--rule)] bg-white space-y-4">
@@ -160,7 +176,7 @@ export function FlightInventoryTable({
                   <div className="flex flex-wrap items-center gap-1.5">
                     {f.cabins.map((c) => (
                       <span key={c.cabinClass} className="px-2 py-0.5 text-[10px] font-medium bg-[var(--panel-gray)] text-[var(--ink)] rounded-none tabular-nums">
-                        {CABIN_LABELS[c.cabinClass] || c.cabinClass}: {c.availableSeats}/{c.seatCount} (${c.price})
+                        {CABIN_LABELS[c.cabinClass] || c.cabinClass}: {c.availableSeats}/{c.seatCount} (EGP {c.price.toLocaleString()})
                       </span>
                     ))}
                   </div>
@@ -168,46 +184,70 @@ export function FlightInventoryTable({
               </div>
             );
           })}
+
+          <PaginationControls
+            currentPage={safePage}
+            totalPages={totalPages}
+            totalItems={filteredFlights.length}
+            pageSize={INVENTORY_PAGE_SIZE}
+            itemLabel="flights"
+            onPageChange={setCurrentPage}
+          />
         </div>
       )}
 
       {/* Reschedule Flight Dialog */}
-      <dialog ref={rescheduleDialogRef} aria-labelledby="reschedule-dialog-title" data-lenis-prevent className="backdrop:bg-black/60 p-0 border border-[var(--ink)] rounded-none rounded-br-[25px] bg-white max-w-md w-full m-auto">
-        <form onSubmit={handleConfirmReschedule} className="p-6 sm:p-8 space-y-4">
-          <h2 id="reschedule-dialog-title" className="text-base font-bold text-[var(--ink)]">Reschedule Flight — {activeFlight?.flightNumber}</h2>
-          <p className="text-xs text-[var(--muted)]">Adjust scheduled departure and arrival local times. Recalculates UTC timetable automatically.</p>
+      <EditorialModal
+        isOpen={isRescheduleOpen}
+        title={`Reschedule Flight — ${activeFlight?.flightNumber ?? ""}`}
+        subtitle="Adjust scheduled departure and arrival local times. Recalculates UTC timetable automatically."
+        maxWidthClass="max-w-lg"
+        busy={isRescheduling}
+        onClose={() => setIsRescheduleOpen(false)}
+      >
+        <form onSubmit={handleConfirmReschedule} className="space-y-4">
           <div>
             <label htmlFor="resched-dep-time" className="block text-xs font-semibold text-[var(--muted)] mb-1">New Departure Date &amp; Time</label>
-            <input id="resched-dep-time" type="datetime-local" required value={reschedDep} onChange={(e) => setReschedDep(e.target.value)} className="w-full h-10 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold" />
+            <EditorialDateTimePicker
+              id="resched-dep-time"
+              label="New Departure Date & Time"
+              value={reschedDep}
+              onChange={setReschedDep}
+              disabled={isRescheduling}
+            />
           </div>
           <div>
             <label htmlFor="resched-arr-time" className="block text-xs font-semibold text-[var(--muted)] mb-1">New Arrival Date &amp; Time</label>
-            <input id="resched-arr-time" type="datetime-local" required value={reschedArr} onChange={(e) => setReschedArr(e.target.value)} className="w-full h-10 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold" />
+            <EditorialDateTimePicker
+              id="resched-arr-time"
+              label="New Arrival Date & Time"
+              value={reschedArr}
+              onChange={setReschedArr}
+              disabled={isRescheduling}
+            />
           </div>
           <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--rule)]">
-            <button type="button" onClick={() => rescheduleDialogRef.current?.close()} className="px-4 py-2 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)]">Cancel</button>
-            <button type="submit" disabled={isRescheduling} className="px-6 py-2 bg-[var(--ink)] text-white text-xs font-semibold rounded-full hover:bg-[var(--ink-hover)] transition-colors disabled:opacity-50">
+            <button type="button" disabled={isRescheduling} onClick={() => setIsRescheduleOpen(false)} className="px-4 py-2 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] cursor-pointer disabled:opacity-50">Cancel</button>
+            <button type="submit" disabled={isRescheduling} className="px-6 py-2 bg-[var(--ink)] text-white text-xs font-semibold rounded-full hover:bg-[var(--ink-hover)] transition-colors disabled:opacity-50 cursor-pointer">
               {isRescheduling ? "Rescheduling..." : "Save New Schedule"}
             </button>
           </div>
         </form>
-      </dialog>
+      </EditorialModal>
 
       {/* Cancel Flight Confirmation Dialog */}
-      <dialog ref={cancelDialogRef} aria-labelledby="cancel-flight-title" data-lenis-prevent className="backdrop:bg-black/60 p-0 border border-[var(--ink)] rounded-none rounded-br-[25px] bg-white max-w-md w-full m-auto">
-        <div className="p-6 sm:p-8 space-y-4">
-          <h2 id="cancel-flight-title" className="text-base font-bold text-[var(--status-alert)]">Cancel Flight — {activeFlight?.flightNumber}</h2>
-          <p className="text-xs text-[var(--muted)] leading-relaxed">
-            Are you sure you want to cancel this scheduled service? Cancelling will prevent any further reservations and mark the flight as permanently Cancelled.
-          </p>
-          <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--rule)]">
-            <button type="button" onClick={() => cancelDialogRef.current?.close()} className="px-4 py-2 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)]">Keep Scheduled</button>
-            <button type="button" disabled={isCancelling} onClick={handleConfirmCancel} className="px-6 py-2 bg-[var(--status-alert)] text-white text-xs font-semibold rounded-full hover:opacity-90 transition-opacity disabled:opacity-50">
-              {isCancelling ? "Cancelling..." : "Confirm Flight Cancellation"}
-            </button>
-          </div>
-        </div>
-      </dialog>
+      <EditorialConfirmDialog
+        isOpen={isCancelOpen}
+        title={`Cancel Flight — ${activeFlight?.flightNumber ?? ""}`}
+        description="Are you sure you want to cancel this scheduled service? Cancelling will prevent any further reservations and mark the flight as permanently Cancelled."
+        confirmLabel="Confirm Flight Cancellation"
+        busyLabel="Cancelling..."
+        cancelLabel="Keep Scheduled"
+        tone="danger"
+        busy={isCancelling}
+        onClose={() => setIsCancelOpen(false)}
+        onConfirm={handleConfirmCancel}
+      />
     </div>
   );
 }

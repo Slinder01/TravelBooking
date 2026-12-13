@@ -74,15 +74,15 @@ export class AirportsService {
 
   async seedDefaults(): Promise<{ message: string; count: number; inserted: number }> {
     const defaultAirports: CreateAirportDto[] = [
-      { iataCode: 'CAI', name: 'Cairo International Airport', city: 'Cairo', cityId: 'cai', country: 'Egypt', countryCode: 'EG', timeZone: 'Africa/Cairo' },
-      { iataCode: 'DXB', name: 'Dubai International Airport', city: 'Dubai', cityId: 'dxb', country: 'United Arab Emirates', countryCode: 'AE', timeZone: 'Asia/Dubai' },
-      { iataCode: 'LHR', name: 'London Heathrow Airport', city: 'London', cityId: 'lon', country: 'United Kingdom', countryCode: 'GB', timeZone: 'Europe/London' },
-      { iataCode: 'JFK', name: 'John F. Kennedy International Airport', city: 'New York', cityId: 'nyc', country: 'United States', countryCode: 'US', timeZone: 'America/New_York' },
-      { iataCode: 'CDG', name: 'Charles de Gaulle Airport', city: 'Paris', cityId: 'par', country: 'France', countryCode: 'FR', timeZone: 'Europe/Paris' },
-      { iataCode: 'HND', name: 'Tokyo Haneda Airport', city: 'Tokyo', cityId: 'tyo', country: 'Japan', countryCode: 'JP', timeZone: 'Asia/Tokyo' },
-      { iataCode: 'RUH', name: 'King Khalid International Airport', city: 'Riyadh', cityId: 'ruh', country: 'Saudi Arabia', countryCode: 'SA', timeZone: 'Asia/Riyadh' },
-      { iataCode: 'FRA', name: 'Frankfurt Airport', city: 'Frankfurt', cityId: 'fra', country: 'Germany', countryCode: 'DE', timeZone: 'Europe/Berlin' },
-      { iataCode: 'BER', name: 'Berlin Brandenburg Airport', city: 'Berlin', cityId: 'ber', country: 'Germany', countryCode: 'DE', timeZone: 'Europe/Berlin' },
+      { iataCode: 'CAI', name: 'Cairo International Airport', city: 'Cairo', cityId: 'cairo', country: 'Egypt', countryCode: 'EG', timeZone: 'Africa/Cairo' },
+      { iataCode: 'DXB', name: 'Dubai International Airport', city: 'Dubai', cityId: 'dubai', country: 'United Arab Emirates', countryCode: 'AE', timeZone: 'Asia/Dubai' },
+      { iataCode: 'LHR', name: 'Heathrow Airport', city: 'London', cityId: 'london', country: 'United Kingdom', countryCode: 'GB', timeZone: 'Europe/London' },
+      { iataCode: 'JFK', name: 'John F. Kennedy International Airport', city: 'New York', cityId: 'new_york', country: 'United States', countryCode: 'US', timeZone: 'America/New_York' },
+      { iataCode: 'CDG', name: 'Charles de Gaulle Airport', city: 'Paris', cityId: 'paris', country: 'France', countryCode: 'FR', timeZone: 'Europe/Paris' },
+      { iataCode: 'HND', name: 'Haneda Airport', city: 'Tokyo', cityId: 'tokyo', country: 'Japan', countryCode: 'JP', timeZone: 'Asia/Tokyo' },
+      { iataCode: 'RUH', name: 'King Khalid International Airport', city: 'Riyadh', cityId: 'riyadh', country: 'Saudi Arabia', countryCode: 'SA', timeZone: 'Asia/Riyadh' },
+      { iataCode: 'FRA', name: 'Frankfurt Airport', city: 'Frankfurt', cityId: 'frankfurt', country: 'Germany', countryCode: 'DE', timeZone: 'Europe/Berlin' },
+      { iataCode: 'LXR', name: 'Luxor Airport', city: 'Luxor', cityId: 'luxor', country: 'Egypt', countryCode: 'EG', timeZone: 'Africa/Cairo' },
     ];
 
     const operations = defaultAirports.map((airport) => ({

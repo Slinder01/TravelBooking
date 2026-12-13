@@ -24,13 +24,17 @@ function matchesDepartureSlot(
 export function filterFlights(
   flights: Flight[],
   filters: FilterState,
+  effectiveMinPrice: number,
   effectiveMaxPrice: number
 ): Flight[] {
   const selectedAirlinesSet = new Set(filters.selectedAirlines);
   const selectedCabinsSet = new Set(filters.selectedCabins);
 
   return flights.filter((flight) => {
-    if (flight.cheapestPrice && flight.cheapestPrice > effectiveMaxPrice) return false;
+    if (flight.cheapestPrice !== undefined) {
+      if (flight.cheapestPrice < effectiveMinPrice) return false;
+      if (flight.cheapestPrice > effectiveMaxPrice) return false;
+    }
 
     if (selectedAirlinesSet.size > 0) {
       const matchesAirline =

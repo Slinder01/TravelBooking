@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayNotEmpty,
+  ArrayUnique,
   IsArray,
   IsDateString,
   IsEnum,
@@ -21,9 +23,19 @@ import { BUDGET_CATEGORIES } from '../schemas/itinerary.schema';
 import { CabinClass } from '../../flights/schemas/flight.schema';
 import { FlightSortBy } from '../../flights/dtos/search-flights.dto';
 
+const destinations = [
+  'Egypt', 'United Arab Emirates', 'United Kingdom', 'United States',
+  'France', 'Germany', 'Japan', 'Saudi Arabia',
+];
+
 export class CreateItineraryDto {
-  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(120) title: string;
-  @ApiProperty() @IsString() @IsNotEmpty() country: string;
+  @ApiProperty() @IsString() @IsNotEmpty() @MaxLength(100)
+  @Transform(({ value }) => typeof value === 'string' ? value.trim() : value) title: string;
+  @ApiPropertyOptional({ enum: destinations }) @IsOptional() @IsString() @IsIn(destinations)
+  country?: string;
+  @ApiPropertyOptional({ enum: destinations, isArray: true })
+  @IsOptional() @IsArray() @ArrayNotEmpty() @ArrayUnique() @IsIn(destinations, { each: true })
+  countries?: string[];
   @ApiProperty() @IsDateString() startDate: string;
   @ApiPropertyOptional({ enum: ['public', 'private'] }) @IsOptional() @IsIn(['public', 'private']) visibility?: string;
 }
@@ -37,16 +49,20 @@ export class ListItinerariesQueryDto {
   @Min(1)
   page?: number = 1;
 
-  @ApiPropertyOptional({ default: 10, minimum: 1, maximum: 50 })
+  @ApiPropertyOptional({ default: 10, minimum: 1, maximum: 10 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
-  @Max(50)
+  @Max(10)
   limit?: number = 10;
 }
 
 export class PublicSearchItinerariesDto extends ListItinerariesQueryDto {
+  @ApiPropertyOptional() @IsOptional() @IsString() city?: string;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(60) minDays?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(60) maxDays?: number;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
@@ -122,6 +138,8 @@ export class ItineraryHotelSearchDto {
 
 /** ITN-26: flight search between consecutive itinerary cities. Route and dates come from the itinerary days. */
 export class ItineraryFlightSearchDto {
+  @ApiPropertyOptional() @IsOptional() @Matches(/^[A-Za-z]{3}$/) origin?: string;
+  @ApiPropertyOptional() @IsOptional() @IsIn(['one-way', 'round-trip']) tripType?: 'one-way' | 'round-trip';
   @ApiPropertyOptional({ example: 1, default: 1 })
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(9) passengers?: number;
 

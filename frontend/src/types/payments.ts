@@ -1,5 +1,5 @@
 export type BookingType = "flight" | "hotel";
-export type PaymentStatus = "pending" | "processing" | "succeeded" | "failed" | "refunded";
+export type PaymentStatus = "pending" | "processing" | "succeeded" | "failed" | "refund_pending" | "refund_failed" | "refunded";
 export type RefundStatus = "pending" | "succeeded" | "failed" | "not_applicable";
 
 export interface PaymentRecord {

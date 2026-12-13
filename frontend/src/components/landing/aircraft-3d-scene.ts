@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { wordmarkPaths } from "../ui/wordmark-paths";
+import type { NubisVolumetricCloudSystem } from "./hero-nubis-clouds";
 
 export interface AircraftLayout {
   camZ: number;
@@ -20,6 +22,8 @@ export interface NavStrobeSprite {
 }
 
 export interface AircraftPreparedRig {
+  paintMask: THREE.CanvasTexture;
+  flex: (lift: number) => void;
   effectsGroup: THREE.Group;
   contrailUniforms: {
     u_time: { value: number };
@@ -100,26 +104,28 @@ export function createMorningSkyEnvironment(renderer: THREE.WebGLRenderer): {
 }
 
 /**
- * Elevated air-to-air chase camera layout (fov = 29).
+ * Elevated air-to-air chase camera layout (27.5 degrees on desktop, 29 in portrait).
  * Seats the A350 cleanly in the morning sky corridor with comfortable margin during 3D orbit & turbulence.
  */
 export function computeResponsiveLayout(w: number, h: number): AircraftLayout {
   const aspect = w / Math.max(h, 1);
 
   if (aspect >= 1.85) {
-    return { camZ: 56.5, camY: 5.5, basePosX: -4.2, basePosY: 3.1 };
+    return { camZ: 56.5, camY: 6.1, basePosX: -4.65, basePosY: 4.15 };
   }
 
   if (aspect >= 1.15) {
     const t = THREE.MathUtils.clamp((aspect - 1.15) / 0.7, 0, 1);
     const camZ = THREE.MathUtils.lerp(67.5, 56.5, t);
-    const basePosX = THREE.MathUtils.lerp(-3.6, -4.2, t);
-    const basePosY = THREE.MathUtils.lerp(3.3, 3.1, t);
-    return { camZ, camY: 5.5, basePosX, basePosY };
+    const basePosX = THREE.MathUtils.lerp(-3.6, -4.65, t);
+    const basePosY = THREE.MathUtils.lerp(3.3, 4.15, THREE.MathUtils.smoothstep(t, 0, 0.62));
+    return { camZ, camY: 5.4 + 0.7 * t, basePosX, basePosY };
   }
 
   // Portrait / tablet & mobile viewports
-  const camZ = THREE.MathUtils.clamp(68.5 * (0.88 / Math.max(aspect, 0.34)), 68.5, 174.0);
+  // Reserve horizontal clearance for the nose at the edge of a tablet orbit.
+  const framingWidth = THREE.MathUtils.lerp(0.88, 1.15, THREE.MathUtils.smoothstep(aspect, 0.4, 0.78));
+  const camZ = THREE.MathUtils.clamp(67.5 * framingWidth / Math.max(aspect, 0.34), 67.5, 174.0);
   const t = THREE.MathUtils.clamp((aspect - 0.36) / 0.79, 0, 1);
   const basePosX = THREE.MathUtils.lerp(-4.2, -3.6, t);
   const basePosY = THREE.MathUtils.lerp(10.8, 3.3, t);
@@ -285,7 +291,55 @@ function createVaporRibbon(
   return group;
 }
 
+type Weather = NubisVolumetricCloudSystem["weather"];
+
+function makePaintMask() {
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024;
+  canvas.height = 456;
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(canvas.width / 2124, canvas.height / 945);
+  ctx.fillStyle = "white";
+  for (const path of wordmarkPaths) ctx.fill(new Path2D(path), "evenodd");
+  const mask = new THREE.CanvasTexture(canvas);
+  mask.anisotropy = 8;
+  return mask;
+}
+
+// Coordinates in the GLB skin primitives run aft (+X), up (+Y), and across (+Z).
+// Project each side independently to keep the lettering readable from both sides.
+const paintGLSL = `
+  varying vec3 vSkin;
+  uniform sampler2D uPaint;
+  float wordmark(vec2 center, float width) {
+    vec2 uv = (vSkin.xy - center) / vec2(width, width * 0.445);
+    uv.x *= sign(vSkin.z);
+    uv += 0.5;
+    float mask = texture2D(uPaint, uv).a;
+    return mask * step(0.0, min(uv.x, uv.y)) * step(max(uv.x, uv.y), 1.0);
+  }
+  vec3 paintAirframe(vec3 base) {
+    vec3 navy = vec3(0.004, 0.018, 0.041);
+    vec3 bronze = vec3(0.59, 0.32, 0.125);
+    float span = abs(vSkin.z);
+    float fin = smoothstep(4.2, 4.5, vSkin.y) * step(52.0, vSkin.x);
+    float nacelle = step(11.9, span) * step(span, 12.5) * step(vSkin.y, -0.1)
+                  * step(22.3, vSkin.x) * step(vSkin.x, 26.0);
+    float side = smoothstep(1.0, 2.0, span) * (1.0 - smoothstep(3.1, 3.5, span));
+    float stripe = abs(vSkin.y - (0.65 + 0.0015 * pow(max(vSkin.x - 28.0, 0.0), 2.0)));
+    float aa = max(fwidth(stripe), 0.01);
+    float trim = 1.0 - smoothstep(0.04, 0.04 + aa, stripe);
+    base = mix(base, bronze, trim * side * smoothstep(2.8, 6.0, vSkin.x));
+    base = mix(base, navy, max(fin, smoothstep(29.6, 29.9, span)));
+    base = mix(base, navy, wordmark(vec2(12.1 + 0.51 * (vSkin.y - 3.36), 3.36), 4.15) * side);
+    base = mix(base, navy, wordmark(vec2(24.12, -1.38), 2.4) * nacelle);
+    return mix(base, vec3(1.0), fin * wordmark(vec2(62.0 + 0.43 * (vSkin.y - 8.3), 8.3), 4.0));
+  }
+`;
+
 interface SharedAircraftMaterials {
+  weather: Weather;
+  paintMask: THREE.CanvasTexture;
   glass: THREE.MeshPhysicalMaterial;
   chrome: THREE.MeshPhysicalMaterial;
   fanUntextured: THREE.MeshStandardMaterial;
@@ -293,9 +347,44 @@ interface SharedAircraftMaterials {
   livery: Map<THREE.Texture | null, THREE.MeshPhysicalMaterial>;
 }
 
-function applyGraphiteFresnelRim(mat: THREE.MeshPhysicalMaterial, strength: number): void {
+function finishSurface(mat: THREE.MeshPhysicalMaterial, strength: number, weather: Weather, mask?: THREE.CanvasTexture): void {
   mat.customProgramCacheKey = () => `voya-graphite-rim-${strength}`;
   mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uWeather = { value: weather.map };
+    shader.uniforms.uWind = { value: weather.wind };
+    shader.uniforms.uFlightTime = weather.time;
+    if (mask) {
+      shader.uniforms.uPaint = { value: mask };
+      shader.vertexShader = "varying vec3 vSkin;\n" + shader.vertexShader.replace(
+        "#include <begin_vertex>", "#include <begin_vertex>\n vSkin = position;"
+      );
+      shader.fragmentShader = paintGLSL + shader.fragmentShader
+        .replace("#include <map_fragment>", `#include <map_fragment>
+          diffuseColor.rgb = paintAirframe(diffuseColor.rgb);`)
+        .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
+          roughnessFactor += 0.018 * sin(vSkin.x * 4.7 + vSkin.y * 1.8);
+          float intake = step(7.8, abs(vSkin.z)) * step(abs(vSkin.z), 12.1)
+                       * step(vSkin.y, 0.15) * step(22.0, vSkin.x) * step(vSkin.x, 22.62);
+          roughnessFactor = mix(roughnessFactor, 0.19, intake);`)
+        .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
+          metalnessFactor = mix(metalnessFactor, 0.84, intake);`);
+    }
+    // Project the reflection vector onto the same wind-advected weather map as the cloud march.
+    shader.fragmentShader = `
+      uniform sampler2D uWeather;
+      uniform vec3 uWind;
+      uniform float uFlightTime;
+    ` + shader.fragmentShader.replace("#include <opaque_fragment>", `
+      vec3 reflected = reflect(-normalize(vViewPosition), normal) * mat3(viewMatrix);
+      vec3 worldPoint = cameraPosition - vViewPosition * mat3(viewMatrix);
+      float dist = clamp((worldPoint.y + 12.0) / max(-reflected.y, 0.1), 0.0, 145.0);
+      vec2 uvSky = (worldPoint.xz + reflected.xz * dist + uWind.xz * uFlightTime) * 0.0036 + vec2(0.14, 0.38);
+      float bank = smoothstep(0.24, 0.69, texture2D(uWeather, uvSky).r);
+      float grazing = pow(1.0 - clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0), 3.0);
+      outgoingLight += vec3(0.82, 0.91, 1.0) * bank * smoothstep(0.0, 0.26, -reflected.y)
+                     * (0.025 + 0.24 * grazing) * (1.0 - roughnessFactor);
+      #include <opaque_fragment>
+    `);
     shader.fragmentShader = shader.fragmentShader.replace(
       "#include <tonemapping_fragment>",
       `
@@ -309,7 +398,7 @@ function applyGraphiteFresnelRim(mat: THREE.MeshPhysicalMaterial, strength: numb
   };
 }
 
-function createMaterialCache(): SharedAircraftMaterials {
+function createMaterialCache(weather: Weather, paintMask: THREE.CanvasTexture): SharedAircraftMaterials {
   const chrome = new THREE.MeshPhysicalMaterial({
     color: 0xf4f7fb,
     metalness: 0.94,
@@ -319,21 +408,22 @@ function createMaterialCache(): SharedAircraftMaterials {
     envMapIntensity: 1.38,
     side: THREE.FrontSide,
   });
-  applyGraphiteFresnelRim(chrome, 0.55);
+  finishSurface(chrome, 0.55, weather);
+  const glass = new THREE.MeshPhysicalMaterial({
+    color: 0x061323,
+    metalness: 0.28,
+    roughness: 0.105,
+    clearcoat: 0.94,
+    clearcoatRoughness: 0.065,
+    reflectivity: 0.66,
+    envMapIntensity: 0.62,
+  });
+  finishSurface(glass, 0.32, weather);
 
   return {
-    glass: new THREE.MeshPhysicalMaterial({
-      color: 0x050b16,
-      metalness: 0.94,
-      roughness: 0.05,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      reflectivity: 1.0,
-      envMapIntensity: 1.45,
-      transparent: true,
-      opacity: 0.96,
-      side: THREE.FrontSide,
-    }),
+    weather,
+    paintMask,
+    glass,
     chrome,
     fanUntextured: new THREE.MeshStandardMaterial({
       color: 0x1b2636,
@@ -401,15 +491,15 @@ function resolveSharedMaterial(
     liveryMat = new THREE.MeshPhysicalMaterial({
       map: mapTex,
       color: mapTex ? 0xffffff : 0xf4f7fb,
-      roughness: 0.24,
-      metalness: 0.06,
-      clearcoat: 0.78,
-      clearcoatRoughness: 0.12,
-      reflectivity: 0.92,
+      roughness: 0.32,
+      metalness: 0.035,
+      clearcoat: 0.57,
+      clearcoatRoughness: 0.19,
+      reflectivity: 0.61,
       envMapIntensity: 1.02,
       side: THREE.FrontSide,
     });
-    applyGraphiteFresnelRim(liveryMat, 0.72);
+    finishSurface(liveryMat, 0.72, cache.weather, cache.paintMask);
     cache.livery.set(mapTex, liveryMat);
   }
   return liveryMat;
@@ -429,7 +519,9 @@ function addWingtipEffects(
   if (!bbox) return;
 
   // Convert local lamp bbox center into model-local coordinates so effects sit cleanly inside effectsGroup
-  const tipLocal = bbox.getCenter(new THREE.Vector3()).add(lampMesh.position);
+  const tipLocal = bbox.getCenter(new THREE.Vector3());
+  lampMesh.updateMatrix();
+  tipLocal.applyMatrix4(lampMesh.matrix);
 
   const navMat = new THREE.SpriteMaterial({
     map: navGlowTex,
@@ -442,7 +534,7 @@ function addWingtipEffects(
   });
   const navSprite = new THREE.Sprite(navMat);
   navSprite.position.copy(tipLocal);
-  navSprite.scale.setScalar(2.1);
+  navSprite.scale.setScalar(0.94);
   navSprite.renderOrder = 5;
   effectsGroup.add(navSprite);
 
@@ -457,7 +549,7 @@ function addWingtipEffects(
   });
   const strobeSprite = new THREE.Sprite(strobeMat);
   strobeSprite.position.copy(tipLocal);
-  strobeSprite.scale.setScalar(3.6);
+  strobeSprite.scale.setScalar(1.85);
   strobeSprite.renderOrder = 6;
   effectsGroup.add(strobeSprite);
   navStrobes.push({ sprite: strobeSprite, phaseOffset });
@@ -471,7 +563,8 @@ export function prepareAircraftModel(
   fanRotors: THREE.Mesh[],
   navStrobes: NavStrobeSprite[],
   navGlowTex: THREE.CanvasTexture,
-  noiseTexture: THREE.DataTexture
+  noiseTexture: THREE.DataTexture,
+  weather: Weather
 ): AircraftPreparedRig {
   const box = new THREE.Box3().setFromObject(model);
   const center = box.getCenter(new THREE.Vector3());
@@ -481,13 +574,52 @@ export function prepareAircraftModel(
   const maxDimension = Math.max(size.x, size.y, size.z);
   model.scale.setScalar(27.2 / maxDimension);
 
-  const materialCache = createMaterialCache();
+  const paintMask = makePaintMask();
+  const materialCache = createMaterialCache(weather, paintMask);
   const discardedOriginals = new Set<THREE.Material>();
   const engineAnchorPositions: THREE.Vector3[] = [];
+  const flexible: THREE.Mesh[] = [];
+  const followers: { part: THREE.Object3D; y: number; weight: number }[] = [];
+  const bend = (span: number) => THREE.MathUtils.clamp((span - 3.1) / 27.6, 0, 1) ** 2;
+  const engineWeight = bend(10.37);
+  function follow(part: THREE.Object3D, weight: number) {
+    followers.push({ part, y: part.position.y, weight });
+  }
+
+  // Relative morph targets deform both the beauty and depth passes. Keep
+  // the nacelle rigid and give the fan, spinner and wake the same displacement.
+  function rigWing(mesh: THREE.Mesh) {
+    const geo = mesh.geometry;
+    const pos = geo.getAttribute("position");
+    const normals = geo.getAttribute("normal");
+    const delta = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const span = Math.abs(pos.getZ(i));
+      if (x < 20 || x > 48 || span <= 3.1) continue;
+      const engine = x < 30.1 && span > 7.5 && span < 12.3 && pos.getY(i) < 0.2;
+      delta[i * 3 + 1] = engine ? engineWeight : bend(span);
+      // Round only the outer nacelle. Preserve the inlet bevel and the fan duct.
+      if (engine && normals && x > 22.45 && x < 25.85) {
+        const y = pos.getY(i) + 1.44;
+        const z = pos.getZ(i) - Math.sign(pos.getZ(i)) * 10.37;
+        const radius = Math.hypot(y, z);
+        const nx = normals.getX(i);
+        if (radius > 1.72 && y * normals.getY(i) + z * normals.getZ(i) > 1.4) {
+          const scale = Math.sqrt(Math.max(0, 1 - nx * nx)) / radius;
+          normals.setXYZ(i, nx, y * scale, z * scale);
+        }
+      }
+    }
+    geo.morphTargetsRelative = true;
+    geo.morphAttributes.position = [new THREE.BufferAttribute(delta, 3)];
+    mesh.updateMorphTargets();
+    flexible.push(mesh);
+  }
 
   // Transparent airframe effects live in a dedicated group hidden during the depth pre-pass
   const effectsGroup = new THREE.Group();
-  model.add(effectsGroup);
+  // Attach after traversal so vapor ribbons keep their own shader materials.
 
   const contrailUniforms = {
     u_time: { value: 0 },
@@ -520,7 +652,6 @@ export function prepareAircraftModel(
   });
 
   model.traverse((child) => {
-    if (child === effectsGroup || child.parent === effectsGroup) return;
     const nameLower = (child.name || "").toLowerCase();
 
     if (
@@ -535,18 +666,20 @@ export function prepareAircraftModel(
     }
 
     if (child instanceof THREE.Mesh) {
-      const isGlassPart =
-        nameLower.includes("windshield") || nameLower.includes("cabin.windows");
-      const isLampPart =
-        nameLower.includes("left.wing.lamp") || nameLower.includes("right.wing.lamp");
+      // GLTFLoader sanitizes periods in node names. Use the original lamp identifier.
+      const source = String(child.userData.name || child.name).toLowerCase().replaceAll(".", "");
+      const isGlassPart = source.includes("windshield") || source.includes("cabinwindows");
+      const wingLamp = source.includes("winglamp");
+      if (wingLamp) follow(child, 1);
+      if (/^(fuselage_skin|wings_skin|engine_chrome)/.test(nameLower)) rigWing(child);
 
-      child.castShadow = !isGlassPart && !isLampPart;
-      child.receiveShadow = !isLampPart;
+      child.castShadow = !isGlassPart && !wingLamp;
+      child.receiveShadow = !wingLamp;
       child.renderOrder = 1;
 
-      if (nameLower.includes("left.wing.lamp")) {
+      if (source.includes("leftwinglamp")) {
         addWingtipEffects(child, 0xff4d4f, navGlowTex, effectsGroup, navStrobes, 0.0, vortexMat);
-      } else if (nameLower.includes("right.wing.lamp")) {
+      } else if (source.includes("rightwinglamp")) {
         addWingtipEffects(child, 0x22d37a, navGlowTex, effectsGroup, navStrobes, 0.04, vortexMat);
       }
 
@@ -560,6 +693,7 @@ export function prepareAircraftModel(
         nameLower.includes("cone_eng")
       ) {
         fanRotors.push(child);
+        follow(child, engineWeight);
       }
 
       if (child.material) {
@@ -574,6 +708,8 @@ export function prepareAircraftModel(
     }
   });
 
+  for (const part of effectsGroup.children) follow(part, 1);
+  model.add(effectsGroup);
   const usedMaterials = new Set<THREE.Material>();
   model.traverse((child) => {
     if (child instanceof THREE.Mesh && child.material) {
@@ -605,15 +741,23 @@ export function prepareAircraftModel(
   if (engineAnchorPositions.length === 0) {
     contrailMat.dispose();
   }
-  if (!effectsGroup.children.some((c) => c instanceof THREE.Mesh && c.material === vortexMat)) {
+  if (effectsGroup.children.length === 0) {
     vortexMat.dispose();
   }
 
   for (const pos of engineAnchorPositions) {
-    effectsGroup.add(createVaporRibbon(pos, 3.0, 42.0, 26.5, contrailMat));
+    const wake = createVaporRibbon(pos, 3.0, 42.0, 26.5, contrailMat);
+    effectsGroup.add(wake);
+    follow(wake, engineWeight);
   }
 
-  return { effectsGroup, contrailUniforms, vortexUniforms };
+  const flex = (lift: number) => {
+    for (const mesh of flexible) {
+      if (mesh.morphTargetInfluences) mesh.morphTargetInfluences[0] = lift;
+    }
+    for (const { part, y, weight } of followers) part.position.y = y + lift * weight;
+  };
+  return { effectsGroup, contrailUniforms, vortexUniforms, flex, paintMask };
 }
 
 const TEXTURE_SLOTS = [

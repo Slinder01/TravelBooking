@@ -6,6 +6,7 @@ import {
   ArrowsLeftRightIcon,
   ArrowUpRightIcon,
   CaretDownIcon,
+  UserIcon,
   UsersIcon,
 } from "@/components/ui/icons";
 import { TravelersPopover } from "@/components/flights/travelers-popover";
@@ -16,7 +17,7 @@ import {
 } from "@/components/flights/flight-search-bays";
 import { OFFICIAL_AIRPORTS, resolveAirportImageUrl } from "@/lib/airports-data";
 import { CABIN_LABELS } from "@/lib/flights";
-import { getDefaultFlightDates } from "@/lib/flight-search-persistence";
+import { formatTravelerSummary, getDefaultFlightDates } from "@/lib/flight-search-persistence";
 import { filterAirportsByQuery, resolvePreviewAirport } from "@/lib/flights-search-utils";
 import { Airport, CabinClass, FlightSearchParams } from "@/types/flights";
 import { cn } from "@/lib/utils";
@@ -107,7 +108,15 @@ function useFlightSearchState({
   const [returnDate, setReturnDate] = useState(
     initialValues?.returnDate || ""
   );
-  const [passengers, setPassengers] = useState(initialValues?.passengers || 1);
+  const [adults, setAdults] = useState(
+    initialValues?.adults ?? initialValues?.passengers ?? 1
+  );
+  const [childrenCount, setChildrenCount] = useState(
+    initialValues?.children ?? 0
+  );
+  const [infants, setInfants] = useState(initialValues?.infants ?? 0);
+  const passengers = adults + childrenCount;
+  const totalTravelers = passengers + infants;
   const [cabinClass, setCabinClass] = useState<CabinClass>(
     initialValues?.cabinClass || "ECONOMY"
   );
@@ -167,6 +176,9 @@ function useFlightSearchState({
       departureDate: effectiveDep,
       returnDate: tripType === "round-trip" ? effectiveRet : undefined,
       passengers,
+      adults,
+      children: childrenCount,
+      infants,
       cabinClass,
       tripType,
     });
@@ -226,8 +238,14 @@ function useFlightSearchState({
     setDepartureDate,
     returnDate,
     setReturnDate,
+    adults,
+    setAdults,
+    childrenCount,
+    setChildrenCount,
+    infants,
+    setInfants,
     passengers,
-    setPassengers,
+    totalTravelers,
     cabinClass,
     setCabinClass,
     activePopover,
@@ -260,8 +278,13 @@ export function FlightSearchBar(props: FlightSearchBarProps) {
     setDepartureDate,
     returnDate,
     setReturnDate,
-    passengers,
-    setPassengers,
+    adults,
+    setAdults,
+    childrenCount,
+    setChildrenCount,
+    infants,
+    setInfants,
+    totalTravelers,
     cabinClass,
     setCabinClass,
     activePopover,
@@ -309,12 +332,16 @@ export function FlightSearchBar(props: FlightSearchBarProps) {
                 : "bg-[var(--panel-gray)] text-[var(--ink)] border-[var(--rule)] hover:border-[var(--ink)]"
             )}
           >
-            <UsersIcon className="w-3.5 h-3.5 opacity-70 flex-shrink-0" />
+            {totalTravelers === 1 ? (
+              <UserIcon className="w-3.5 h-3.5 opacity-70 flex-shrink-0" />
+            ) : (
+              <UsersIcon className="w-3.5 h-3.5 opacity-70 flex-shrink-0" />
+            )}
             <span className="sm:hidden font-semibold truncate max-w-[105px]">
-              {passengers} · {COMPACT_CABIN_LABELS[cabinClass]}
+              {formatTravelerSummary({ adults, children: childrenCount, infants }, true)} · {COMPACT_CABIN_LABELS[cabinClass]}
             </span>
             <span className="hidden sm:inline whitespace-nowrap">
-              {passengers} {passengers > 1 ? "Travelers" : "Traveler"}
+              {formatTravelerSummary({ adults, children: childrenCount, infants })}
             </span>
             <span className="hidden sm:inline opacity-35">/</span>
             <span className="hidden sm:inline font-semibold truncate">
@@ -332,10 +359,16 @@ export function FlightSearchBar(props: FlightSearchBarProps) {
           <AnimatePresence>
             {activePopover === "travelers" && (
               <TravelersPopover
-                passengers={passengers}
+                adults={adults}
+                childrenCount={childrenCount}
+                infants={infants}
                 cabinClass={cabinClass}
                 travelersPlacement={travelersPlacement}
-                onPassengersChange={setPassengers}
+                onCountsChange={({ adults: nextA, childrenCount: nextC, infants: nextI }) => {
+                  setAdults(nextA);
+                  setChildrenCount(nextC);
+                  setInfants(nextI);
+                }}
                 onCabinSelect={setCabinClass}
                 onClose={() => setActivePopover(null)}
               />

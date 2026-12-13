@@ -1,14 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useImperativeHandle, useState } from "react";
 import { toast } from "sonner";
+import {
+  HotelSelectDropdown,
+  type VoyaSelectOption,
+} from "@/components/hotels/hotel-search-popovers";
+import { EditorialDateTimePicker } from "@/components/ui/editorial-time-picker";
+import { EditorialModal } from "@/components/ui/micro-interactions";
 import { Airport, BackendCabinClass, CreateCabinInput, FlightDetail } from "@/types/flights";
 import { createFlight } from "@/lib/moderator-airline-api";
-import { useDialogLenisLock } from "@/lib/use-dialog-lenis-lock";
 import { CloseIcon, PlusIcon } from "@/components/ui/icons";
 
 interface ScheduleFlightDialogProps {
-  dialogRef: React.RefObject<HTMLDialogElement | null>;
+  dialogRef?: React.RefObject<HTMLDialogElement | null>;
+  isOpen?: boolean;
   airlineId: string;
   airports: Airport[];
   onFlightCreated: (flight: FlightDetail) => void;
@@ -32,12 +38,13 @@ function normalizeLocalTime(val: string): string {
 
 export function ScheduleFlightDialog({
   dialogRef,
+  isOpen: controlledIsOpen,
   airlineId,
   airports,
   onFlightCreated,
   onClose,
 }: ScheduleFlightDialogProps) {
-  useDialogLenisLock(dialogRef);
+  const [internalOpen, setInternalOpen] = useState(false);
   const [flightNumber, setFlightNumber] = useState("");
   const [depIata, setDepIata] = useState(airports[0]?.iataCode || "CAI");
   const [arrIata, setArrIata] = useState(airports[1]?.iataCode || "DXB");
@@ -46,6 +53,34 @@ export function ScheduleFlightDialog({
   const [cabins, setCabins] = useState<CreateCabinInput[]>([{ ...DEFAULT_CABIN }]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
+
+  useImperativeHandle(
+    dialogRef,
+    () =>
+      ({
+        showModal: () => setInternalOpen(true),
+        close: () => setInternalOpen(false),
+      }) as unknown as HTMLDialogElement,
+    []
+  );
+
+  const modalOpen = controlledIsOpen ?? internalOpen;
+
+  const handleClose = () => {
+    setInternalOpen(false);
+    onClose();
+  };
+
+  const airportOptions: VoyaSelectOption[] = airports.map((a) => ({
+    value: a.iataCode,
+    label: `${a.iataCode} — ${a.city}`,
+    sublabel: a.name,
+  }));
+
+  const cabinSelectOptions: VoyaSelectOption[] = CABIN_OPTIONS.map((opt) => ({
+    value: opt,
+    label: opt,
+  }));
 
   const handleAddCabin = () => {
     if (cabins.length >= 4) return;
@@ -81,6 +116,11 @@ export function ScheduleFlightDialog({
       return;
     }
 
+    if (!depTime || !arrTime) {
+      setFormError("Please select both departure and arrival date and time");
+      return;
+    }
+
     const normDep = normalizeLocalTime(depTime);
     const normArr = normalizeLocalTime(arrTime);
 
@@ -94,44 +134,44 @@ export function ScheduleFlightDialog({
     }
 
     setIsSubmitting(true);
-    const res = await createFlight({
-      flightNumber: flightNumber.trim().toUpperCase(),
-      airlineId,
-      departureAirportIata: depIata,
-      arrivalAirportIata: arrIata,
-      departureTimeLocal: normDep,
-      arrivalTimeLocal: normArr,
-      cabins,
-    });
-    setIsSubmitting(false);
+    try {
+      const res = await createFlight({
+        flightNumber: flightNumber.trim().toUpperCase(),
+        airlineId,
+        departureAirportIata: depIata,
+        arrivalAirportIata: arrIata,
+        departureTimeLocal: normDep,
+        arrivalTimeLocal: normArr,
+        cabins,
+      });
 
-    if (res.success && res.flight) {
-      toast.success(`Flight ${res.flight.flightNumber} scheduled successfully`);
-      onFlightCreated(res.flight);
-      setFlightNumber("");
-      setDepTime("");
-      setArrTime("");
-      setCabins([{ ...DEFAULT_CABIN }]);
-      onClose();
-    } else {
-      setFormError(res.error || "Failed to schedule flight");
-      toast.error(res.error || "Failed to schedule flight");
+      if (res.success && res.flight) {
+        toast.success(`Flight ${res.flight.flightNumber} scheduled successfully`);
+        onFlightCreated(res.flight);
+        setFlightNumber("");
+        setDepTime("");
+        setArrTime("");
+        setCabins([{ ...DEFAULT_CABIN }]);
+        handleClose();
+      } else {
+        setFormError(res.error || "Failed to schedule flight");
+        toast.error(res.error || "Failed to schedule flight");
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby="schedule-flight-title"
-      data-lenis-prevent
-      className="backdrop:bg-black/60 p-0 border border-[var(--ink)] rounded-none rounded-br-[25px] bg-white max-w-2xl w-full m-auto max-h-[90vh] overflow-y-auto"
+    <EditorialModal
+      isOpen={modalOpen}
+      title="Schedule Commercial Flight"
+      subtitle="Create a new scheduled service with local timetables and cabin capacities."
+      maxWidthClass="max-w-2xl"
+      busy={isSubmitting}
+      onClose={handleClose}
     >
-      <form onSubmit={handleSubmit} className="p-6 sm:p-8 space-y-6">
-        <div className="border-b border-[var(--rule)] pb-4">
-          <h2 id="schedule-flight-title" className="text-base font-bold text-[var(--ink)]">Schedule Commercial Flight</h2>
-          <p className="text-xs text-[var(--muted)]">Create a new scheduled service with local timetables and cabin capacities.</p>
-        </div>
-
+      <form onSubmit={handleSubmit} className="space-y-6">
         {formError && (
           <div className="p-3 bg-[var(--status-alert-bg)] border border-[var(--status-alert)] text-[var(--status-alert)] text-xs rounded-none font-medium">
             {formError}
@@ -142,30 +182,50 @@ export function ScheduleFlightDialog({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label htmlFor="sched-num" className="block text-xs font-semibold text-[var(--muted)] mb-1">Flight Number</label>
-            <input id="sched-num" type="text" required value={flightNumber} onChange={(e) => setFlightNumber(e.target.value.toUpperCase())} placeholder="e.g. MS777" className="w-full h-10 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-bold text-[var(--ink)]" />
+            <input id="sched-num" type="text" required value={flightNumber} onChange={(e) => setFlightNumber(e.target.value.toUpperCase())} placeholder="e.g. MS777" className="w-full h-11 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-bold text-[var(--ink)]" />
           </div>
           <div>
-            <label htmlFor="sched-dep" className="block text-xs font-semibold text-[var(--muted)] mb-1">Departure Airport</label>
-            <select id="sched-dep" value={depIata} onChange={(e) => setDepIata(e.target.value)} className="w-full h-10 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)]">
-              {airports.map((a) => (<option key={a.iataCode} value={a.iataCode}>{a.iataCode} — {a.city}</option>))}
-            </select>
+            <span className="block text-xs font-semibold text-[var(--muted)] mb-1">Departure Airport</span>
+            <HotelSelectDropdown
+              ariaLabel="Departure Airport"
+              value={depIata}
+              options={airportOptions}
+              onChange={setDepIata}
+              placeholder="Select departure"
+            />
           </div>
           <div>
-            <label htmlFor="sched-arr" className="block text-xs font-semibold text-[var(--muted)] mb-1">Arrival Airport</label>
-            <select id="sched-arr" value={arrIata} onChange={(e) => setArrIata(e.target.value)} className="w-full h-10 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)]">
-              {airports.map((a) => (<option key={a.iataCode} value={a.iataCode}>{a.iataCode} — {a.city}</option>))}
-            </select>
+            <span className="block text-xs font-semibold text-[var(--muted)] mb-1">Arrival Airport</span>
+            <HotelSelectDropdown
+              ariaLabel="Arrival Airport"
+              value={arrIata}
+              options={airportOptions}
+              onChange={setArrIata}
+              placeholder="Select arrival"
+            />
           </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
             <label htmlFor="sched-dep-time" className="block text-xs font-semibold text-[var(--muted)] mb-1">Local Departure Date &amp; Time</label>
-            <input id="sched-dep-time" type="datetime-local" required value={depTime} onChange={(e) => setDepTime(e.target.value)} className="w-full h-10 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold" />
+            <EditorialDateTimePicker
+              id="sched-dep-time"
+              label="Local Departure Date & Time"
+              value={depTime}
+              onChange={setDepTime}
+              disabled={isSubmitting}
+            />
           </div>
           <div>
             <label htmlFor="sched-arr-time" className="block text-xs font-semibold text-[var(--muted)] mb-1">Local Arrival Date &amp; Time</label>
-            <input id="sched-arr-time" type="datetime-local" required value={arrTime} onChange={(e) => setArrTime(e.target.value)} className="w-full h-10 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold" />
+            <EditorialDateTimePicker
+              id="sched-arr-time"
+              label="Local Arrival Date & Time"
+              value={arrTime}
+              onChange={setArrTime}
+              disabled={isSubmitting}
+            />
           </div>
         </div>
 
@@ -174,7 +234,7 @@ export function ScheduleFlightDialog({
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold text-[var(--ink)]">Cabin Inventory &amp; Pricing</h3>
             {cabins.length < 4 && (
-              <button type="button" onClick={handleAddCabin} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--ink)] hover:underline">
+              <button type="button" onClick={handleAddCabin} className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--ink)] hover:underline cursor-pointer">
                 <PlusIcon className="w-3.5 h-3.5" />
                 <span>Add Cabin Tier</span>
               </button>
@@ -183,31 +243,34 @@ export function ScheduleFlightDialog({
           <div className="space-y-3">
             {cabins.map((c, idx) => (
               <div key={c.cabinClass} className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-3 bg-[var(--panel-gray)] border border-[var(--rule)] items-end">
-                <label className="sm:col-span-2 block text-[11px] font-bold text-[var(--muted)]">
-                  Tier
-                  <select value={c.cabinClass} onChange={(e) => handleUpdateCabin(idx, { cabinClass: e.target.value as BackendCabinClass })} aria-label="Cabin Tier" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)]">
-                    {CABIN_OPTIONS.map((opt) => (<option key={opt} value={opt}>{opt}</option>))}
-                  </select>
-                </label>
+                <div className="col-span-2 sm:col-span-2">
+                  <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">Tier</span>
+                  <HotelSelectDropdown
+                    ariaLabel="Cabin Tier"
+                    value={c.cabinClass}
+                    options={cabinSelectOptions}
+                    onChange={(val) => handleUpdateCabin(idx, { cabinClass: val as BackendCabinClass })}
+                  />
+                </div>
                 <label className="block text-[11px] font-bold text-[var(--muted)]">
                   Seats
-                  <input type="number" min={1} max={600} required value={c.seatCount} onChange={(e) => handleUpdateCabin(idx, { seatCount: Number(e.target.value) || 1 })} aria-label="Seat Count" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
+                  <input type="number" min={1} max={600} required value={c.seatCount} onChange={(e) => handleUpdateCabin(idx, { seatCount: Number(e.target.value) || 1 })} aria-label="Seat Count" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
                 </label>
                 <label className="block text-[11px] font-bold text-[var(--muted)]">
-                  USD
-                  <input type="number" min={1} max={25000} required value={c.price} onChange={(e) => handleUpdateCabin(idx, { price: Number(e.target.value) || 1 })} aria-label="Price in USD" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
+                  EGP
+                  <input type="number" min={1} max={25000} required value={c.price} onChange={(e) => handleUpdateCabin(idx, { price: Number(e.target.value) || 1 })} aria-label="Price in EGP" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
                 </label>
                 <label className="block text-[11px] font-bold text-[var(--muted)]">
                   Bags
-                  <input type="number" min={0} max={5} required value={c.freeBaggageBags} onChange={(e) => handleUpdateCabin(idx, { freeBaggageBags: Number(e.target.value) || 0 })} aria-label="Free Baggage Bags" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
+                  <input type="number" min={0} max={5} required value={c.freeBaggageBags} onChange={(e) => handleUpdateCabin(idx, { freeBaggageBags: Number(e.target.value) || 0 })} aria-label="Free Baggage Bags" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
                 </label>
-                <div className="flex items-center gap-2">
+                <div className="flex items-end gap-2">
                   <label className="flex-1 block text-[11px] font-bold text-[var(--muted)]">
                     Kg/Bag
-                    <input type="number" min={1} max={50} required value={c.baggageMaxWeightKg} onChange={(e) => handleUpdateCabin(idx, { baggageMaxWeightKg: Number(e.target.value) || 1 })} aria-label="Baggage Max Weight Kg" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
+                    <input type="number" min={1} max={50} required value={c.baggageMaxWeightKg} onChange={(e) => handleUpdateCabin(idx, { baggageMaxWeightKg: Number(e.target.value) || 1 })} aria-label="Baggage Max Weight Kg" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
                   </label>
                   {cabins.length > 1 && (
-                    <button type="button" onClick={() => handleRemoveCabin(idx)} aria-label="Remove cabin tier" className="h-8 px-2 text-[var(--status-alert)] hover:opacity-80" title="Remove cabin">
+                    <button type="button" onClick={() => handleRemoveCabin(idx)} aria-label="Remove cabin tier" className="h-11 px-2 text-[var(--status-alert)] hover:opacity-80 cursor-pointer" title="Remove cabin">
                       <CloseIcon className="w-3.5 h-3.5" />
                     </button>
                   )}
@@ -218,12 +281,12 @@ export function ScheduleFlightDialog({
         </div>
 
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-[var(--rule)]">
-          <button type="button" onClick={onClose} className="px-4 py-2 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] transition-colors">Cancel</button>
-          <button type="submit" disabled={isSubmitting} className="px-6 py-2.5 bg-[var(--ink)] text-white text-xs font-semibold rounded-full hover:bg-[var(--ink-hover)] transition-colors disabled:opacity-50">
+          <button type="button" disabled={isSubmitting} onClick={handleClose} className="px-4 py-2 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)] transition-colors cursor-pointer disabled:opacity-50">Cancel</button>
+          <button type="submit" disabled={isSubmitting} className="px-6 py-2.5 bg-[var(--ink)] text-white text-xs font-semibold rounded-full hover:bg-[var(--ink-hover)] transition-colors disabled:opacity-50 cursor-pointer">
             {isSubmitting ? "Scheduling Flight..." : "Confirm & Schedule Flight"}
           </button>
         </div>
       </form>
-    </dialog>
+    </EditorialModal>
   );
 }

@@ -1,6 +1,8 @@
-import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Put, UseGuards } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse, ApiCookieAuth } from '@nestjs/swagger';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Put, UseGuards, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { ApiTags, ApiOperation, ApiResponse, ApiCookieAuth, ApiConsumes } from '@nestjs/swagger';
 import { HotelService } from './hotel.service';
+import { imageUploadOptions } from '../uploads/image-uploads.options';
 import { CreateHotelDto } from './dto/create-hotel.dto';
 import { CreateRoomDto } from './dto/create-room.dto';
 import { UpdateRoomDto } from './dto/update-room.dto';
@@ -63,6 +65,34 @@ export class HotelController {
     @Body() updateHotelDto: UpdateHotelDto,
   ) {
     return this.hotelService.update(id, updateHotelDto);
+  }
+
+  @Post(':id/photos')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR, UserRole.ADMINISTRATOR)
+  @ApiCookieAuth('access_token')
+  @ApiConsumes('multipart/form-data')
+  @ApiOperation({ summary: 'Upload a hotel photo (JPG/PNG, max 5 MB, up to 5 photos) (GEN-08)' })
+  @UseInterceptors(FileInterceptor('file', imageUploadOptions('hotels')))
+  async uploadPhoto(
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.hotelService.uploadPhoto(id, file, user);
+  }
+
+  @Delete(':id/photos')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.HOTEL_MODERATOR, UserRole.ADMINISTRATOR)
+  @ApiCookieAuth('access_token')
+  @ApiOperation({ summary: 'Remove a hotel photo (GEN-08)' })
+  async removePhoto(
+    @Param('id') id: string,
+    @Body('url') url: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.hotelService.removePhoto(id, url, user);
   }
 
   @Post(':id/rooms')

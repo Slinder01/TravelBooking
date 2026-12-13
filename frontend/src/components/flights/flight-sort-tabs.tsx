@@ -1,6 +1,8 @@
 "use client";
 
-import { cn, formatCurrency } from "@/lib/utils";
+import { SlidingTabIndicator, TACTILE_BUTTON } from "@/components/ui/micro-interactions";
+import { cn } from "@/lib/utils";
+import { useCurrency } from "@/components/providers/currency-provider";
 
 export type FlightSortOption = "cheapest" | "fastest" | "earliest";
 
@@ -21,12 +23,13 @@ export function FlightSortTabs({
   earliestTime,
   className,
 }: FlightSortTabsProps) {
+  const { formatPrice } = useCurrency();
   const options: { id: FlightSortOption; label: string; mobileLabel: string; meta?: string }[] = [
     {
       id: "cheapest",
       label: "Lowest fare",
       mobileLabel: "Lowest",
-      meta: lowestPrice !== undefined && lowestPrice > 0 ? formatCurrency(lowestPrice) : undefined,
+      meta: lowestPrice !== undefined && lowestPrice > 0 ? formatPrice(lowestPrice) : undefined,
     },
     {
       id: "fastest",
@@ -61,12 +64,19 @@ export function FlightSortTabs({
             type="button"
             onClick={() => onSortChange(opt.id)}
             className={cn(
-              "py-2.5 sm:py-3.5 px-2 sm:px-4 text-left transition-colors duration-200 cursor-pointer flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-1 rounded-none border-b-2",
+              "relative py-2.5 sm:py-3.5 px-2 sm:px-4 text-left cursor-pointer flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-0.5 sm:gap-1 rounded-none",
+              TACTILE_BUTTON,
               isSelected
-                ? "border-b-[var(--ink)] bg-[var(--panel-gray)]/55 text-[var(--ink)]"
-                : "border-b-transparent text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--panel-gray)]/30"
+                ? "bg-[var(--panel-gray)]/55 text-[var(--ink)]"
+                : "text-[var(--muted)] hover:text-[var(--ink)] hover:bg-[var(--panel-gray)]/30"
             )}
           >
+            {isSelected && (
+              <SlidingTabIndicator
+                layoutId="flight-sort-underline"
+                className="absolute inset-x-0 bottom-0 h-[2px] bg-[var(--ink)]"
+              />
+            )}
             <span className={cn("text-xs sm:text-sm truncate", isSelected ? "font-bold" : "font-medium")}>
               <span className="hidden sm:inline">{opt.label}</span>
               <span className="sm:hidden">{opt.mobileLabel}</span>

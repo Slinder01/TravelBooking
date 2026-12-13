@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useLenis } from "lenis/react";
 import { VoyaWordmark } from "@/components/ui/voya-logo";
 import { ArrowUpIcon } from "@/components/ui/icons";
+import { OFFICIAL_AIRPORTS } from "@/lib/airports-data";
 
 export function EditorialFooter() {
   const lenis = useLenis();
@@ -52,15 +53,15 @@ export function EditorialFooter() {
             </Link>
 
             <p className="text-[15px] leading-relaxed text-[var(--muted)] mt-5 max-w-sm">
-              Unified travel planning and flight booking across premier global routes. Direct intercontinental connections, verified carrier inventory, and guaranteed seat holds.
+              Unified travel planning across flights, curated stays, day-by-day itineraries, and community stories—connecting nine global gateways under one roof.
             </p>
           </div>
         </div>
 
-        {/* 2. Navigation: Flights & Routes */}
-        <div className="lg:col-span-3 lg:col-start-6">
+        {/* 2. Platform Verticals */}
+        <div className="lg:col-span-2 lg:col-start-6">
           <h5 className="text-[18px] font-bold leading-none text-white mb-5">
-            Flights
+            Platform
           </h5>
           <ul className="space-y-3 text-[14px]">
             <li>
@@ -68,93 +69,64 @@ export function EditorialFooter() {
                 href="/flights"
                 className="text-[var(--muted)] hover:text-white transition-colors duration-300"
               >
-                Search Flights
+                Flights
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/hotels"
+                className="text-[var(--muted)] hover:text-white transition-colors duration-300"
+              >
+                Curated Stays
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/itineraries"
+                className="text-[var(--muted)] hover:text-white transition-colors duration-300"
+              >
+                Trip Itineraries
+              </Link>
+            </li>
+            <li>
+              <Link
+                href="/journal"
+                className="text-[var(--muted)] hover:text-white transition-colors duration-300"
+              >
+                Travel Journal
               </Link>
             </li>
             <li>
               <button
                 type="button"
-                onClick={() => handleNavClick("#assurance")}
+                onClick={() => handleNavClick("#network")}
                 className="text-left text-[var(--muted)] hover:text-white transition-colors duration-300 cursor-pointer"
               >
-                Seat Hold Guarantees
+                Global Network
               </button>
             </li>
           </ul>
         </div>
 
-        {/* 3. Official Reference Destinations (Section 5.1 Dataset) */}
-        <div className="lg:col-span-2">
+        {/* 3. All 9 Supported Destinations */}
+        <div className="lg:col-span-3">
           <h5 className="text-[18px] font-bold leading-none text-white mb-5">
             Destinations
           </h5>
-          <ul className="space-y-3 text-[14px]">
-            <li>
-              <Link
-                href="/flights?destination=DXB"
-                className="inline-flex items-center justify-between w-full text-[var(--muted)] hover:text-white transition-colors duration-300 group"
-              >
-                <span>Dubai</span>
-                <span className="font-bold text-xs text-white/40 group-hover:text-[var(--terracotta)] transition-colors tabular-nums">
-                  DXB
-                </span>
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/flights?destination=CAI"
-                className="inline-flex items-center justify-between w-full text-[var(--muted)] hover:text-white transition-colors duration-300 group"
-              >
-                <span>Cairo</span>
-                <span className="font-bold text-xs text-white/40 group-hover:text-[var(--terracotta)] transition-colors tabular-nums">
-                  CAI
-                </span>
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/flights?destination=LHR"
-                className="inline-flex items-center justify-between w-full text-[var(--muted)] hover:text-white transition-colors duration-300 group"
-              >
-                <span>London</span>
-                <span className="font-bold text-xs text-white/40 group-hover:text-[var(--terracotta)] transition-colors tabular-nums">
-                  LHR
-                </span>
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/flights?destination=JFK"
-                className="inline-flex items-center justify-between w-full text-[var(--muted)] hover:text-white transition-colors duration-300 group"
-              >
-                <span>New York</span>
-                <span className="font-bold text-xs text-white/40 group-hover:text-[var(--terracotta)] transition-colors tabular-nums">
-                  JFK
-                </span>
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/flights?destination=HND"
-                className="inline-flex items-center justify-between w-full text-[var(--muted)] hover:text-white transition-colors duration-300 group"
-              >
-                <span>Tokyo</span>
-                <span className="font-bold text-xs text-white/40 group-hover:text-[var(--terracotta)] transition-colors tabular-nums">
-                  HND
-                </span>
-              </Link>
-            </li>
-            <li>
-              <Link
-                href="/flights?destination=CDG"
-                className="inline-flex items-center justify-between w-full text-[var(--muted)] hover:text-white transition-colors duration-300 group"
-              >
-                <span>Paris</span>
-                <span className="font-bold text-xs text-white/40 group-hover:text-[var(--terracotta)] transition-colors tabular-nums">
-                  CDG
-                </span>
-              </Link>
-            </li>
+          <ul className="grid grid-cols-2 gap-x-6 gap-y-3 text-[14px]">
+            {OFFICIAL_AIRPORTS.map((airport) => (
+              <li key={airport.iataCode}>
+                <Link
+                  href={`/flights?destination=${airport.iataCode}`}
+                  className="inline-flex items-center justify-between w-full text-[var(--muted)] hover:text-white transition-colors duration-300 group"
+                >
+                  <span className="truncate">{airport.city}</span>
+                  <span className="font-bold text-xs text-white/40 group-hover:text-[var(--terracotta)] transition-colors tabular-nums ml-2">
+                    {airport.iataCode}
+                  </span>
+                </Link>
+              </li>
+            ))}
           </ul>
         </div>
 
@@ -170,7 +142,7 @@ export function EditorialFooter() {
                 onClick={() => handleNavClick("#assurance")}
                 className="text-left text-[var(--muted)] hover:text-white transition-colors duration-300 cursor-pointer"
               >
-                Conditions of Carriage
+                Seat Hold Protection
               </button>
             </li>
             <li>

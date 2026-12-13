@@ -1,4 +1,4 @@
-import { HttpException, Injectable } from '@nestjs/common';
+import { BadRequestException, HttpException, Injectable } from '@nestjs/common';
 import { ItinerariesService } from './itineraries.service';
 import * as D from './dto/itinerary.dto';
 import type { AuthUser } from '../common/auth-user';
@@ -94,6 +94,28 @@ export class ItineraryTravelSearchService {
     const it = await this.itineraries.getOwned(id, user);
     const stays = this.buildStays(it.days);
     const airportCache = new Map<string, string[]>();
+
+    if (q.origin) {
+      const origin = q.origin.toUpperCase();
+      const first = it.days[0];
+      if (!first) throw new BadRequestException('Add a day before searching for flights.');
+      const airports = await this.airportCodesForCity(first.city.replaceAll('_', ' '), airportCache);
+      const destination = airports.find(code => code !== origin);
+      if (!destination) throw new BadRequestException('Choose a different origin or destination city.');
+      const departureDate = toYmd(first.date);
+      const returnDate = q.tripType === 'round-trip' ? toYmd(it.days[it.days.length - 1].date) : undefined;
+      const found = await this.flights.search({
+        ...q, origin, destination, departureDate, returnDate, passengers: q.passengers ?? 1,
+      });
+      const outbound = Array.isArray(found) ? found : found.outbound;
+      const inbound = Array.isArray(found) ? [] : found.return;
+      const legs = [{ leg: 1, fromCity: origin, toCity: first.city, originAirports: [origin],
+        destinationAirports: [destination], departureDate, count: outbound.length, flights: outbound,
+        errors: [] as string[] }];
+      if (returnDate) legs.push({ leg: 2, fromCity: first.city, toCity: origin, originAirports: [destination],
+        destinationAirports: [origin], departureDate: returnDate, count: inbound.length, flights: inbound, errors: [] });
+      return { itineraryId: String(it._id), legs, message: undefined };
+    }
 
     const legs: Array<{ from: ItineraryStay; to: ItineraryStay }> = [];
     for (let i = 1; i < stays.length; i++) legs.push({ from: stays[i - 1], to: stays[i] });

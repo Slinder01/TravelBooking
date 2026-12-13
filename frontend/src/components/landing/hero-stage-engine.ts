@@ -116,16 +116,29 @@ export function mountHeroAtmosphericStage({
 
   const bgScene = new THREE.Scene();
   const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0xe4eff9, 68, 225);
+  const aircraftFog = new THREE.Fog(0xe4eff9, 68, 225);
+  scene.fog = aircraftFog;
 
   const { envMap: skyEnv, pmrem: pmremGenerator } = createMorningSkyEnvironment(renderer);
   scene.environment = skyEnv;
   scene.environmentIntensity = 0.82;
 
-  const camera = new THREE.PerspectiveCamera(29, width / Math.max(height, 1), 0.1, 400);
+  const heroFov = (aspect: number) => 29 - 1.5 * THREE.MathUtils.smoothstep(aspect, 1.15, 1.55);
+  const aspect = width / Math.max(height, 1);
+  const camera = new THREE.PerspectiveCamera(heroFov(aspect), aspect, 0.1, 400);
   let layout = computeResponsiveLayout(width, height);
+  // Portrait framing moves the camera back. Keep the aircraft out of the distant haze.
+  const adjustFraming = () => {
+    const pullback = Math.max(0, layout.camZ - 68);
+    aircraftFog.near = 68 + pullback;
+    aircraftFog.far = 225 + pullback;
+    const shift = Math.min(6.5, pullback * 0.072);
+    layout.basePosY -= shift * 0.73;
+    return 1.1 - shift;
+  };
+  let lookAtY = adjustFraming();
   camera.position.set(0, layout.camY, layout.camZ);
-  camera.lookAt(0, 1.1, 0);
+  camera.lookAt(0, lookAtY, 0);
 
   const { keySun, sunRimLight, hemiLight, cloudBounce } = createAviationLightingRig(
     scene,
@@ -186,7 +199,8 @@ export function mountHeroAtmosphericStage({
         fanRotors,
         navStrobes,
         navGlowTex,
-        nubisClouds.contrailNoiseTexture
+        nubisClouds.contrailNoiseTexture,
+        nubisClouds.weather
       );
       aircraftRoot.add(gltf.scene);
       isModelLoaded = true;
@@ -229,7 +243,9 @@ export function mountHeroAtmosphericStage({
     const nextDpr = getPixelRatio(mobile, qualityTier);
     renderer.setPixelRatio(nextDpr);
     layout = computeResponsiveLayout(w, h);
+    lookAtY = adjustFraming();
     camera.aspect = w / h;
+    camera.fov = heroFov(camera.aspect);
     camera.updateProjectionMatrix();
     renderer.setSize(w, h, false);
     nubisClouds.resize(w, h, mobile);
@@ -245,6 +261,9 @@ export function mountHeroAtmosphericStage({
   let prevX = 0;
   let smoothVelX = 0;
   let currentScroll = 0;
+  let wingLift = 0;
+  let cameraHeave = 0;
+  let cameraRoll = 0;
 
   // Lightweight rolling frame-time auto-scaler (protects integrated GPUs & mid-range mobile)
   const WARMUP_FRAMES = 8;
@@ -324,20 +343,28 @@ export function mountHeroAtmosphericStage({
       sampleTurbulenceAxis(elapsedSec * 0.98, 1.8) * 0.44 * turbIntensity +
       Math.sin(elapsedSec * 1.15) * 0.16;
 
+    // Flexible tips lag the gust. The camera follows only the slow part of the motion.
+    const liftTarget = 0.28 + 0.57 * turbHeave + 0.36 * airPocketBurst;
+    wingLift += (liftTarget - wingLift) * (1 - Math.exp(-3.4 * delta));
+    preparedRig?.flex(wingLift);
+    cameraHeave += (turbHeave - cameraHeave) * (1 - Math.exp(-1.65 * delta));
+    cameraRoll += (turbRoll - cameraRoll) * (1 - Math.exp(-1.25 * delta));
+
     // Synchronized chase-camera handheld air-pocket micro-shake
     const camShakeX = sampleTurbulenceAxis(elapsedSec * 1.65, 6.2) * 0.17 * turbIntensity;
     const camShakeY = sampleTurbulenceAxis(elapsedSec * 1.82, 8.9) * 0.13 * turbIntensity;
 
     // 2. True 3D Air-to-Air Chase Camera Orbit
-    const azimuth = -currentX * 0.16;
+    const azimuth = -currentX * THREE.MathUtils.lerp(0.085, 0.16, THREE.MathUtils.smoothstep(camera.aspect, 1.15, 1.55));
     const elevOffset = currentY * 2.3;
     const radius = layout.camZ;
     camera.position.set(
       Math.sin(azimuth) * radius + camShakeX,
-      layout.camY + elevOffset + camShakeY,
+      layout.camY + elevOffset + camShakeY + cameraHeave * 0.44,
       Math.cos(azimuth) * radius
     );
-    camera.lookAt(camShakeX * 0.25, 1.1 + camShakeY * 0.25, 0);
+    camera.lookAt(camShakeX * 0.25, lookAtY + camShakeY * 0.25 + cameraHeave * 0.35, 0);
+    camera.rotateZ(cameraRoll * 0.16);
 
     // 3. Synchronized Morning Sunlight Sweep across A350, Physical Sky Dome & 3D Volumetric Clouds
     const sunT = currentX * 0.5 + 0.5;
@@ -436,6 +463,7 @@ export function mountHeroAtmosphericStage({
     intersectionObserver.disconnect();
     document.removeEventListener("visibilitychange", onVisibilityChange);
     canvas.removeEventListener("webglcontextlost", onContextLost);
+    preparedRig?.paintMask.dispose();
     nubisClouds.dispose();
     disposeSceneResources(scene, pmremGenerator, skyEnv, [navGlowTex], renderer);
   };

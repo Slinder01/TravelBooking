@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { m } from "motion/react";
 import {
@@ -9,10 +10,15 @@ import {
   RestartIcon,
 } from "@/components/ui/icons";
 import { FlightCard } from "@/components/flights/flight-card";
+import { PaginationControls } from "@/components/ui/pagination-controls";
+
+const SEARCH_RESULTS_PAGE_SIZE = 10;
 import { getAirportCity } from "@/lib/airports-data";
+import { calculateGroupFare, formatTravelerSummary } from "@/lib/flight-search-persistence";
 import { RouteWeatherData } from "@/lib/route-weather";
 import { Airport, CabinClass, Flight } from "@/types/flights";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { useCurrency } from "@/components/providers/currency-provider";
 
 export function FlightsHeadlineRow({
   legOrigin,
@@ -20,7 +26,9 @@ export function FlightsHeadlineRow({
   flightCount,
   outboundCount,
   returnCount,
-  passengers,
+  adults = 1,
+  childrenCount = 0,
+  infants = 0,
   hasReturnLeg,
   effectiveLeg,
   origin,
@@ -34,7 +42,9 @@ export function FlightsHeadlineRow({
   flightCount: number;
   outboundCount?: number;
   returnCount?: number;
-  passengers: number;
+  adults?: number;
+  childrenCount?: number;
+  infants?: number;
   hasReturnLeg: boolean;
   effectiveLeg: "outbound" | "return";
   origin: string;
@@ -43,6 +53,7 @@ export function FlightsHeadlineRow({
   onSelectLeg: (leg: "outbound" | "return") => void;
   onPreviewBoardingPass?: () => void;
 }) {
+  const { formatPrice } = useCurrency();
   const outboundSelectedCabin = selectedOutbound
     ? selectedOutbound.flight.cabins.find(
         (c) => c.cabinClass === selectedOutbound.cabin
@@ -113,7 +124,7 @@ export function FlightsHeadlineRow({
             {getAirportCity(legOrigin)} to {getAirportCity(legDestination)}
           </h1>
           <p className="text-sm sm:text-[16px] text-[var(--muted)] mt-2.5 sm:mt-3 tabular-nums">
-            {`${flightCount} ${flightCount === 1 ? "flight" : "flights"} · ${passengers} ${passengers === 1 ? "traveler" : "travelers"}`}
+            {`${flightCount} ${flightCount === 1 ? "flight" : "flights"} · ${formatTravelerSummary({ adults, children: childrenCount, infants })}`}
           </p>
         </div>
 
@@ -184,7 +195,13 @@ export function FlightsHeadlineRow({
                             <span className="hidden sm:inline">
                               {tab.selectedFlight.flight.flightNumber} ·{" "}
                             </span>
-                            {formatCurrency(tab.selectedPrice * passengers)}
+                            {formatPrice(
+                              calculateGroupFare(tab.selectedPrice, {
+                                adults,
+                                children: childrenCount,
+                                infants,
+                              }).totalFare
+                            )}
                           </>
                         ) : (
                           tab.selectedFlight.flight.flightNumber
@@ -245,6 +262,7 @@ export function FlightsResultsList({
   airports,
   routeWeather,
   selectedCabins,
+  travelerCounts,
   onSelectHold,
   onResetFilters,
   holdButtonLabel,
@@ -255,12 +273,33 @@ export function FlightsResultsList({
   airports?: Airport[];
   routeWeather?: RouteWeatherData | null;
   selectedCabins: CabinClass[];
+  travelerCounts?: { adults: number; children: number; infants: number };
   onSelectHold: (flight: Flight, cabin: CabinClass) => void;
   onResetFilters: () => void;
   holdButtonLabel?: string;
   isHoldingId?: string | null;
   totalAvailableFlights?: number;
 }) {
+  const listTopRef = useRef<HTMLDivElement>(null);
+  const resultsKey = flights.map((f) => f._id).join("|");
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({
+    key: resultsKey,
+    page: 1,
+  });
+
+  const activePage = pageState.key === resultsKey ? pageState.page : 1;
+  const totalPages = Math.max(1, Math.ceil(flights.length / SEARCH_RESULTS_PAGE_SIZE));
+  const safePage = Math.min(activePage, totalPages);
+  const paginatedFlights = flights.slice(
+    (safePage - 1) * SEARCH_RESULTS_PAGE_SIZE,
+    safePage * SEARCH_RESULTS_PAGE_SIZE
+  );
+
+  const handlePageChange = (nextPage: number) => {
+    setPageState({ key: resultsKey, page: nextPage });
+    listTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   if (flights.length === 0) {
     const hasDepartures = totalAvailableFlights !== undefined ? totalAvailableFlights > 0 : false;
     return (
@@ -290,19 +329,29 @@ export function FlightsResultsList({
   }
 
   return (
-    <div className="space-y-5">
-      {flights.map((flight) => (
+    <div ref={listTopRef} className="space-y-5 scroll-mt-24">
+      {paginatedFlights.map((flight) => (
         <FlightCard
           key={flight._id}
           flight={flight}
           airports={airports}
           routeWeather={routeWeather}
           preferredCabins={selectedCabins}
+          travelerCounts={travelerCounts}
           onSelectHold={onSelectHold}
           holdButtonLabel={holdButtonLabel}
           isHolding={isHoldingId === flight._id}
         />
       ))}
+
+      <PaginationControls
+        currentPage={safePage}
+        totalPages={totalPages}
+        totalItems={flights.length}
+        pageSize={SEARCH_RESULTS_PAGE_SIZE}
+        itemLabel="flights"
+        onPageChange={handlePageChange}
+      />
     </div>
   );
 }

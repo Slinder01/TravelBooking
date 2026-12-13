@@ -1,9 +1,23 @@
 "use client";
 
+import { ContentActions } from "@/components/content-actions";
+import { ReplyIcon } from "@/components/ui/icons";
 import { useState } from "react";
 import type { HotelReview } from "@/types/reviews";
 
-const PAGE_SIZE = 5;
+const REVIEW_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+function formatReviewDate(iso: string): string {
+  const dt = new Date(iso);
+  return Number.isNaN(dt.getTime()) ? "" : REVIEW_DATE_FORMATTER.format(dt);
+}
+
+const PAGE_SIZE = 10;
 
 function getAuthorLabel(userId: HotelReview["userId"]): string {
   if (!userId) return "Verified Guest";
@@ -71,13 +85,37 @@ export function HotelReviewsSection({
                 </span>
                 {review.createdAt && (
                   <span className="text-[var(--muted)]">
-                    {new Date(review.createdAt).toLocaleDateString()}
+                    {formatReviewDate(review.createdAt)}
                   </span>
                 )}
               </div>
               <p className="text-sm leading-relaxed whitespace-pre-line">
                 {review.comment}
               </p>
+              {review.moderatorReply?.text && (
+                <div className="mt-3 border-l-2 border-[var(--terracotta)] bg-white/80 pl-4 pr-4 py-3 space-y-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
+                    <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--ink)]">
+                      <ReplyIcon className="w-3.5 h-3.5 text-[var(--terracotta)] shrink-0" />
+                      <span>
+                        Response from{" "}
+                        {review.moderatorReply.moderatorName || "Hotel Management"}
+                      </span>
+                    </span>
+                    <span className="text-[var(--muted)]">
+                      {formatReviewDate(
+                        review.moderatorReply.updatedAt ||
+                          review.moderatorReply.repliedAt
+                      )}
+                      {review.moderatorReply.updatedAt ? " · Edited" : ""}
+                    </span>
+                  </div>
+                  <p className="text-sm leading-relaxed text-[var(--ink)] whitespace-pre-line">
+                    {review.moderatorReply.text}
+                  </p>
+                </div>
+              )}
+              <ContentActions type="review" id={review._id} />
             </article>
           ))}
         </div>

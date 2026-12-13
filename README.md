@@ -20,6 +20,27 @@ pnpm run start:dev
 pnpm --dir frontend run dev
 ```
 
+### Evaluation data
+
+Use a dedicated replica set with transactions enabled and Node 22.13 or later.
+The API and evaluation scripts read `MONGO_URI` first, then `MONGODB_URI`.
+Use only one value. Run these commands from the repository root with Stripe
+test keys configured. The default date is today in Cairo. To use another
+date, append the same `--date=YYYY-MM-DD` to each command.
+
+```bash
+node scripts/seed-eval-flights.mjs --require-stripe
+node scripts/seed-eval-hotels.mjs --require-stripe
+node scripts/seed-eval-itineraries.mjs
+node scripts/seed-eval-journal-admin.mjs
+```
+
+The first two commands create Stripe test payments. Running without a valid
+key and without the flag produces offline fixtures only. For the demo, use a
+fresh database, leave HB2 intact, cancel HB4 as U2 and check the EGP 450 refund
+against the test dashboard. Re-running the hotel seed preserves cancelled stays.
+Never run reset commands against shared data.
+
 ### Verification Commands
 ```bash
 # Backend tests, lint, and build
@@ -157,4 +178,35 @@ Click a story to read it, or click an author’s name to view their profile.
 Signed-in travelers can write a story at `/journal/new` and manage drafts
 and published stories at `/journal/my-posts`. Each story supports up to
 five JPG or PNG photos, up to 5 MB each. Signed-in travelers can also
-like stories and add, edit, or delete their own comments.
+like stories, attach an itinerary, and add, edit, or delete their own comments.
+
+---
+
+## Live Production Deployment
+
+- **Frontend (Vercel):** `https://voya-travel-pi.vercel.app`
+- **Backend API & Swagger Docs (Railway):** `https://api-production-8283b0ea.up.railway.app/api`
+- **Database:** MongoDB Atlas (shared team cluster)
+
+### Deployment Environment Variables
+
+See `.env.example` for the full list (never commit `.env` or secrets):
+- Backend (Railway): `MONGODB_URI`, `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `FRONTEND_URL`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM`, `MAILTRAP_API_TOKEN`, `MAILTRAP_INBOX_ID`.
+- Frontend (Vercel): `BACKEND_URL`, `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
+
+---
+
+## Implemented Bonus Features
+
+- **Email Delivery (`GEN-01-B`):** SMTP (`nodemailer` with Ethereal dev fallback) and Mailtrap Sandbox HTTPS API mirroring in-app notifications and moderator invitations.
+- **Email Verification (`ACC-02`):** Single-use SHA-256 verification links (`/verify-email`) with booking gate (`403`) until verified.
+- **Password Recovery (`ACC-07`):** Non-enumerating forgot-password flow (`/forgot-password` -> `/reset-password`, 30-minute single-use links).
+- **Flight Seat Selection (`FLT-28`):** Cabin seat maps (`GET /api/flights/:id/seat-map`), atomic seat claiming (`PATCH /api/flight-bookings/:id/seat`), interactive cabin cutaway, and E-Ticket/PDF seat badges.
+- **Change Confirmed Flight (`FLT-27`):** Same-airline/route/cabin flight changes with Stripe fare-difference checkout or multi-payment partial refund (`GET/PATCH/DELETE /api/flight-bookings/:id/change-flight`).
+- **Hotel Moderator Review Replies (`HTL-26`):** `POST/PATCH/DELETE /api/reviews/:id/reply`, public hotel response display, and Hospitality Studio Reviews tab.
+- **Linked Bookings in Itineraries (`ITN-27`):** Link confirmed flight & hotel bookings to itinerary days feeding live FX-converted budgets.
+- **Itinerary PDF Export (`ITN-28`):** Server-side Unicode PDF export (`GET /api/itineraries/:id/pdf`) + print controls.
+- **Attach Itinerary to Blog Post (`BLG-13`):** `PATCH /api/posts/:id/itinerary` and embedded itinerary cards on story pages.
+- **Admin Analytics Dashboard (`BON-01`):** Cash-basis EGP provider bookings & revenue analytics (`GET /api/admin/analytics`) with charts and paginated tables at `/admin`.
+- **Favourites List (`BON-02`):** Save active hotels and public itineraries (`POST/DELETE/GET /api/favourites`) and manage them at `/favourites`.
+- **Cloud Deployment:** Full-stack production deployment on Vercel + Railway + MongoDB Atlas.
