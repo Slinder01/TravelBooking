@@ -7,9 +7,9 @@ export class ListAuditLogsQueryDto {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1)
   page = 1;
 
-  @ApiPropertyOptional({ default: 20, minimum: 1, maximum: 100 })
-  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100)
-  limit = 20;
+  @ApiPropertyOptional({ default: 10, minimum: 1, maximum: 10 })
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(10)
+  limit = 10;
 
   @ApiPropertyOptional({ description: 'Filter by action, e.g. ACCOUNT_SUSPENDED' })
   @IsOptional() @IsString()

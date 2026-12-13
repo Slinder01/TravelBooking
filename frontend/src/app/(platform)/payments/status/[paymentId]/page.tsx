@@ -38,7 +38,10 @@ async function StatusLoader({ params }: { params: Params }) {
   return (
     <main className={cn(pageInset, "flex-1 py-12 sm:py-16")}>
       <p className="mb-6 text-sm text-[var(--muted)]">Payments / Status</p>
-      <PaymentStatusView initial={payment.data} />
+      <PaymentStatusView
+        initial={payment.data}
+        refund={history.ok ? history.data.refunds.find(r => r.paymentId === paymentId) : undefined}
+      />
       {history.ok && (
         <div className="mt-14 max-w-2xl">
           <PaymentHistory history={history.data} />

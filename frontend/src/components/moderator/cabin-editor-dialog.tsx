@@ -1,15 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useImperativeHandle, useState } from "react";
 import { toast } from "sonner";
+import {
+  HotelSelectDropdown,
+  type VoyaSelectOption,
+} from "@/components/hotels/hotel-search-popovers";
 import { BackendCabinClass, CabinInventory, CreateCabinInput, FlightDetail } from "@/types/flights";
 import { addFlightCabin, updateFlightCabin } from "@/lib/moderator-airline-api";
 import { CABIN_LABELS, toBackendCabinClass } from "@/lib/flights";
-import { useDialogLenisLock } from "@/lib/use-dialog-lenis-lock";
+import { EditorialModal } from "@/components/ui/micro-interactions";
 import { PlusIcon } from "@/components/ui/icons";
 
 interface CabinEditorDialogProps {
-  dialogRef: React.RefObject<HTMLDialogElement | null>;
+  dialogRef?: React.RefObject<HTMLDialogElement | null>;
+  isOpen?: boolean;
   flight: FlightDetail | null;
   onFlightUpdated: (flight: FlightDetail) => void;
   onClose: () => void;
@@ -37,19 +42,22 @@ function CabinRowEditor({
       return;
     }
     setIsSaving(true);
-    const backendClass = toBackendCabinClass(cabin.cabinClass);
-    const res = await updateFlightCabin(flightId, backendClass, {
-      seatCount: Number(seats),
-      price: Number(price),
-      freeBaggageBags: Number(bags),
-      baggageMaxWeightKg: Number(kg),
-    });
-    setIsSaving(false);
-    if (res.success && res.flight) {
-      toast.success(`${CABIN_LABELS[cabin.cabinClass] || cabin.cabinClass} cabin updated`);
-      onUpdated(res.flight);
-    } else {
-      toast.error(res.error || "Failed to update cabin");
+    try {
+      const backendClass = toBackendCabinClass(cabin.cabinClass);
+      const res = await updateFlightCabin(flightId, backendClass, {
+        seatCount: Number(seats),
+        price: Number(price),
+        freeBaggageBags: Number(bags),
+        baggageMaxWeightKg: Number(kg),
+      });
+      if (res.success && res.flight) {
+        toast.success(`${CABIN_LABELS[cabin.cabinClass] || cabin.cabinClass} cabin updated`);
+        onUpdated(res.flight);
+      } else {
+        toast.error(res.error || "Failed to update cabin");
+      }
+    } finally {
+      setIsSaving(false);
     }
   };
 
@@ -68,7 +76,7 @@ function CabinRowEditor({
           <input type="number" min={minSeats} max={600} required value={seats} onChange={(e) => setSeats(Number(e.target.value) || minSeats)} aria-label="Seat count" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Price (USD)
+          Price (EGP)
           <input type="number" min={1} max={25000} required value={price} onChange={(e) => setPrice(Number(e.target.value) || 1)} aria-label="Cabin price" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
@@ -104,22 +112,30 @@ function AddCabinTierForm({
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsAdding(true);
-    const newCabin: CreateCabinInput = {
-      cabinClass: selectedClass,
-      seatCount: Number(seats),
-      price: Number(price),
-      freeBaggageBags: Number(bags),
-      baggageMaxWeightKg: Number(kg),
-    };
-    const res = await addFlightCabin(flightId, newCabin);
-    setIsAdding(false);
-    if (res.success && res.flight) {
-      toast.success(`${selectedClass} tier added`);
-      onAdded(res.flight);
-    } else {
-      toast.error(res.error || "Failed to add cabin tier");
+    try {
+      const newCabin: CreateCabinInput = {
+        cabinClass: selectedClass,
+        seatCount: Number(seats),
+        price: Number(price),
+        freeBaggageBags: Number(bags),
+        baggageMaxWeightKg: Number(kg),
+      };
+      const res = await addFlightCabin(flightId, newCabin);
+      if (res.success && res.flight) {
+        toast.success(`${selectedClass} tier added`);
+        onAdded(res.flight);
+      } else {
+        toast.error(res.error || "Failed to add cabin tier");
+      }
+    } finally {
+      setIsAdding(false);
     }
   };
+
+  const cabinOptions: VoyaSelectOption[] = missingCabins.map((c) => ({
+    value: c,
+    label: c,
+  }));
 
   return (
     <form onSubmit={handleAdd} className="p-4 bg-[var(--panel-gray)] border border-[var(--rule)] space-y-3">
@@ -127,28 +143,33 @@ function AddCabinTierForm({
         <PlusIcon className="w-3.5 h-3.5 text-[var(--ink)]" />
         <h4 className="text-xs font-bold text-[var(--ink)]">Add Missing Cabin Tier</h4>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
-        <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Cabin
-          <select value={selectedClass} onChange={(e) => setSelectedClass(e.target.value as BackendCabinClass)} aria-label="Select cabin tier" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)]">
-            {missingCabins.map((c) => (<option key={c} value={c}>{c}</option>))}
-          </select>
-        </label>
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 items-end">
+        <div className="col-span-2 sm:col-span-1">
+          <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">
+            Cabin
+          </span>
+          <HotelSelectDropdown
+            ariaLabel="Select cabin tier"
+            value={selectedClass}
+            options={cabinOptions}
+            onChange={(val) => setSelectedClass(val as BackendCabinClass)}
+          />
+        </div>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Seats
-          <input type="number" min={1} max={600} required value={seats} onChange={(e) => setSeats(Number(e.target.value) || 1)} aria-label="Seat count" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={1} max={600} required value={seats} onChange={(e) => setSeats(Number(e.target.value) || 1)} aria-label="Seat count" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Price (USD)
-          <input type="number" min={1} max={25000} required value={price} onChange={(e) => setPrice(Number(e.target.value) || 1)} aria-label="Price in USD" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          Price (EGP)
+          <input type="number" min={1} max={25000} required value={price} onChange={(e) => setPrice(Number(e.target.value) || 1)} aria-label="Price in EGP" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Free Bags
-          <input type="number" min={0} max={5} required value={bags} onChange={(e) => setBags(Number(e.target.value) || 0)} aria-label="Free baggage count" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={0} max={5} required value={bags} onChange={(e) => setBags(Number(e.target.value) || 0)} aria-label="Free baggage count" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Max Kg
-          <input type="number" min={1} max={50} required value={kg} onChange={(e) => setKg(Number(e.target.value) || 1)} aria-label="Max weight in kg" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={1} max={50} required value={kg} onChange={(e) => setKg(Number(e.target.value) || 1)} aria-label="Max weight in kg" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
       </div>
       <div className="flex justify-end pt-1">
@@ -162,33 +183,49 @@ function AddCabinTierForm({
 
 export function CabinEditorDialog({
   dialogRef,
+  isOpen: controlledIsOpen,
   flight,
   onFlightUpdated,
   onClose,
 }: CabinEditorDialogProps) {
-  useDialogLenisLock(dialogRef);
+  const [internalOpen, setInternalOpen] = useState(false);
+
+  useImperativeHandle(
+    dialogRef,
+    () =>
+      ({
+        showModal: () => setInternalOpen(true),
+        close: () => setInternalOpen(false),
+      }) as unknown as HTMLDialogElement,
+    []
+  );
+
+  const modalOpen = (controlledIsOpen ?? internalOpen) && Boolean(flight);
+
+  const handleClose = () => {
+    setInternalOpen(false);
+    onClose();
+  };
+
   const existingCabins = new Set<string>(
     flight ? flight.cabins.map((c) => toBackendCabinClass(c.cabinClass)) : []
   );
   const missingCabins = ALL_CABINS.filter((c) => !existingCabins.has(c));
 
   return (
-    <dialog
-      ref={dialogRef}
-      aria-labelledby="cabin-editor-title"
-      data-lenis-prevent
-      className="backdrop:bg-black/60 p-0 border border-[var(--ink)] rounded-none rounded-br-[25px] bg-white max-w-2xl w-full m-auto max-h-[90vh] overflow-y-auto"
+    <EditorialModal
+      isOpen={modalOpen}
+      title={flight ? `Manage Cabins — ${flight.flightNumber}` : "Manage Cabins"}
+      subtitle={
+        flight
+          ? `${flight.departureAirportIata} → ${flight.arrivalAirportIata} · ${flight.departureDateLocal}`
+          : undefined
+      }
+      maxWidthClass="max-w-2xl"
+      onClose={handleClose}
     >
       {flight && (
-        <div className="p-6 sm:p-8 space-y-6">
-          <div className="border-b border-[var(--rule)] pb-4 flex items-center justify-between">
-            <div>
-              <h2 id="cabin-editor-title" className="text-base font-bold text-[var(--ink)]">Manage Cabins — {flight.flightNumber}</h2>
-              <p className="text-xs text-[var(--muted)]">{flight.departureAirportIata} → {flight.arrivalAirportIata} · {flight.departureDateLocal}</p>
-            </div>
-            <button type="button" onClick={onClose} className="px-3 py-1 text-xs font-semibold text-[var(--muted)] hover:text-[var(--ink)]">Close</button>
-          </div>
-
+        <div className="space-y-6">
           <div className="space-y-4">
             <h3 className="text-xs font-bold text-[var(--ink)]">Active Cabin Tiers</h3>
             {flight.cabins.map((cabin) => (
@@ -208,6 +245,6 @@ export function CabinEditorDialog({
           )}
         </div>
       )}
-    </dialog>
+    </EditorialModal>
   );
 }

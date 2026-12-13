@@ -1,13 +1,26 @@
 "use client";
 
-import { AirplaneIcon, CheckIcon, DownloadIcon, LuggageIcon, PrinterIcon, QrCodeIcon, UsersIcon } from "@/components/ui/icons";
+import { useState } from "react";
+import { toast } from "sonner";
+import { AirplaneIcon, CheckIcon, ChildPassengerIcon, DownloadIcon, InfantCareIcon, LuggageIcon, PrinterIcon, QrCodeIcon, RestartIcon, SeatIcon, TicketIcon, UserIcon, UsersIcon } from "@/components/ui/icons";
+import { CopyButton, TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import { AirlineLogo } from "@/components/airlines/airline-logo";
+import { PassengerType } from "@/types/flights";
 import { cn } from "@/lib/utils";
 
 export interface ETicketCardProps {
   bookingReference: string;
   eTicketCode: string;
-  passengers: Array<{ firstName: string; lastName: string; passportNumber: string }>;
+  passengers: Array<{
+    firstName: string;
+    lastName: string;
+    passportNumber: string;
+    passengerType?: PassengerType;
+    extraBagsCount?: number;
+    extraBaggageKg?: number;
+    seatNumber?: string;
+    returnSeatNumber?: string;
+  }>;
   flightNumber: string;
   airlineName: string;
   airlineLogoUrl?: string;
@@ -23,6 +36,7 @@ export interface ETicketCardProps {
     cabinBagAllowanceKg: number;
     checkedBagAllowanceKg: number;
     extraBaggageKg?: number;
+    extraBagsCount?: number;
   };
   returnFlight?: {
     flightNumber: string;
@@ -83,25 +97,43 @@ function LegRow({
   );
 }
 
-export function ETicketCard({
-  bookingReference,
-  eTicketCode,
-  passengers,
-  flightNumber,
-  airlineName,
-  airlineLogoUrl,
-  originIata,
-  originCity,
-  destinationIata,
-  destinationCity,
-  departureDate,
-  departureTime,
-  arrivalTime,
-  cabinClass,
-  baggageAllowance,
-  returnFlight,
-  className,
-}: ETicketCardProps) {
+export function ETicketCard(props: ETicketCardProps) {
+  const {
+    bookingReference,
+    eTicketCode,
+    passengers,
+    flightNumber,
+    airlineName,
+    airlineLogoUrl,
+    originIata,
+    originCity,
+    destinationIata,
+    destinationCity,
+    departureDate,
+    departureTime,
+    arrivalTime,
+    cabinClass,
+    baggageAllowance,
+    returnFlight,
+    className,
+  } = props;
+  const [saving, setSaving] = useState(false);
+  const [savedOnce, setSavedOnce] = useState(false);
+  async function saveTicket() {
+    setSaving(true);
+    try {
+      const { downloadTicket } = await import("./ticket-pdf");
+      await downloadTicket(props);
+      setSavedOnce(true);
+      toast.success("E-Ticket PDF saved.");
+      window.setTimeout(() => setSavedOnce(false), 2000);
+    } catch {
+      toast.error("Could not download the ticket. Please try again.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const totalChecked = baggageAllowance.checkedBagAllowanceKg + (baggageAllowance.extraBaggageKg || 0);
 
   return (
@@ -118,7 +150,15 @@ export function ETicketCard({
         </div>
         <div className="text-right flex-shrink-0">
           <span className="text-[11px] text-white/65 block">Booking Reference</span>
-          <span className="text-sm sm:text-base font-bold text-[var(--cloud-blue)]">{bookingReference}</span>
+          <div className="inline-flex items-center gap-1.5 mt-0.5">
+            <span className="text-sm sm:text-base font-bold text-[var(--cloud-blue)]">{bookingReference}</span>
+            <CopyButton
+              value={bookingReference}
+              ariaLabel="Copy booking reference"
+              toastMessage="Booking reference copied."
+              className="p-1 rounded-full text-white/70 hover:text-white hover:bg-white/10 print:hidden"
+            />
+          </div>
         </div>
       </div>
 
@@ -155,10 +195,50 @@ export function ETicketCard({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
             {passengers.map((p) => {
               const itemKey = `manifest-p-${p.passportNumber || p.firstName}`;
+              const typeLabel =
+                p.passengerType === "infant"
+                  ? "INFANT"
+                  : p.passengerType === "child"
+                  ? "CHILD"
+                  : "ADULT";
               return (
-                <div key={itemKey} className="p-2.5 bg-[var(--panel-gray)] border border-[var(--rule)] flex justify-between">
-                  <span className="font-bold text-[var(--ink)]">{p.firstName} {p.lastName}</span>
-                  <span className="text-[var(--muted)]">{p.passportNumber}</span>
+                <div key={itemKey} className="p-2.5 bg-[var(--panel-gray)] border border-[var(--rule)] flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    {p.passengerType === "infant" ? (
+                      <InfantCareIcon className="w-3.5 h-3.5 text-[var(--muted)] flex-shrink-0" />
+                    ) : p.passengerType === "child" ? (
+                      <ChildPassengerIcon className="w-3.5 h-3.5 text-[var(--muted)] flex-shrink-0" />
+                    ) : (
+                      <UserIcon className="w-3.5 h-3.5 text-[var(--muted)] flex-shrink-0" />
+                    )}
+                    <span className="font-bold text-[var(--ink)] truncate">{p.firstName} {p.lastName}</span>
+                    <span className="text-[10px] font-semibold uppercase tracking-wide px-1.5 py-0.5 bg-white border border-[var(--rule)] text-[var(--muted)] flex-shrink-0">
+                      {typeLabel}
+                    </span>
+                    {(p.extraBagsCount ?? 0) > 0 && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-white border border-[var(--terracotta)]/40 text-[var(--terracotta)] flex-shrink-0">
+                        +{p.extraBagsCount} {p.extraBagsCount === 1 ? "bag" : "bags"}
+                      </span>
+                    )}
+                    {(p.extraBaggageKg ?? 0) > 0 && (
+                      <span className="text-[10px] font-semibold px-1.5 py-0.5 bg-white border border-[var(--terracotta)]/40 text-[var(--terracotta)] flex-shrink-0">
+                        +{p.extraBaggageKg} kg
+                      </span>
+                    )}
+                    {(p.seatNumber || p.returnSeatNumber) && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 bg-[var(--midnight)] text-white flex-shrink-0">
+                        <SeatIcon className="w-2.5 h-2.5" />
+                        <span>
+                          {p.seatNumber && p.returnSeatNumber
+                            ? `${p.seatNumber} / ${p.returnSeatNumber}`
+                            : p.seatNumber
+                            ? p.seatNumber
+                            : `Return ${p.returnSeatNumber}`}
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                  <span className="text-[var(--muted)] flex-shrink-0">{p.passportNumber}</span>
                 </div>
               );
             })}
@@ -175,15 +255,30 @@ export function ETicketCard({
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
           <div className="flex items-center gap-2 text-xs text-[var(--ink)] bg-[var(--panel-gray)] px-3 py-1.5 border border-[var(--rule)]">
             <LuggageIcon className="w-4 h-4 text-[var(--muted)]" />
-            <span>Extra Baggage: +{baggageAllowance.extraBaggageKg || 0} kg</span>
+            <span>
+              {(baggageAllowance.extraBagsCount ?? 0) > 0
+                ? `Extra Baggage: +${baggageAllowance.extraBagsCount} ${baggageAllowance.extraBagsCount === 1 ? "bag" : "bags"}`
+                : `Extra Baggage: +${baggageAllowance.extraBaggageKg || 0} kg`}
+            </span>
           </div>
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 bg-[var(--panel-gray)] border border-[var(--rule)] flex items-center justify-center">
               <QrCodeIcon className="w-7 h-7 text-[var(--ink)]" />
             </div>
             <div className="text-left">
-              <span className="text-[10px] text-[var(--muted)] block">E-Ticket Code</span>
-              <span className="text-xs font-bold text-[var(--ink)]">{eTicketCode}</span>
+              <span className="text-[10px] text-[var(--muted)] flex items-center gap-1">
+                <TicketIcon className="w-3 h-3" />
+                <span>E-Ticket Code</span>
+              </span>
+              <div className="inline-flex items-center gap-1.5">
+                <span className="text-xs font-bold text-[var(--ink)]">{eTicketCode}</span>
+                <CopyButton
+                  value={eTicketCode}
+                  ariaLabel="Copy e-ticket code"
+                  toastMessage="E-Ticket code copied."
+                  className="p-1 rounded-full text-[var(--muted)] hover:text-[var(--ink)] print:hidden"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -198,18 +293,31 @@ export function ETicketCard({
           <button
             type="button"
             onClick={() => window.print()}
-            className="h-9 px-4 rounded-full border border-[var(--rule)] bg-white hover:border-[var(--ink)] text-xs font-bold text-[var(--ink)] transition-colors flex items-center gap-1.5 cursor-pointer"
+            className={cn(
+              "h-9 px-4 rounded-full border border-[var(--rule)] bg-white hover:border-[var(--ink)] text-xs font-bold text-[var(--ink)] flex items-center gap-1.5 cursor-pointer",
+              TACTILE_BUTTON
+            )}
           >
             <PrinterIcon className="w-3.5 h-3.5" />
             <span>Print Pass</span>
           </button>
           <button
             type="button"
-            onClick={() => window.print()}
-            className="h-9 px-4 rounded-full bg-[var(--ink)] hover:bg-[#303131] text-xs font-bold text-white transition-colors flex items-center gap-1.5 cursor-pointer"
+            onClick={saveTicket}
+            disabled={saving}
+            className={cn(
+              "h-9 px-4 rounded-full bg-[var(--ink)] hover:bg-[#303131] text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer disabled:opacity-60",
+              TACTILE_BUTTON
+            )}
           >
-            <DownloadIcon className="w-3.5 h-3.5" />
-            <span>Save PDF</span>
+            {saving ? (
+              <RestartIcon className="w-3.5 h-3.5 animate-spin" />
+            ) : savedOnce ? (
+              <CheckIcon className="w-3.5 h-3.5 text-[var(--status-confirmed)]" />
+            ) : (
+              <DownloadIcon className="w-3.5 h-3.5" />
+            )}
+            <span>{saving ? "Saving…" : savedOnce ? "Saved" : "Save PDF"}</span>
           </button>
         </div>
       </div>

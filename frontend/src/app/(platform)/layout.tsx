@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { SiteHeader } from "@/components/navigation/site-header";
+import { EmailVerificationBanner } from "@/components/auth/email-verification-banner";
 import { EditorialFooter } from "@/components/landing/editorial-footer";
 import { VoyaWordmark } from "@/components/ui/voya-logo";
 
@@ -28,6 +29,7 @@ export default function PlatformLayout({
         <Suspense fallback={<SiteHeaderShell />}>
           <SiteHeader />
         </Suspense>
+        <EmailVerificationBanner />
       </div>
       <div className="flex-1 flex flex-col">{children}</div>
       <div className="print:hidden">

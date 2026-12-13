@@ -198,16 +198,16 @@ const SKY_DOME_FRAGMENT_SHADER = `
     float elev = rayDir.y;
 
     // Crisp alpine 35,000ft high-altitude morning Rayleigh gradient
-    vec3 zenithCol  = vec3(0.235, 0.465, 0.778); // deep alpine morning cerulean
-    vec3 midSkyCol  = vec3(0.535, 0.725, 0.908); // clear airy sky blue
-    vec3 horizonCol = vec3(0.855, 0.922, 0.978); // crisp luminous horizon
+    vec3 zenithCol  = vec3(0.275, 0.505, 0.775); // deep alpine morning cerulean
+    vec3 midSkyCol  = vec3(0.475, 0.667, 0.872); // clear airy sky blue
+    vec3 horizonCol = vec3(0.876, 0.929, 0.972); // crisp luminous horizon
     vec3 nadirCol   = vec3(0.540, 0.705, 0.878); // rich cool alpine blue valleys between cloud banks
     vec3 pureWhite  = vec3(1.0, 1.0, 1.0);
 
     vec3 sky;
     if (elev >= 0.0) {
-      sky = mix(horizonCol, midSkyCol, smoothstep(0.0, 0.14, elev));
-      sky = mix(sky, zenithCol, smoothstep(0.11, 0.40, elev));
+      sky = mix(horizonCol, midSkyCol, (1.0 - exp(-9.5 * elev)));
+      sky = mix(sky, zenithCol, smoothstep(0.08, 0.38, elev));
     } else {
       sky = mix(horizonCol, nadirCol, smoothstep(0.0, 0.26, -elev));
     }
@@ -215,20 +215,22 @@ const SKY_DOME_FRAGMENT_SHADER = `
     // Physical Mie forward solar radiance aligned with live cursor-swept keySun
     vec3 sunDir = normalize(vec3(u_sunDir.x, max(u_sunDir.y, 0.12), -abs(u_sunDir.z) - 0.35));
     float sunCos = max(dot(rayDir, sunDir), 0.0);
-    float mieBroad = pow(sunCos, 5.0) * 0.22;
+    float mieBroad = pow(sunCos, 4.0) * 0.26;
+    float horizonHaze = exp(-abs(elev) * 14.0) * pow(sunCos, 3.0) * 0.20;
     float mieTight = pow(sunCos, 42.0) * 0.30;
     vec3 warmMorningSun = vec3(1.0, 0.980, 0.938);
-    sky = mix(sky, warmMorningSun, clamp(mieBroad + mieTight, 0.0, 0.48));
+    sky = mix(sky, warmMorningSun, clamp(mieBroad + mieTight + horizonHaze, 0.0, 0.48));
 
     // Delicate 40,000ft high-altitude cirrus ice streaks in upper sky
     if (elev > 0.015) {
       vec2 cirrusUv = rayDir.xz / (elev + 0.22) * 0.12 + vec2(u_time * 0.0022, u_time * 0.0008);
+      cirrusUv.y += 0.065 * sin(cirrusUv.x * 8.0) + 0.11 * cirrusUv.x;
       float c1 = texture(u_weatherMap, cirrusUv).b;
       float c2 = texture(u_weatherMap, cirrusUv * 2.1 + vec2(0.41, -0.17)).b;
-      float cirrus = smoothstep(0.54, 0.84, c1 * 0.62 + c2 * 0.38)
-        * smoothstep(0.02, 0.11, elev)
+      float cirrus = smoothstep(0.47, 0.75, c1 * 0.62 + c2 * 0.38)
+        * smoothstep(0.015, 0.078, elev)
         * (1.0 - smoothstep(0.24, 0.40, elev))
-        * 0.24;
+        * 0.29;
       sky = mix(sky, vec3(0.996, 0.994, 0.988), cirrus);
     }
 
@@ -249,7 +251,8 @@ const VOLUMETRIC_CLOUDS_FRAG = `
   precision highp sampler3D;
 
   in vec2 vUv;
-  out vec4 fragColor;
+  layout(location = 0) out vec4 fragColor;
+  layout(location = 1) out float cloudDistance;
 
   uniform sampler3D u_baseVolume;
   uniform sampler3D u_detailVolume;
@@ -274,7 +277,7 @@ const VOLUMETRIC_CLOUDS_FRAG = `
   const float CLOUD_BOTTOM = -26.0;
   const float CLOUD_TOP = 5.1;
   const float MAX_MARCH_DIST = 340.0;
-  const vec3 WIND_VEL = vec3(8.5, 0.0, 3.6);
+  uniform vec3 u_wind;
 
   float remap(float v, float lo1, float hi1, float lo2, float hi2) {
     return lo2 + (v - lo1) * (hi2 - lo2) / max(hi1 - lo1, 0.0001);
@@ -290,10 +293,11 @@ const VOLUMETRIC_CLOUDS_FRAG = `
     return mix(henyeyGreenstein(cosTheta, g0), henyeyGreenstein(cosTheta, g1), w);
   }
 
-  // Interleaved Gradient Noise with temporal Halton-style offset for noise-free temporal accumulation
-  float interleavedGradientNoise(vec2 pixelCoord, float frameIdx) {
-    vec2 p = pixelCoord + fract(frameIdx * vec2(0.75487766, 0.56984029)) * 64.0;
-    return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+  // Scramble sample phases in space, then advance each pixel by a golden-ratio step.
+  float rayJitter(vec2 pixel, float frame) {
+    vec3 p = fract(pixel.xyx * vec3(0.1031, 0.1030, 0.0973));
+    p += dot(p, p.yzx + 33.33);
+    return fract(fract((p.x + p.y) * p.z) + mod(frame, 1024.0) * 0.618034);
   }
 
   // Evaluates true 3D Nubis cloud density (Perlin-Worley base shape + 3D Worley detail erosion + weather map)
@@ -302,21 +306,18 @@ const VOLUMETRIC_CLOUDS_FRAG = `
     if (heightFrac <= 0.001 || heightFrac >= 0.999) return 0.0;
 
     // Cruise flight wind drift: clouds stream smoothly from ahead-right -> aft-left past the A350
-    vec3 p = worldPos + WIND_VEL * u_time;
+    vec3 p = worldPos + u_wind * u_time;
 
     // 2D weather coverage map creates a lush, undulating cumulus cloud sea with deep shadowed sky troughs
-    vec2 weatherUv = p.xz * 0.0044 + vec2(0.14, 0.38);
+    vec2 weatherUv = p.xz * 0.0036 + vec2(0.14, 0.38);
     vec4 weather = texture(u_weatherMap, weatherUv);
-    float coverage = clamp(remap(weather.r, 0.14, 0.72, 0.28, 1.0), 0.0, 1.0);
-    float cloudType = smoothstep(0.12, 0.82, weather.g);
-
-    // Towering cumulus profile: solid flat condensation base -> dramatic cauliflower domes rising to CLOUD_TOP
-    float topBound = mix(0.54, 1.0, cloudType);
+    // Broad breaks between banks, with taller towers only in the wetter cores.
+    float coverage = smoothstep(0.24, 0.69, weather.r);
+    float tower = smoothstep(0.38, 0.73, weather.g);
+    float topBound = mix(0.60, 1.0, tower) * mix(0.84, 1.0, coverage);
     float heightGrad = smoothstep(0.0, 0.12, heightFrac)
-                     * (1.0 - smoothstep(topBound * 0.62, topBound, heightFrac));
-    if (heightGrad <= 0.001) return 0.0;
+                     * (1.0 - smoothstep(topBound * 0.69, topBound, heightFrac));
 
-    // Balanced Nubis Perlin-Worley base shape (lush plump 3D cumulus volumes, not over-carved wisps!)
     vec3 baseUvw = p * vec3(0.0125, 0.020, 0.0125);
     vec4 lowFreq = texture(u_baseVolume, baseUvw);
     float lowFreqFbm = lowFreq.g * 0.625 + lowFreq.b * 0.25 + lowFreq.a * 0.125;
@@ -324,7 +325,7 @@ const VOLUMETRIC_CLOUDS_FRAG = `
 
     baseCloud *= heightGrad;
     float cloudWithCov = clamp(remap(baseCloud, (1.0 - coverage) * 0.65, 1.0, 0.0, 1.0), 0.0, 1.0);
-    cloudWithCov *= (0.55 + 0.45 * coverage);
+    cloudWithCov *= smoothstep(0.03, 0.42, coverage) * (0.53 + 0.47 * coverage);
     if (cloudWithCov <= 0.003) return 0.0;
 
     float finalDensity = cloudWithCov;
@@ -335,14 +336,14 @@ const VOLUMETRIC_CLOUDS_FRAG = `
       vec3 highFreq = texture(u_detailVolume, detailUvw).rgb;
       float highFreqFbm = highFreq.r * 0.625 + highFreq.g * 0.25 + highFreq.b * 0.125;
       float detailModifier = mix(highFreqFbm, 1.0 - highFreqFbm, clamp(heightFrac * 2.8, 0.0, 1.0));
-      finalDensity = clamp(remap(cloudWithCov, detailModifier * 0.28, 1.0, 0.0, 1.0), 0.0, 1.0);
+      finalDensity = clamp(remap(cloudWithCov, detailModifier * 0.34 * (1.0 - smoothstep(155.0, 240.0, length(worldPos - u_cameraPos))), 1.0, 0.0, 1.0), 0.0, 1.0);
     }
 
     // Crisp solid cumulus extinction + clean air cushion right around the cockpit/fuselage crown
     float distToCraft = length((worldPos - u_aircraftPos) * vec3(0.45, 0.95, 0.72));
     float craftClear = smoothstep(5.5, 15.5, distToCraft);
 
-    return finalDensity * (0.20 + 0.80 * craftClear) * 0.78;
+    return finalDensity * (0.20 + 0.80 * craftClear) * 0.67;
   }
 
   // 6-Step secondary shadow march toward live cursor-swept morning sun (real 3D self-shadowing!)
@@ -405,17 +406,17 @@ const VOLUMETRIC_CLOUDS_FRAG = `
 
     // Beer-Lambert powder effect carves crisp bright highlights on billowing cauliflower rims
     float powder = 1.0 - exp(-localDensity * 7.5);
-    float energy = multiScatter * mix(0.62, 1.45, powder) * 23.0;
+    float energy = multiScatter * mix(0.62, 1.45, powder) * 15.2;
 
     // Radiant crisp morning sunlight
-    vec3 directLight = sunColor * 1.85 * energy;
+    vec3 directLight = mix(vec3(0.70, 0.83, 1.0), sunColor, exp(-opticalDepthSun * 0.60)) * 1.49 * energy;
 
     // Sculpted cool alpine cerulean ambient skylight (pure luminous blue shadows in crevices, zero gray mud!)
-    vec3 ambientShadow = vec3(0.32, 0.56, 0.88);
-    vec3 ambientSky    = vec3(0.76, 0.88, 0.99);
+    vec3 ambientShadow = vec3(0.23, 0.40, 0.72);
+    vec3 ambientSky    = vec3(0.59, 0.81, 1.20);
     float ambientOccl  = exp(-opticalDepthSun * 0.48);
     vec3 ambientLight  = mix(ambientShadow, ambientSky, smoothstep(0.08, 0.86, heightFrac))
-                       * (0.44 + 0.56 * ambientOccl) * 0.88;
+                       * (0.42 + 0.58 * ambientOccl) * 0.72;
 
     return directLight + ambientLight;
   }
@@ -427,6 +428,7 @@ const VOLUMETRIC_CLOUDS_FRAG = `
     viewPos /= viewPos.w;
     vec3 rayDir = normalize((u_invView * vec4(viewPos.xyz, 0.0)).xyz);
 
+    cloudDistance = 0.0;
     // Intersect ray with horizontal volumetric cloud slab y in [CLOUD_BOTTOM, CLOUD_TOP]
     float tEnter = 0.0;
     float tExit = MAX_MARCH_DIST;
@@ -451,10 +453,9 @@ const VOLUMETRIC_CLOUDS_FRAG = `
     float marchSpan = tExit - tEnter;
     const int MAX_STEPS = 60;
     int activeSteps = clamp(u_maxSteps, 16, MAX_STEPS);
-    float baseStep = max(marchSpan / float(activeSteps), 0.95);
+    float baseStep = max(marchSpan / (float(activeSteps) * 1.45), 0.72);
 
-    // Temporal blue-noise / IGN ray jitter hides stepping completely when combined with TAA
-    float jitter = interleavedGradientNoise(gl_FragCoord.xy, u_frameIndex);
+    float jitter = rayJitter(gl_FragCoord.xy, u_frameIndex);
     float t = tEnter + jitter * baseStep;
 
     vec3 sunDir = normalize(u_sunDir);
@@ -493,8 +494,8 @@ const VOLUMETRIC_CLOUDS_FRAG = `
         transmittance *= stepTrans;
         t += dt;
       } else {
-        // Empty-space coarse stepping skips clear air 1.65x faster
-        t += dt * 1.65;
+        // Keep narrow cloud rims visible when crossing empty space.
+        t += dt * 1.25;
       }
     }
 
@@ -506,15 +507,15 @@ const VOLUMETRIC_CLOUDS_FRAG = `
 
     // Soft atmospheric aerial perspective pulls only far distant clouds (>190u) gently into morning horizon mist
     float avgDist = weightSum > 0.0001 ? (weightedDist / weightSum) : tEnter;
+    cloudDistance = avgDist;
     float aerialFog = 1.0 - exp(-max(avgDist - 190.0, 0.0) * 0.0044);
     vec3 horizonAir = vec3(0.862, 0.926, 0.980);
-    vec3 premultColor = mix(accumLight, horizonAir * alpha, clamp(aerialFog * 0.72, 0.0, 0.72));
+    vec3 premultColor = mix(accumLight, horizonAir * alpha, clamp(aerialFog * 0.55, 0.0, 0.55));
 
     // Filmic highlight roll-off preserves bright pure-white sunlit cumulus tops + crisp cool shadows
     vec3 straight = premultColor / max(alpha, 0.001);
     straight = (straight * (2.51 * straight + 0.03)) / (straight * (2.43 * straight + 0.59) + 0.14);
-    // Slight sRGB-like lift on sunlit highlights so daylight clouds read photographic & airy
-    straight = pow(clamp(straight, 0.0, 1.0), vec3(0.86));
+    straight = clamp(straight, 0.0, 1.0);
     premultColor = straight * alpha;
 
     fragColor = vec4(premultColor, alpha);
@@ -529,7 +530,13 @@ const TEMPORAL_REPROJECTION_FRAG = `
   precision highp float;
 
   in vec2 vUv;
-  out vec4 fragColor;
+  layout(location = 0) out vec4 fragColor;
+  layout(location = 1) out float cloudDistance;
+  uniform sampler2D u_currentDistance;
+  uniform sampler2D u_historyDistance;
+  uniform vec3 u_wind;
+  uniform float u_deltaTime;
+  uniform vec3 u_prevCameraPos;
 
   uniform sampler2D u_currentTex;
   uniform sampler2D u_historyTex;
@@ -541,23 +548,24 @@ const TEMPORAL_REPROJECTION_FRAG = `
 
   void main() {
     vec4 curr = texture(u_currentTex, vUv);
-    if (u_hasHistory < 0.5) {
+    cloudDistance = texture(u_currentDistance, vUv).r;
+    if (u_hasHistory < 0.5 || cloudDistance <= 0.0) {
       fragColor = curr;
       return;
     }
 
-    // Reproject ray at representative cloud-deck distance into previous frame's UV
+    // Density is sampled at worldPos + wind * time, so trace it back upwind.
     vec4 ndc = vec4(vUv * 2.0 - 1.0, 1.0, 1.0);
     vec4 viewPos = u_invProj * ndc;
     viewPos /= viewPos.w;
     vec3 worldRay = normalize((u_invView * vec4(viewPos.xyz, 0.0)).xyz);
     vec3 camPos = (u_invView * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-    vec3 proxyWorld = camPos + worldRay * 135.0;
+    vec3 previousWorld = camPos + worldRay * cloudDistance + u_wind * u_deltaTime;
 
-    vec4 prevClip = u_prevViewProj * vec4(proxyWorld, 1.0);
+    vec4 prevClip = u_prevViewProj * vec4(previousWorld, 1.0);
     vec2 prevUv = (prevClip.xy / max(prevClip.w, 0.0001)) * 0.5 + 0.5;
 
-    if (prevUv.x < 0.0 || prevUv.x > 1.0 || prevUv.y < 0.0 || prevUv.y > 1.0) {
+    if (prevClip.w <= 0.0 || prevUv.x < 0.0 || prevUv.x > 1.0 || prevUv.y < 0.0 || prevUv.y > 1.0) {
       fragColor = curr;
       return;
     }
@@ -565,18 +573,29 @@ const TEMPORAL_REPROJECTION_FRAG = `
     // 3x3 neighborhood min/max clamping eliminates ghosting during fast chase-camera sweeps
     vec4 minC = curr;
     vec4 maxC = curr;
+    // Reuse the clamp neighborhood to smooth noisy samples inside a bank.
+    vec4 filtered = curr * 3.0;
+    float total = 3.0;
     for (int y = -1; y <= 1; y++) {
       for (int x = -1; x <= 1; x++) {
         if (x == 0 && y == 0) continue;
         vec4 s = texture(u_currentTex, vUv + vec2(float(x), float(y)) * u_texelSize);
+        vec4 delta = s - curr;
+        float w = 1.0 / (1.0 + 18.0 * dot(delta, delta));
+        filtered += w * s;
+        total += w;
         minC = min(minC, s);
         maxC = max(maxC, s);
       }
     }
 
-    vec4 hist = clamp(texture(u_historyTex, prevUv), minC, maxC);
-    // Balanced 58% temporal accumulation removes raymarch jitter while keeping moving cauliflower edges razor-crisp!
-    fragColor = mix(curr, hist, 0.58);
+    float expected = length(previousWorld - u_prevCameraPos);
+    float depthError = abs(texture(u_historyDistance, prevUv).r - expected);
+    float relativeError = depthError / max(expected, 12.0);
+    vec4 hist = texture(u_historyTex, prevUv);
+    float confidence = (1.0 - smoothstep(0.04, 0.25, relativeError))
+                     * (1.0 - smoothstep(0.07, 0.38, abs(curr.a - hist.a)));
+    fragColor = mix(filtered / total, clamp(hist, minC, maxC), 0.82 * confidence);
   }
 `;
 
@@ -591,9 +610,31 @@ const CLOUD_COMPOSITE_FRAG = `
   out vec4 fragColor;
 
   uniform sampler2D u_cloudTex;
+  uniform highp sampler3D u_detail;
+  uniform mat4 u_invProj;
+  uniform mat4 u_invView;
+  uniform vec3 u_wind;
+  uniform float u_time;
+
+  // A shallow volume below the camera, composited before the full-resolution aircraft.
+  float mistOpacity() {
+    vec3 ray = normalize(mat3(u_invView) * (u_invProj * vec4(vUv * 2.0 - 1.0, 1.0, 1.0)).xyz);
+    if (ray.y >= -0.065 || vUv.y < 0.12) return 0.0;
+    vec3 origin = u_invView[3].xyz + u_wind * u_time;
+    float mist = 0.0;
+    for (int i = 0; i < 4; ++i) {
+      vec3 p = origin + ray * (15.0 + float(i) * 4.0);
+      float layer = 1.0 - smoothstep(0.25, 2.4, abs(p.y - 1.25));
+      vec3 uvw = p * vec3(0.012, 0.095, 0.024);
+      vec2 noise = textureLod(u_detail, uvw, 0.0).rg;
+      mist += layer * smoothstep(0.51, 0.78, dot(noise, vec2(0.75, 0.25)));
+    }
+    return 0.085 * mist * smoothstep(0.065, 0.15, -ray.y) * smoothstep(0.12, 0.24, vUv.y);
+  }
 
   void main() {
     vec4 c = texture(u_cloudTex, vUv);
+    c = mix(c, vec4(0.985, 0.992, 1.0, 1.0), mistOpacity());
     // Soft seamless merge into the pure #ffffff search console horizon along the bottom edge
     float bottomMask = smoothstep(0.03, 0.16, vUv.y);
     fragColor = c * bottomMask;
@@ -759,6 +800,7 @@ const CLOUD_QUALITY_PRESETS: Record<CloudQualityTier, CloudQualityPreset> = {
 export interface NubisVolumetricCloudSystem {
   skyMesh: THREE.Mesh;
   compositeMesh: THREE.Mesh;
+  weather: { map: THREE.Texture; wind: THREE.Vector3; time: { value: number } };
   contrailNoiseTexture: THREE.DataTexture;
   renderCloudPass: (
     renderer: THREE.WebGLRenderer,
@@ -805,8 +847,9 @@ export function createNubisVolumetricCloudSystem(
 
   let { cw, ch } = computeCloudDim(width, height, isMobile, currentTier);
 
-  const makeCloudRT = (w: number, h: number) =>
-    new THREE.WebGLRenderTarget(w, h, {
+  const makeCloudRT = (w: number, h: number) => {
+    const target = new THREE.WebGLRenderTarget(w, h, {
+      count: 2,
       minFilter: THREE.LinearFilter,
       magFilter: THREE.LinearFilter,
       format: THREE.RGBAFormat,
@@ -814,6 +857,11 @@ export function createNubisVolumetricCloudSystem(
       depthBuffer: false,
       stencilBuffer: false,
     });
+
+    // One R16F channel carries extinction-weighted distance alongside RGBA.
+    target.textures[1].format = THREE.RedFormat;
+    return target;
+  };
 
   const currentCloudRT = makeCloudRT(cw, ch);
   const historyRTs: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget] = [
@@ -852,7 +900,9 @@ export function createNubisVolumetricCloudSystem(
   // 2. Half-Res Volumetric Raymarch Pass
   const orthoCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const marchQuadGeo = new THREE.PlaneGeometry(2, 2);
+  const wind = new THREE.Vector3(8.5, 0, 3.6);
   const marchUniforms = {
+    u_wind: { value: wind },
     u_baseVolume: { value: baseVolumeRT.texture },
     u_detailVolume: { value: detailVolumeRT.texture },
     u_weatherMap: { value: weatherRT.texture },
@@ -881,7 +931,13 @@ export function createNubisVolumetricCloudSystem(
   marchScene.add(new THREE.Mesh(marchQuadGeo, marchMat));
 
   // 3. Temporal Reprojection Pass (Ping-Pong TAA History)
+  let previousTime = 0;
   const taaUniforms = {
+    u_wind: { value: wind },
+    u_prevCameraPos: { value: new THREE.Vector3() },
+    u_deltaTime: { value: 0 },
+    u_currentDistance: { value: currentCloudRT.textures[1] },
+    u_historyDistance: { value: historyRTs[0].textures[1] },
     u_currentTex: { value: currentCloudRT.texture },
     u_historyTex: { value: historyRTs[0].texture },
     u_invProj: { value: invProj },
@@ -905,6 +961,11 @@ export function createNubisVolumetricCloudSystem(
   // 4. Full-Res Premultiplied Composite Quad rendered BEHIND the full-res MSAA A350 (renderOrder -10)
   // Guarantees zero 0.65x cloud edge bleed over the aircraft's crisp hardware MSAA silhouette!
   const compositeUniforms = {
+    u_detail: marchUniforms.u_detailVolume,
+    u_invProj: marchUniforms.u_invProj,
+    u_invView: marchUniforms.u_invView,
+    u_time: marchUniforms.u_time,
+    u_wind: marchUniforms.u_wind,
     u_cloudTex: { value: historyRTs[1].texture },
   };
   const compositeGeo = new THREE.PlaneGeometry(2, 2);
@@ -963,7 +1024,10 @@ export function createNubisVolumetricCloudSystem(
     // Step 2: Temporal Reprojection & 3x3 Neighborhood-Clamped History Blend
     const readIdx = 1 - historyWriteIdx;
     taaUniforms.u_historyTex.value = historyRTs[readIdx].texture;
-    taaUniforms.u_hasHistory.value = hasHistory ? 1 : 0;
+    const dt = elapsedSec - previousTime;
+    taaUniforms.u_historyDistance.value = historyRTs[readIdx].textures[1];
+    taaUniforms.u_deltaTime.value = dt;
+    taaUniforms.u_hasHistory.value = hasHistory && dt >= 0 && dt < 0.25 ? 1 : 0;
 
     r.setRenderTarget(historyRTs[historyWriteIdx]);
     r.render(taaScene, orthoCam);
@@ -973,6 +1037,8 @@ export function createNubisVolumetricCloudSystem(
 
     compositeUniforms.u_cloudTex.value = historyRTs[historyWriteIdx].texture;
 
+    previousTime = elapsedSec;
+    taaUniforms.u_prevCameraPos.value.copy(camera.position);
     prevViewProj.copy(currViewProj);
     historyWriteIdx = 1 - historyWriteIdx;
     hasHistory = true;
@@ -994,6 +1060,7 @@ export function createNubisVolumetricCloudSystem(
 
   const setQuality = (tier: CloudQualityTier, w: number, h: number, mobile: boolean) => {
     if (tier === currentTier) return;
+    hasHistory = false;
     currentTier = tier;
     const preset = CLOUD_QUALITY_PRESETS[tier];
     marchUniforms.u_maxSteps.value = preset.maxSteps;
@@ -1021,6 +1088,7 @@ export function createNubisVolumetricCloudSystem(
   return {
     skyMesh,
     compositeMesh,
+    weather: { map: weatherRT.texture, wind, time: marchUniforms.u_time },
     contrailNoiseTexture,
     renderCloudPass,
     setQuality,

@@ -9,9 +9,9 @@ describe('AirportsService', () => {
   let mockAirportModel: any;
 
   beforeEach(async () => {
-    mockAirportModel = jest.fn().mockImplementation((dto) => ({
+    mockAirportModel = jest.fn((dto: Record<string, unknown>) => ({
       ...dto,
-      save: jest.fn().mockResolvedValue({ _id: '123', ...dto }),
+      save: jest.fn<() => Promise<unknown>>().mockResolvedValue({ _id: '123', ...dto }),
     }));
 
     mockAirportModel.findOne = jest.fn();
@@ -68,7 +68,7 @@ describe('AirportsService', () => {
 
   it('should find airport by IATA code', async () => {
     mockAirportModel.findOne.mockReturnValue({
-      exec: jest.fn().mockResolvedValue({ iataCode: 'CAI', city: 'Cairo' }),
+      exec: jest.fn<() => Promise<unknown>>().mockResolvedValue({ iataCode: 'CAI', city: 'Cairo' }),
     });
 
     const result = await service.findByIataCode('cai');
@@ -77,7 +77,7 @@ describe('AirportsService', () => {
 
   it('should throw NotFoundException if IATA code not found', async () => {
     mockAirportModel.findOne.mockReturnValue({
-      exec: jest.fn().mockResolvedValue(null),
+      exec: jest.fn<() => Promise<unknown>>().mockResolvedValue(null),
     });
 
     await expect(service.findByIataCode('XYZ')).rejects.toThrow(NotFoundException);
@@ -86,7 +86,7 @@ describe('AirportsService', () => {
   it('should safely handle special regex characters in search without crashing', async () => {
     mockAirportModel.find.mockReturnValue({
       sort: jest.fn().mockReturnValue({
-        exec: jest.fn().mockResolvedValue([]),
+        exec: jest.fn<() => Promise<unknown>>().mockResolvedValue([]),
       }),
     });
 

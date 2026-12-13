@@ -1,10 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
+  IsArray,
   IsEmail,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
+  IsPositive,
   IsString,
   IsUrl,
   Length,
@@ -12,6 +15,26 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+
+export class CancellationTierDto {
+  @ApiPropertyOptional({ example: 168, description: 'Minimum hours before departure for this tier' })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  hoursBefore?: number;
+
+  @ApiPropertyOptional({ example: 7, description: 'Unique integer days before departure for this tier' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  daysBefore?: number;
+
+  @ApiProperty({ example: 100, description: 'Refund percentage (0-100) for this tier' })
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  refundPercentage: number;
+}
 
 export class BaggagePolicyDto {
   @ApiPropertyOptional({ example: 7, description: 'Cabin baggage allowance in kg' })
@@ -26,11 +49,24 @@ export class BaggagePolicyDto {
   @Min(0)
   checkedBagAllowanceKg?: number;
 
-  @ApiPropertyOptional({ example: 25, description: 'Excess baggage fee per kg in USD' })
+  @ApiPropertyOptional({ example: 25, description: 'Excess baggage fee per kg in EGP' })
   @IsOptional()
   @IsNumber()
   @Min(0)
   excessBagFeePerKg?: number;
+
+  @ApiPropertyOptional({ example: 200, description: 'Positive flat fee per extra checked bag in EGP' })
+  @IsOptional()
+  @IsNumber()
+  @IsPositive()
+  extraBagPrice?: number;
+
+  @ApiPropertyOptional({ example: 2, description: 'Maximum extra checked bags allowed per passenger' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  maxExtraBagsPerPassenger?: number;
 }
 
 export class CancellationPolicyDto {
@@ -46,6 +82,16 @@ export class CancellationPolicyDto {
   @Min(0)
   @Max(100)
   refundPercentage?: number;
+
+  @ApiPropertyOptional({
+    type: [CancellationTierDto],
+    description: 'Optional tiered refund windows ordered by hoursBefore',
+  })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CancellationTierDto)
+  tiers?: CancellationTierDto[];
 }
 
 export class CreateAirlineDto {

@@ -3,13 +3,17 @@ import {
   BackendCabinClass,
   CabinClass,
   CancelFlightBookingResponse,
+  ChangeFlightResponse,
   ETicketPayload,
   Flight,
   FlightBookingRecord,
+  FlightChangeOptionsResponse,
   FlightHoldSession,
   FlightPaymentRecord,
+  FlightSeatMapResponse,
   PassengerInput,
   PaymentInitResponse,
+  SeatAssignmentInput,
 } from "@/types/flights";
 
 export class ApiError extends Error {
@@ -54,6 +58,9 @@ export interface CreateHoldPayload {
   flightId: string;
   cabinClass: BackendCabinClass;
   passengerCount: number;
+  adults?: number;
+  children?: number;
+  infants?: number;
   returnFlightId?: string;
   returnCabinClass?: BackendCabinClass;
 }
@@ -69,6 +76,7 @@ export interface SubmitBookingPayload {
   holdId: string;
   passengers: PassengerInput[];
   extraBaggageKg?: number;
+  extraBagsCount?: number;
   acceptPolicies: boolean;
 }
 
@@ -105,6 +113,81 @@ export function fetchMyFlightBookings(status?: string): Promise<FlightBookingRec
 export function fetchFlightETicket(id: string): Promise<ETicketPayload> {
   return requestJson<ETicketPayload>(`/api/flight-bookings/${id}/e-ticket`, {
     method: "GET",
+  });
+}
+
+export function fetchFlightSeatMap(
+  flightId: string,
+  cabinClass?: BackendCabinClass | string
+): Promise<FlightSeatMapResponse> {
+  const query = cabinClass
+    ? `?cabinClass=${encodeURIComponent(cabinClass)}`
+    : "";
+  return requestJson<FlightSeatMapResponse>(
+    `/api/flights/${flightId}/seat-map${query}`,
+    {
+      method: "GET",
+    }
+  );
+}
+
+export function selectFlightSeats(
+  bookingId: string,
+  assignments: SeatAssignmentInput[]
+): Promise<FlightBookingRecord> {
+  return requestJson<FlightBookingRecord>(
+    `/api/flight-bookings/${bookingId}/seat`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ assignments }),
+    }
+  );
+}
+
+export function fetchFlightChangeOptions(
+  bookingId: string,
+  params?: { date?: string; returnDate?: string }
+): Promise<FlightChangeOptionsResponse> {
+  const qs = new URLSearchParams();
+  if (params?.date) qs.set("date", params.date);
+  if (params?.returnDate) qs.set("returnDate", params.returnDate);
+  const query = qs.toString() ? `?${qs.toString()}` : "";
+  return requestJson<FlightChangeOptionsResponse>(
+    `/api/flight-bookings/${bookingId}/change-options${query}`,
+    {
+      method: "GET",
+    }
+  );
+}
+
+export function changeFlightBooking(
+  bookingId: string,
+  payload: { newFlightId: string; newReturnFlightId?: string }
+): Promise<ChangeFlightResponse> {
+  return requestJson<ChangeFlightResponse>(
+    `/api/flight-bookings/${bookingId}/change-flight`,
+    {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    }
+  );
+}
+
+export function cancelPendingFlightChange(
+  bookingId: string
+): Promise<{ booking: FlightBookingRecord; cancelled: boolean }> {
+  return requestJson<{ booking: FlightBookingRecord; cancelled: boolean }>(
+    `/api/flight-bookings/${bookingId}/change-flight`,
+    {
+      method: "DELETE",
+    }
+  );
+}
+
+export function releaseFlightHold(id: string): Promise<FlightBookingRecord> {
+  return requestJson<FlightBookingRecord>(`/api/flight-bookings/${id}/release`, {
+    method: "POST",
+    body: JSON.stringify({}),
   });
 }
 
@@ -162,10 +245,14 @@ export function createHoldSessionFromRecord(
     departureDateLocal: flight.departureDateLocal,
     cabinClass: cabin,
     passengerCount: passengers,
+    adultCount: booking.adultCount,
+    childCount: booking.childCount,
+    infantCount: booking.infantCount,
     seatPrice: booking.priceBreakdown.baseFarePerPassenger,
+    infantFarePerPassenger: booking.priceBreakdown.infantFarePerPassenger,
     totalHoldPrice: booking.priceBreakdown.totalPrice,
     expiresAt: rawExpiresAt,
-    holdDurationSeconds: Math.min(900, diffSeconds),
+    holdDurationSeconds: Math.min(600, diffSeconds),
     ...(returnFlight
       ? {
           returnFlightId: returnFlight._id,

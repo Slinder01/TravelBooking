@@ -57,6 +57,7 @@ export class UsersController {
       phone: user.phone,
       preferredCurrency: user.preferredCurrency,
       mustChangePassword: user.mustChangePassword,
+      emailVerified: user.emailVerified !== false,
       createdAt: user.createdAt,
     };
   }
@@ -89,6 +90,7 @@ export class UsersController {
         role: user.role,
         phone: user.phone,
         preferredCurrency: user.preferredCurrency,
+        emailVerified: user.emailVerified !== false,
       },
     };
   }

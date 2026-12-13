@@ -3,12 +3,19 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ClockIcon } from "@/components/ui/icons";
+import { AnimatePresence, m } from "motion/react";
+import { EditorialCheckbox } from "@/components/ui/editorial-checkbox";
+import { ClockIcon, RestartIcon } from "@/components/ui/icons";
 import { btnOutline, btnPrimary, Notice } from "@/components/ui/voya-ui";
 import { paymentsApi, PaymentApiError } from "@/lib/payments-api";
+import { formatDateTime, formatPaymentAmount } from "@/lib/payment-format";
 import { cn } from "@/lib/utils";
-import type { BookingPaymentHistory, BookingPolicies, PaymentBookingSummary, PaymentInit } from "@/types/payments";
-import { formatDateTime, formatPaymentAmount } from "./payment-ui";
+import type {
+  BookingPaymentHistory,
+  BookingPolicies,
+  PaymentBookingSummary,
+  PaymentInit,
+} from "@/types/payments";
 import { StripePaymentForm } from "./stripe-payment-form";
 
 interface PaymentCheckoutProps {
@@ -19,25 +26,62 @@ interface PaymentCheckoutProps {
 
 const PAYABLE = ["PENDING_PAYMENT", "PAYMENT_FAILED", "PENDING"];
 
-export function PaymentCheckout({ summary, policies, history }: PaymentCheckoutProps) {
-  const router = useRouter();
+function HoldCountdownBanner({
+  bookingType,
+  secondsLeft,
+  holdExpired,
+}: {
+  bookingType: "flight" | "hotel";
+  secondsLeft: number;
+  holdExpired: boolean;
+}) {
+  const itemLabel = bookingType === "hotel" ? "room" : "seats";
+  const prefixLabel = bookingType === "hotel" ? "Room held for " : "Seats held for ";
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-3 border px-4 py-3 text-sm",
+        holdExpired
+          ? "border-[var(--status-alert)] bg-[var(--status-alert-bg)] text-[var(--status-alert)]"
+          : "border-[var(--status-hold)] bg-[var(--status-hold-bg)] text-[var(--ink)]"
+      )}
+      role="status"
+    >
+      <ClockIcon className="h-4 w-4 shrink-0" />
+      {holdExpired ? (
+        <span>
+          Your {itemLabel} hold has expired and the {itemLabel} was released. Please start a new{" "}
+          {bookingType === "hotel" ? "reservation." : "booking."}
+        </span>
+      ) : (
+        <span>
+          {prefixLabel}
+          <strong className="tabular-nums">{formatCountdown(secondsLeft)}</strong>. Complete payment
+          before the hold ends.
+        </span>
+      )}
+    </div>
+  );
+}
+
+function getBlockedCheckoutNotice(
+  summary: PaymentBookingSummary,
+  latestId?: string,
+  latestSucceeded?: boolean
+) {
   const status = summary.status.toUpperCase();
-  const latest = history?.payments[0];
-  const alreadyAccepted = Boolean(history?.policiesAcceptedAt);
-
-  const [accepted, setAccepted] = useState(alreadyAccepted);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [session, setSession] = useState<PaymentInit | null>(null);
-  const secondsLeft = useCountdown(summary.holdExpiresAt);
-  const holdExpired = secondsLeft !== null && secondsLeft <= 0;
-
-  // ---- States where no payment can be taken ----
-  if (latest?.status === "succeeded" || status === "CONFIRMED") {
+  if (latestSucceeded || status === "CONFIRMED") {
     return (
       <Notice tone="success">
         This booking is paid and confirmed{summary.reference ? ` (reference ${summary.reference})` : ""}.
-        {latest && <> <Link href={`/payments/status/${latest._id}`} className="font-semibold underline underline-offset-4">View payment</Link></>}
+        {latestId && (
+          <>
+            {" "}
+            <Link href={`/payments/status/${latestId}`} className="font-semibold underline underline-offset-4">
+              View payment
+            </Link>
+          </>
+        )}
       </Notice>
     );
   }
@@ -49,16 +93,152 @@ export function PaymentCheckout({ summary, policies, history }: PaymentCheckoutP
     );
   }
   if (!PAYABLE.includes(status)) {
-    return <Notice tone="info">This booking is {summary.status.toLowerCase().replace(/_/g, " ")} and can’t be paid.</Notice>;
+    return (
+      <Notice tone="info">
+        This booking is {summary.status.toLowerCase().replace(/_/g, " ")} and can’t be paid.
+      </Notice>
+    );
   }
+  return null;
+}
+
+function PaymentPolicyConsent({
+  bookingType,
+  policies,
+  currency,
+  accepted,
+  alreadyAccepted,
+  policiesAcceptedAt,
+  locked,
+  onChange,
+}: {
+  bookingType: "flight" | "hotel";
+  policies: BookingPolicies | null;
+  currency: string;
+  accepted: boolean;
+  alreadyAccepted: boolean;
+  policiesAcceptedAt?: string | null;
+  locked: boolean;
+  onChange: (next: boolean) => void;
+}) {
+  return (
+    <section>
+      <h2 className="text-[22px] font-bold tracking-[-0.01em]">Before you pay</h2>
+      <PolicyDetails type={bookingType} policies={policies} currency={currency} />
+      <EditorialCheckbox
+        checked={accepted}
+        onChange={onChange}
+        disabled={alreadyAccepted || locked}
+        className={cn("mt-5", alreadyAccepted && "text-[var(--muted)]")}
+      >
+        <span className="text-sm leading-snug">
+          I have read and accept the{" "}
+          {bookingType === "flight" ? "airline’s baggage and cancellation" : "hotel’s cancellation"}{" "}
+          policy for this booking.
+          {alreadyAccepted && policiesAcceptedAt && (
+            <> Accepted on {formatDateTime(policiesAcceptedAt)}.</>
+          )}
+        </span>
+      </EditorialCheckbox>
+    </section>
+  );
+}
+
+function PaymentActionSection({
+  session,
+  accepted,
+  busy,
+  holdExpired,
+  ctaLabel,
+  onStartPayment,
+  onBack,
+  onConfirmed,
+}: {
+  session: PaymentInit | null;
+  accepted: boolean;
+  busy: boolean;
+  holdExpired: boolean;
+  ctaLabel: string;
+  onStartPayment: () => void;
+  onBack: () => void;
+  onConfirmed: (paymentId: string) => void;
+}) {
+  return (
+    <AnimatePresence mode="wait" initial={false}>
+      {!session ? (
+        <m.div
+          key="payment-cta"
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+        >
+          <button
+            type="button"
+            onClick={onStartPayment}
+            disabled={!accepted || busy || holdExpired}
+            className={cn(btnPrimary, "w-full sm:w-auto inline-flex items-center gap-2")}
+          >
+            {busy && <RestartIcon className="w-4 h-4 animate-spin" />}
+            <span>{ctaLabel}</span>
+          </button>
+        </m.div>
+      ) : (
+        <m.section
+          key="payment-stripe"
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -6 }}
+          transition={{ duration: 0.2, ease: [0.23, 1, 0.32, 1] }}
+          className="border border-[var(--ink)] rounded-none rounded-br-[25px] bg-white p-5 sm:p-6"
+        >
+          <div className="mb-5 flex items-baseline justify-between gap-4">
+            <h2 className="text-[22px] font-bold tracking-[-0.01em]">Payment details</h2>
+            <button type="button" onClick={onBack} className={cn(btnOutline, "h-9 px-4 text-xs")}>
+              Back
+            </button>
+          </div>
+          <StripePaymentForm
+            clientSecret={session.clientSecret!}
+            paymentId={session.payment._id}
+            amount={session.payment.amount}
+            currency={session.payment.currency}
+            onConfirmed={() => onConfirmed(session.payment._id)}
+          />
+        </m.section>
+      )}
+    </AnimatePresence>
+  );
+}
+
+export function PaymentCheckout({ summary, policies, history }: PaymentCheckoutProps) {
+  const router = useRouter();
+  const latest = history?.payments[0];
+  const alreadyAccepted = Boolean(history?.policiesAcceptedAt);
+
+  const [accepted, setAccepted] = useState(alreadyAccepted);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [session, setSession] = useState<PaymentInit | null>(null);
+  const secondsLeft = useCountdown(summary.holdExpiresAt);
+  const holdExpired = secondsLeft !== null && secondsLeft <= 0;
+
+  const blockedNotice = getBlockedCheckoutNotice(
+    summary,
+    latest?._id,
+    latest?.status === "succeeded"
+  );
+  if (blockedNotice) return blockedNotice;
 
   async function startPayment() {
     setBusy(true);
     setError("");
     try {
-      if (!alreadyAccepted) await paymentsApi.acceptPolicies(summary.type, summary.id);   // PAY-02: stored with a timestamp
+      if (!alreadyAccepted) await paymentsApi.acceptPolicies(summary.type, summary.id);
       const init =
-        latest?.status === "failed" ? await paymentsApi.retry(latest._id) : await paymentsApi.create(summary.type, summary.id);
+        latest?.status === "failed"
+          ? await paymentsApi.retry(latest._id)
+          : await paymentsApi.create(summary.type, summary.id);
       if (!init.clientSecret) throw new Error("The payment couldn’t be started. Please try again.");
       setSession(init);
     } catch (err) {
@@ -72,27 +252,20 @@ export function PaymentCheckout({ summary, policies, history }: PaymentCheckoutP
     }
   }
 
+  const ctaLabel = busy
+    ? "Preparing secure payment…"
+    : latest?.status === "failed"
+      ? "Try payment again"
+      : "Continue to payment";
+
   return (
     <div className="space-y-8">
       {secondsLeft !== null && (
-        <div
-          className={cn(
-            "flex items-center gap-3 border px-4 py-3 text-sm",
-            holdExpired
-              ? "border-[var(--status-alert)] bg-[var(--status-alert-bg)] text-[var(--status-alert)]"
-              : "border-[var(--status-hold)] bg-[var(--status-hold-bg)] text-[var(--ink)]"
-          )}
-          role="status"
-        >
-          <ClockIcon className="h-4 w-4 shrink-0" />
-          {holdExpired ? (
-            <span>Your seat hold has expired and the seats were released. Please start a new booking.</span>
-          ) : (
-            <span>
-              Seats held for <strong className="tabular-nums">{formatCountdown(secondsLeft)}</strong>. Complete payment before the hold ends.
-            </span>
-          )}
-        </div>
+        <HoldCountdownBanner
+          bookingType={summary.type}
+          secondsLeft={secondsLeft}
+          holdExpired={holdExpired}
+        />
       )}
 
       {latest?.status === "failed" && !session && (
@@ -101,51 +274,42 @@ export function PaymentCheckout({ summary, policies, history }: PaymentCheckoutP
         </Notice>
       )}
 
-      {/* PAY-02: policies displayed and accepted before payment */}
-      <section>
-        <h2 className="text-[22px] font-bold tracking-[-0.01em]">Before you pay</h2>
-        <PolicyDetails type={summary.type} policies={policies} />
-        <label className={cn("mt-5 flex items-start gap-3 text-sm", alreadyAccepted && "text-[var(--muted)]")}>
-          <input
-            type="checkbox"
-            className="mt-0.5 h-4 w-4 accent-[var(--ink)]"
-            checked={accepted}
-            disabled={alreadyAccepted || Boolean(session)}
-            onChange={(e) => setAccepted(e.target.checked)}
-          />
-          <span>
-            I have read and accept the {summary.type === "flight" ? "airline’s baggage and cancellation" : "hotel’s cancellation"} policy for this booking.
-            {alreadyAccepted && history?.policiesAcceptedAt && <> Accepted on {formatDateTime(history.policiesAcceptedAt)}.</>}
-          </span>
-        </label>
-      </section>
+      <PaymentPolicyConsent
+        bookingType={summary.type}
+        policies={policies}
+        currency={summary.total?.currency || "EGP"}
+        accepted={accepted}
+        alreadyAccepted={alreadyAccepted}
+        policiesAcceptedAt={history?.policiesAcceptedAt}
+        locked={Boolean(session)}
+        onChange={setAccepted}
+      />
 
       {error && <Notice tone="error">{error}</Notice>}
 
-      {!session ? (
-        <button type="button" onClick={startPayment} disabled={!accepted || busy || holdExpired} className={cn(btnPrimary, "w-full sm:w-auto")}>
-          {busy ? "Preparing secure payment…" : latest?.status === "failed" ? "Try payment again" : "Continue to payment"}
-        </button>
-      ) : (
-        <section className="border border-[var(--ink)] p-5 sm:p-6">
-          <div className="mb-5 flex items-baseline justify-between gap-4">
-            <h2 className="text-[22px] font-bold tracking-[-0.01em]">Payment details</h2>
-            <button type="button" onClick={() => setSession(null)} className={cn(btnOutline, "h-9 px-4 text-xs")}>Back</button>
-          </div>
-          <StripePaymentForm
-            clientSecret={session.clientSecret!}
-            paymentId={session.payment._id}
-            amount={session.payment.amount}
-            currency={session.payment.currency}
-            onConfirmed={() => router.push(`/payments/status/${session.payment._id}`)}
-          />
-        </section>
-      )}
+      <PaymentActionSection
+        session={session}
+        accepted={accepted}
+        busy={busy}
+        holdExpired={holdExpired}
+        ctaLabel={ctaLabel}
+        onStartPayment={startPayment}
+        onBack={() => setSession(null)}
+        onConfirmed={(id) => router.push(`/payments/status/${id}`)}
+      />
     </div>
   );
 }
 
-function PolicyDetails({ type, policies }: { type: "flight" | "hotel"; policies: BookingPolicies | null }) {
+function PolicyDetails({
+  type,
+  policies,
+  currency,
+}: {
+  type: "flight" | "hotel";
+  policies: BookingPolicies | null;
+  currency: string;
+}) {
   if (!policies) return <p className="mt-3 text-sm text-[var(--muted)]">The booking policy couldn’t be loaded. Please refresh before paying.</p>;
 
   if (type === "flight") {
@@ -157,7 +321,10 @@ function PolicyDetails({ type, policies }: { type: "flight" | "hotel"; policies:
       percent !== undefined && ["Later cancellations", `${percent}% of the fare is refunded`],
       snap.cabinBagAllowanceKg !== undefined && ["Cabin baggage", `${snap.cabinBagAllowanceKg} kg`],
       snap.checkedBagAllowanceKg !== undefined && ["Checked baggage", `${snap.checkedBagAllowanceKg} kg`],
-      snap.excessBagFeePerKg !== undefined && ["Excess baggage", `${snap.excessBagFeePerKg} per kg`],
+      snap.excessBagFeePerKg !== undefined && [
+        "Excess baggage",
+        `${formatPaymentAmount(snap.excessBagFeePerKg, currency)} per kg`,
+      ],
     ].filter(Boolean) as [string, string][];
     return <PolicyTable rows={rows} />;
   }
@@ -208,7 +375,7 @@ function formatCountdown(s: number) {
 
 export function BookingSummaryPanel({ summary }: { summary: PaymentBookingSummary }) {
   return (
-    <section className="border border-[var(--rule)] bg-white">
+    <section className="border border-[var(--rule)] rounded-none rounded-br-[25px] bg-white overflow-hidden">
       <header className="border-b border-[var(--rule)] px-5 py-4">
         <p className="text-xs text-[var(--muted)]">Booking summary</p>
         <h2 className="mt-1 text-[22px] font-bold leading-tight tracking-[-0.01em]">{summary.title}</h2>

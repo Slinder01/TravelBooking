@@ -1,7 +1,5 @@
 import { getAirportCity } from "@/lib/airports-data";
 import {
-  getFallbackFlightDetail,
-  getFallbackFlights,
   mapBackendFlight,
   mapBackendFlightDetail,
   RawBackendFlight,
@@ -18,6 +16,9 @@ export interface SearchFlightsQuery {
   returnDate?: string;
   tripType: "one-way" | "round-trip";
   passengers: number;
+  adults?: number;
+  children?: number;
+  infants?: number;
 }
 
 export async function fetchFlightsForSearch({
@@ -27,7 +28,11 @@ export async function fetchFlightsForSearch({
   returnDate,
   tripType,
   passengers,
+  adults,
+  children,
+  infants,
 }: SearchFlightsQuery): Promise<{
+  unavailable?: boolean;
   outboundFlights: Flight[];
   returnFlights: Flight[];
 }> {
@@ -37,6 +42,9 @@ export async function fetchFlightsForSearch({
     destination,
     departureDate,
     passengers: String(passengers),
+    ...(adults !== undefined ? { adults: String(adults) } : {}),
+    ...(children !== undefined ? { children: String(children) } : {}),
+    ...(infants !== undefined ? { infants: String(infants) } : {}),
   });
 
   if (returnDate && tripType === "round-trip") {
@@ -77,16 +85,9 @@ export async function fetchFlightsForSearch({
       };
     }
   } catch {
-    // Fall back to curated schedules when the local API server is unreachable.
+    // Keep outages distinct from a successful search with no matching flights.
   }
-
-  return {
-    outboundFlights: getFallbackFlights(origin, destination, departureDate, false),
-    returnFlights:
-      tripType === "round-trip"
-        ? getFallbackFlights(origin, destination, returnDate || departureDate, true)
-        : [],
-  };
+  return { unavailable: true, outboundFlights: [], returnFlights: [] };
 }
 
 export async function fetchFlightByIdServer(id: string): Promise<FlightDetail | null> {
@@ -95,7 +96,7 @@ export async function fetchFlightByIdServer(id: string): Promise<FlightDetail | 
   }
 
   if (id.startsWith("fallback-")) {
-    return getFallbackFlightDetail(id);
+    return null;
   }
 
   const backendBase = process.env.BACKEND_URL || "http://localhost:3001";

@@ -39,12 +39,15 @@ export class FlightManifestController {
 
   @Get(':id/bookings')
   @ApiOperation({
-    summary: 'List bookings for a flight (FLT-29)',
+    summary: 'List bookings for a flight (FLT-29, GEN-05)',
     description:
-      'Airline moderators can view bookings only for flights belonging to their assigned airline.',
+      'Airline moderators can view confirmed, cancelled, completed, and pending bookings only for flights belonging to their assigned airline. Supports optional status filter and page/limit pagination.',
   })
+  @ApiQuery({ name: 'status', required: false, description: 'Optional booking status filter' })
+  @ApiQuery({ name: 'page', required: false, description: 'Optional 1-based page number' })
+  @ApiQuery({ name: 'limit', required: false, description: 'Optional page size (default 10)' })
   @ApiOkResponse({ description: 'Bookings associated with the flight' })
-  @ApiBadRequestResponse({ description: 'Invalid flight ID format' })
+  @ApiBadRequestResponse({ description: 'Invalid flight ID format or filter' })
   @ApiUnauthorizedResponse({ description: 'Authentication required' })
   @ApiForbiddenResponse({
     description: 'Only assigned airline moderator or administrator authorized',
@@ -53,8 +56,19 @@ export class FlightManifestController {
   getFlightBookings(
     @Param('id') id: string,
     @CurrentUser() currentUser: AuthenticatedUser,
+    @Query('status') status?: string,
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.flightBookingsService.getFlightBookings(id, currentUser);
+    const parsedPage = page !== undefined && page !== '' ? Number(page) : undefined;
+    const parsedLimit = limit !== undefined && limit !== '' ? Number(limit) : undefined;
+    return this.flightBookingsService.getFlightBookings(
+      id,
+      currentUser,
+      status,
+      parsedPage,
+      parsedLimit,
+    );
   }
 
   @Get(':id/passengers/export')

@@ -14,4 +14,8 @@ export class OptionalJwtAuthGuard extends JwtAuthGuard {
 
     return super.canActivate(context);
   }
+
+  override handleRequest<TUser = any>(_err: any, user: TUser): TUser {
+    return (user || null) as TUser;
+  }
 }

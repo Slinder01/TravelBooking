@@ -1,3 +1,5 @@
+import { PaymentHistory } from "@/components/payments/payment-history";
+import { fetchPaymentHistory } from "@/lib/payments-server";
 import Link from "next/link";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { BookingDetailClient } from "@/components/bookings/booking-detail-client";
@@ -55,7 +57,15 @@ async function BookingDetailContent({ params }: { params: Promise<{ id: string }
     }
   }
 
-  return <BookingDetailClient initialBooking={booking} initialETicket={eTicket} />;
+  const history = await fetchPaymentHistory("flight", id);
+  return <>
+    <BookingDetailClient initialBooking={booking} initialETicket={eTicket} />
+    {history.ok && history.data.refunds.length > 0 && (
+      <div className="mx-auto w-full max-w-3xl px-6 pb-12">
+        <PaymentHistory history={history.data} />
+      </div>
+    )}
+  </>;
 }
 
 function BookingDetailSkeleton() {

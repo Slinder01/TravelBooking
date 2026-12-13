@@ -1,13 +1,15 @@
 "use client";
 
+import { useLayoutEffect, useState } from "react";
 import Image from "next/image";
 import { m } from "motion/react";
 import { SearchIcon, CloseIcon } from "@/components/ui/icons";
 import { resolveAirportImageUrl } from "@/lib/airports-data";
+import { useViewportPopoverShift } from "@/lib/use-viewport-popover";
 import { Airport } from "@/types/flights";
 import { cn } from "@/lib/utils";
 
-const TOP_HUBS = ["CAI", "DXB", "LHR", "JFK", "CDG", "HND", "BER"];
+const TOP_HUBS = ["CAI", "DXB", "LXR", "LHR", "JFK", "CDG", "HND"];
 
 interface AirportSearchInputProps {
   query: string;
@@ -193,7 +195,7 @@ export function AirportMobileSheet({
         <AirportSearchInput
           query={query}
           onQueryChange={onQueryChange}
-          containerClassName="p-2.5 bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none flex items-center gap-2 mb-2 flex-shrink-0 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ink)]"
+          containerClassName="p-2.5 bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none flex items-center gap-2 mb-2 flex-shrink-0 transition-colors focus-within:border-[var(--ink)]"
           clearButtonClassName="w-5 h-5 rounded-full bg-[var(--rule)] flex items-center justify-center text-[var(--ink)] flex-shrink-0 cursor-pointer"
         />
 
@@ -254,50 +256,92 @@ export function AirportDesktopPopover({
   onHoverAirport,
   onSelectAirport,
 }: AirportDropdownViewProps) {
+  const { ref: popoverRef, shiftX } = useViewportPopoverShift<HTMLDivElement>();
+  const [placement, setPlacement] = useState<{ openUpward: boolean; maxHeight: number }>({
+    openUpward: false,
+    maxHeight: 360,
+  });
+
+  useLayoutEffect(() => {
+    const syncPlacement = () => {
+      const parent = popoverRef.current?.parentElement;
+      if (!parent || typeof window === "undefined") return;
+      const rect = parent.getBoundingClientRect();
+      const spaceBelow = window.innerHeight - rect.bottom - 14;
+      const spaceAbove = rect.top - 14;
+      const openUpward = spaceBelow < 360 && spaceAbove >= spaceBelow - 16;
+      const available = openUpward ? spaceAbove : spaceBelow;
+      setPlacement({
+        openUpward,
+        maxHeight: Math.max(200, Math.min(360, Math.floor(available))),
+      });
+    };
+    syncPlacement();
+    window.addEventListener("resize", syncPlacement);
+    window.addEventListener("scroll", syncPlacement, true);
+    return () => {
+      window.removeEventListener("resize", syncPlacement);
+      window.removeEventListener("scroll", syncPlacement, true);
+    };
+  }, [popoverRef]);
+
   return (
-    <m.div
-      role="dialog"
-      aria-label="Select airport hub"
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: 12 }}
-      transition={{ duration: 0.16 }}
-      className="hidden sm:flex absolute left-0 top-full mt-2.5 z-50 w-[580px] max-w-[calc(100vw-2rem)] bg-white border border-[var(--ink)] rounded-none rounded-br-[25px] overflow-hidden max-h-[85vh] flex-col"
+    <div
+      ref={popoverRef}
+      style={shiftX !== 0 ? { transform: `translateX(${shiftX}px)` } : undefined}
+      className={cn(
+        "hidden sm:block absolute left-0 z-50 w-[580px] max-w-[calc(100vw-2rem)]",
+        placement.openUpward ? "bottom-full mb-2.5" : "top-full mt-2.5"
+      )}
     >
-      <div className="flex flex-col sm:flex-row flex-1 overflow-hidden">
-        <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
-          <AirportSearchInput
-            query={query}
-            onQueryChange={onQueryChange}
-            autoFocus
-            containerClassName="p-3 bg-[var(--panel-gray)] border-b border-[var(--rule)] flex items-center gap-2 flex-shrink-0 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ink)]"
-            clearButtonClassName="w-4 h-4 rounded-full bg-[var(--rule)] flex items-center justify-center text-[var(--ink)] flex-shrink-0 cursor-pointer"
-          />
+      <m.div
+        role="dialog"
+        aria-label="Select airport hub"
+        initial={{ opacity: 0, y: placement.openUpward ? 6 : -6, scale: 0.97 }}
+        animate={{ opacity: 1, y: 0, scale: 1 }}
+        exit={{ opacity: 0, y: placement.openUpward ? 4 : -4, scale: 0.98 }}
+        transition={{ duration: 0.18, ease: [0.23, 1, 0.32, 1] }}
+        style={{ maxHeight: placement.maxHeight }}
+        className={cn(
+          "flex w-full bg-white border border-[var(--ink)] rounded-none rounded-br-[25px] overflow-hidden flex-col shadow-[0_20px_48px_-20px_rgba(9,15,19,0.2)]",
+          placement.openUpward ? "origin-bottom-left" : "origin-top-left"
+        )}
+      >
+        <div className="flex flex-col sm:flex-row flex-1 overflow-hidden">
+          <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
+            <AirportSearchInput
+              query={query}
+              onQueryChange={onQueryChange}
+              autoFocus
+              containerClassName="p-3 bg-[var(--panel-gray)] border-b border-[var(--rule)] flex items-center gap-2 flex-shrink-0 transition-colors focus-within:border-[var(--ink)]"
+              clearButtonClassName="w-4 h-4 rounded-full bg-[var(--rule)] flex items-center justify-center text-[var(--ink)] flex-shrink-0 cursor-pointer"
+            />
 
-          <div
-            data-lenis-prevent
-            className="max-h-[300px] overflow-y-auto overscroll-contain divide-y divide-[var(--rule)]"
-          >
-            {airports.length === 0 ? (
-              <div className="p-6 text-center text-xs text-[var(--muted)]">
-                No matching airports
-              </div>
-            ) : (
-              airports.map((airport) => (
-                <AirportOptionRow
-                  key={airport.iataCode}
-                  airport={airport}
-                  isSelected={airport.iataCode === selectedIata}
-                  onHover={onHoverAirport}
-                  onSelect={onSelectAirport}
-                />
-              ))
-            )}
+            <div
+              data-lenis-prevent
+              className="max-h-[300px] overflow-y-auto overscroll-contain divide-y divide-[var(--rule)]"
+            >
+              {airports.length === 0 ? (
+                <div className="p-6 text-center text-xs text-[var(--muted)]">
+                  No matching airports
+                </div>
+              ) : (
+                airports.map((airport) => (
+                  <AirportOptionRow
+                    key={airport.iataCode}
+                    airport={airport}
+                    isSelected={airport.iataCode === selectedIata}
+                    onHover={onHoverAirport}
+                    onSelect={onSelectAirport}
+                  />
+                ))
+              )}
+            </div>
           </div>
-        </div>
 
-        {previewAirport && <AirportPreviewCard airport={previewAirport} />}
-      </div>
-    </m.div>
+          {previewAirport && <AirportPreviewCard airport={previewAirport} />}
+        </div>
+      </m.div>
+    </div>
   );
 }

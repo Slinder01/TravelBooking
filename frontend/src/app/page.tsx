@@ -1,8 +1,10 @@
 "use client";
 
 import { preload } from "react-dom";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { AtmosphericHero } from "@/components/landing/atmospheric-hero";
+import { PlatformShowcase } from "@/components/landing/platform-showcase";
 import { OffsetExplanation } from "@/components/landing/offset-explanation";
 import { EditorialFooter } from "@/components/landing/editorial-footer";
 import { PageTransition } from "@/components/ui/page-transition";
@@ -11,6 +13,24 @@ import {
   saveLastFlightSearch,
 } from "@/lib/flight-search-persistence";
 import { FlightSearchParams } from "@/types/flights";
+
+const GlobalNetworkGlobe = dynamic(
+  () =>
+    import("@/components/landing/global-network-globe").then(
+      (mod) => mod.GlobalNetworkGlobe
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <section className="w-full bg-white py-20 sm:py-28 px-4 sm:px-12 lg:px-[60px] border-b border-[var(--rule)]">
+        <div className="max-w-[1440px] mx-auto space-y-12">
+          <div className="h-24 w-2/3 bg-[var(--panel-gray)] animate-pulse" />
+          <div className="h-[580px] w-full bg-[var(--midnight)] rounded-none rounded-br-[40px] animate-pulse" />
+        </div>
+      </section>
+    ),
+  }
+);
 
 export default function LandingPage() {
   preload("/models/a350-voya.glb", { as: "fetch", crossOrigin: "anonymous" });
@@ -38,10 +58,16 @@ export default function LandingPage() {
           }}
         />
 
-        {/* 2. Platform Architecture & Verified Guarantees */}
+        {/* 2. Interactive 3D Rotating Earth & Supported Global Gateways */}
+        <GlobalNetworkGlobe />
+
+        {/* 3. Unified Platform Capabilities (Flights, Stays, Itineraries, Journal) */}
+        <PlatformShowcase />
+
+        {/* 4. Verified Booking Guarantees & Parametric Schematics */}
         <OffsetExplanation />
 
-        {/* 3. Shared Editorial Dark Footer */}
+        {/* 5. Shared Editorial Dark Footer */}
         <EditorialFooter />
       </div>
     </PageTransition>

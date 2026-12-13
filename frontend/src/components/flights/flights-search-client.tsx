@@ -19,7 +19,7 @@ import {
   useFlightSearchFilterState,
 } from "@/components/flights/use-flights-search-state";
 import { CabinClass, Flight, FlightSearchParams, Airport } from "@/types/flights";
-import { cancelFlightBooking } from "@/lib/flight-bookings-api";
+import { releaseFlightHold } from "@/lib/flight-bookings-api";
 import {
   buildFlightSearchQueryString,
   saveLastFlightSearch,
@@ -33,6 +33,9 @@ interface FlightsSearchClientProps {
   returnDate?: string;
   tripType: "one-way" | "round-trip";
   passengers: number;
+  adults?: number;
+  childrenCount?: number;
+  infants?: number;
   cabinClassParam?: CabinClass;
   searchKey: string;
   outboundFlights: Flight[];
@@ -49,6 +52,9 @@ export function FlightsSearchClient({
   returnDate,
   tripType,
   passengers,
+  adults = passengers,
+  childrenCount = 0,
+  infants = 0,
   cabinClassParam,
   searchKey,
   outboundFlights,
@@ -66,7 +72,15 @@ export function FlightsSearchClient({
   const activeRouteWeather = effectiveLeg === "return" ? returnWeather : outboundWeather;
 
   const { activeHold, setActiveHold, selectedOutbound, setSelectedOutbound, isHoldingId, handleHoldSeats } =
-    useFlightHoldFlow(hasReturnLeg, effectiveLeg, passengers, setActiveLeg);
+    useFlightHoldFlow(
+      hasReturnLeg,
+      effectiveLeg,
+      passengers,
+      adults,
+      childrenCount,
+      infants,
+      setActiveLeg
+    );
 
   const {
     filters,
@@ -91,6 +105,9 @@ export function FlightsSearchClient({
       returnDate: tripType === "round-trip" ? returnDate : undefined,
       tripType,
       passengers,
+      adults,
+      children: childrenCount,
+      infants,
       cabinClass: cabinClassParam,
     };
     saveLastFlightSearch(currentParams);
@@ -99,7 +116,7 @@ export function FlightsSearchClient({
       const qs = buildFlightSearchQueryString(currentParams);
       window.history.replaceState(null, "", `/flights?${qs}`);
     }
-  }, [origin, destination, departureDate, returnDate, tripType, passengers, cabinClassParam]);
+  }, [origin, destination, departureDate, returnDate, tripType, passengers, adults, childrenCount, infants, cabinClassParam]);
 
   const handleSearchSubmit = (newParams: FlightSearchParams) => {
     setSelectedOutbound(null);
@@ -116,7 +133,7 @@ export function FlightsSearchClient({
             <FlightSearchBar
               key={searchKey}
               airports={airports}
-              initialValues={{ origin, destination, departureDate, returnDate, tripType, passengers, cabinClass: cabinClassParam }}
+              initialValues={{ origin, destination, departureDate, returnDate, tripType, passengers, adults, children: childrenCount, infants, cabinClass: cabinClassParam }}
               onSearch={handleSearchSubmit}
               travelersPlacement="bottom"
               className="border border-[var(--rule)]"
@@ -130,11 +147,16 @@ export function FlightsSearchClient({
           legOrigin={effectiveLeg === "return" ? destination : origin}
           legDestination={effectiveLeg === "return" ? origin : destination}
           flightCount={sortedFlights.length}
-          passengers={passengers}
+          outboundCount={outboundFlights.length}
+          returnCount={returnFlights.length}
+          adults={adults}
+          childrenCount={childrenCount}
+          infants={infants}
           hasReturnLeg={hasReturnLeg}
           effectiveLeg={effectiveLeg}
           origin={origin}
           destination={destination}
+          selectedOutbound={selectedOutbound}
           onSelectLeg={setActiveLeg}
         />
 
@@ -167,6 +189,7 @@ export function FlightsSearchClient({
               airports={airports}
               routeWeather={activeRouteWeather}
               selectedCabins={filters.selectedCabins}
+              travelerCounts={{ adults, children: childrenCount, infants }}
               onSelectHold={handleHoldSeats}
               onResetFilters={handleResetFilters}
               holdButtonLabel={
@@ -200,7 +223,7 @@ export function FlightsSearchClient({
             return;
           }
           try {
-            await cancelFlightBooking(holdToRelease.holdId, "Released by traveler");
+            await releaseFlightHold(holdToRelease.holdId);
             setActiveHold(null);
             toast.success("Seat hold released");
             router.refresh();

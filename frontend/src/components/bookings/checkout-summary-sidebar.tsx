@@ -7,17 +7,16 @@ import {
   AirplaneIcon,
   ArrowRightIcon,
   LuggageIcon,
-  MinusIcon,
-  PlusIcon,
   ShieldCheckIcon,
 } from "@/components/ui/icons";
 import { OFFICIAL_AIRPORTS } from "@/lib/airports-data";
 import {
   BookingPolicySnapshot,
   FlightBookingRecord,
+  PassengerInput,
   PopulatedFlightSummary,
 } from "@/types/flights";
-import { cn, formatCurrency } from "@/lib/utils";
+import { useCurrency } from "@/components/providers/currency-provider";
 
 function formatLocalTimeOnly(raw?: string): string {
   if (!raw) return "--:--";
@@ -134,78 +133,75 @@ function RouteTimetable({
   );
 }
 
-function BaggageSelector({
-  extraBaggageKg,
+function BaggageAllocationSummary({
+  passengers,
+  usePerBag,
+  extraBagPrice,
   excessFeePerKg,
+  extraBagsCount,
+  extraBaggageKg,
   extraBaggageFee,
-  disabled,
-  onChange,
 }: {
-  extraBaggageKg: number;
+  passengers: PassengerInput[];
+  usePerBag: boolean;
+  extraBagPrice: number;
   excessFeePerKg: number;
+  extraBagsCount: number;
+  extraBaggageKg: number;
   extraBaggageFee: number;
-  disabled: boolean;
-  onChange: (kg: number) => void;
 }) {
-  const hasExtra = extraBaggageKg > 0;
+  const { formatPrice } = useCurrency();
+  const hasExtra = usePerBag ? extraBagsCount > 0 : extraBaggageKg > 0;
+  const passengersWithExtras = passengers
+    .map((p, idx) => ({
+      idx,
+      name:
+        [p.firstName?.trim(), p.lastName?.trim()].filter(Boolean).join(" ") ||
+        `Traveler ${idx + 1}`,
+      bags: p.extraBagsCount ?? 0,
+      kg: p.extraBaggageKg ?? 0,
+    }))
+    .filter((item) => (usePerBag ? item.bags > 0 : item.kg > 0));
 
   return (
-    <div className="space-y-3 pb-5 border-b border-[var(--rule)]">
+    <div className="space-y-2.5 pb-5 border-b border-[var(--rule)]">
       <div className="flex items-center justify-between">
         <span className="text-xs font-bold text-[var(--ink)]">
           Extra checked baggage
         </span>
         <span className="text-xs text-[var(--muted)]">
-          {formatCurrency(excessFeePerKg)}/kg
+          {usePerBag
+            ? `${formatPrice(extraBagPrice)}/bag`
+            : `${formatPrice(excessFeePerKg)}/kg`}
         </span>
       </div>
 
-      <div
-        className={cn(
-          "flex items-center justify-between p-3 border transition-colors duration-200",
-          hasExtra
-            ? "bg-[var(--status-hold-bg)]/55 border-[var(--terracotta)]/50"
-            : "bg-[var(--panel-gray)]/50 border-[var(--rule)]"
-        )}
-      >
-        <div className="flex items-center gap-2.5 text-xs text-[var(--ink)]">
-          <LuggageIcon
-            className={cn(
-              "w-4 h-4 transition-colors",
-              hasExtra ? "text-[var(--terracotta)]" : "text-[var(--muted)]"
-            )}
-          />
-          <div>
-            <span className="font-bold text-sm">+{extraBaggageKg} kg</span>
-            <span className="text-xs text-[var(--muted)] ml-1.5">
-              ({formatCurrency(extraBaggageFee)})
-            </span>
+      {hasExtra ? (
+        <div className="p-3 bg-[var(--status-hold-bg)]/55 border border-[var(--terracotta)]/50 space-y-1.5 text-xs">
+          {passengersWithExtras.map((item) => (
+            <div
+              key={`${item.idx}-${item.name}`}
+              className="flex items-center justify-between gap-2 text-[var(--ink)]"
+            >
+              <span className="truncate font-medium">{item.name}</span>
+              <span className="font-bold tabular-nums flex-shrink-0">
+                {usePerBag
+                  ? `+${item.bags} ${item.bags === 1 ? "bag" : "bags"}`
+                  : `+${item.kg} kg`}
+              </span>
+            </div>
+          ))}
+          <div className="flex items-center justify-between pt-1.5 border-t border-[var(--terracotta)]/25 font-bold text-[var(--terracotta)]">
+            <span>Baggage total</span>
+            <span>+{formatPrice(extraBaggageFee)}</span>
           </div>
         </div>
-
-        <div className="flex items-center gap-1.5">
-          <m.button
-            type="button"
-            aria-label="Decrease extra baggage by 5 kg"
-            disabled={extraBaggageKg <= 0 || disabled}
-            whileTap={{ scale: 0.9 }}
-            onClick={() => onChange(Math.max(0, extraBaggageKg - 5))}
-            className="w-9 h-9 rounded-full border border-[var(--rule)] hover:border-[var(--ink)] flex items-center justify-center text-[var(--ink)] bg-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            <MinusIcon className="w-3.5 h-3.5" />
-          </m.button>
-          <m.button
-            type="button"
-            aria-label="Increase extra baggage by 5 kg"
-            disabled={extraBaggageKg >= 40 || disabled}
-            whileTap={{ scale: 0.9 }}
-            onClick={() => onChange(Math.min(40, extraBaggageKg + 5))}
-            className="w-9 h-9 rounded-full border border-[var(--rule)] hover:border-[var(--ink)] flex items-center justify-center text-[var(--ink)] bg-white disabled:opacity-30 disabled:cursor-not-allowed transition-colors cursor-pointer"
-          >
-            <PlusIcon className="w-3.5 h-3.5" />
-          </m.button>
+      ) : (
+        <div className="flex items-center gap-2.5 p-3 bg-[var(--panel-gray)]/50 border border-[var(--rule)] text-xs text-[var(--muted)]">
+          <LuggageIcon className="w-4 h-4 flex-shrink-0" />
+          <span>Included allowance only. Add extra bags per traveler on the left.</span>
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -229,6 +225,7 @@ function PolicyAcceptanceSection({
   onAcceptPoliciesChange: (accepted: boolean) => void;
   onSubmit: () => void;
 }) {
+  const { formatPrice } = useCurrency();
   return (
     <div className="space-y-4 pt-1">
       <div className="p-4 bg-[var(--panel-gray)]/55 border border-[var(--rule)] text-xs text-[var(--muted)] space-y-1.5">
@@ -236,12 +233,29 @@ function PolicyAcceptanceSection({
           <ShieldCheckIcon className="w-4 h-4 text-[var(--terracotta)] flex-shrink-0" />
           <span>Included fare terms</span>
         </div>
-        <div>
-          Free cancellation up to {policySnapshot?.freeCancellationHours ?? 24} hours before departure.
-        </div>
-        <div>
-          {policySnapshot?.refundPercentage ?? 80}% refund eligibility under carrier policy.
-        </div>
+        {policySnapshot?.tiers && policySnapshot.tiers.length > 0 ? (
+          [...policySnapshot.tiers]
+            .sort((a, b) => b.hoursBefore - a.hoursBefore)
+            .map((tier) => (
+              <div key={tier.hoursBefore}>
+                {tier.hoursBefore >= 24 && tier.hoursBefore % 24 === 0
+                  ? `${tier.hoursBefore / 24}+ days before departure: `
+                  : `${tier.hoursBefore}+ hours before departure: `}
+                <span className="font-semibold text-[var(--ink)]">
+                  {tier.refundPercentage}% refund
+                </span>
+              </div>
+            ))
+        ) : (
+          <>
+            <div>
+              Free cancellation up to {policySnapshot?.freeCancellationHours ?? 24} hours before departure.
+            </div>
+            <div>
+              {policySnapshot?.refundPercentage ?? 80}% refund eligibility under carrier policy.
+            </div>
+          </>
+        )}
       </div>
 
       <div>
@@ -281,7 +295,7 @@ function PolicyAcceptanceSection({
         <span>
           {isSubmitting
             ? "Saving passenger details..."
-            : `Continue to payment · ${formatCurrency(grandTotal)}`}
+            : `Continue to seats · ${formatPrice(grandTotal)}`}
         </span>
         {!isSubmitting && (
           <ArrowRightIcon className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
@@ -291,31 +305,31 @@ function PolicyAcceptanceSection({
   );
 }
 
-interface CheckoutSummarySidebarProps {
-  booking: FlightBookingRecord;
-  extraBaggageKg: number;
-  onExtraBaggageChange: (kg: number) => void;
-  acceptPolicies: boolean;
-  onAcceptPoliciesChange: (accepted: boolean) => void;
-  onSubmit: () => void;
-  isSubmitting: boolean;
-  isExpired: boolean;
-  step: "PASSENGERS" | "PAYMENT";
-  policyError?: string;
+interface ComputedCheckoutPricing {
+  outbound: PopulatedFlightSummary | null;
+  ret: PopulatedFlightSummary | null;
+  basePricePerPerson: number;
+  passengerCount: number;
+  infantCount: number;
+  infantFarePerPerson: number;
+  infantTotal: number;
+  seatedTotal: number;
+  usePerBag: boolean;
+  extraBagPrice: number;
+  maxExtraBags: number;
+  excessFeePerKg: number;
+  extraBaggageFee: number;
+  grandTotal: number;
+  airlineName: string;
+  airlineIata: string;
+  airlineLogoUrl?: string;
 }
 
-export function CheckoutSummarySidebar({
-  booking,
-  extraBaggageKg,
-  onExtraBaggageChange,
-  acceptPolicies,
-  onAcceptPoliciesChange,
-  onSubmit,
-  isSubmitting,
-  isExpired,
-  step,
-  policyError,
-}: CheckoutSummarySidebarProps) {
+function computeCheckoutPricing(
+  booking: FlightBookingRecord,
+  extraBaggageKg: number,
+  extraBagsCount: number
+): ComputedCheckoutPricing {
   const outbound =
     typeof booking.flightId === "object" && booking.flightId !== null
       ? (booking.flightId as PopulatedFlightSummary)
@@ -327,99 +341,225 @@ export function CheckoutSummarySidebar({
 
   const basePricePerPerson = booking.priceBreakdown.baseFarePerPassenger;
   const passengerCount = booking.passengerCount;
-  const baseTotal = basePricePerPerson * passengerCount;
+  const infantCount = booking.infantCount ?? booking.priceBreakdown.infantCount ?? 0;
+  const infantFarePerPerson =
+    booking.priceBreakdown.infantFarePerPassenger ??
+    Math.round(basePricePerPerson * 0.1 * 100) / 100;
+  const infantTotal =
+    booking.priceBreakdown.infantTotal ??
+    Math.round(infantFarePerPerson * infantCount * 100) / 100;
+  const seatedTotal = Math.round(basePricePerPerson * passengerCount * 100) / 100;
+  const baseTotal = Math.round((seatedTotal + infantTotal) * 100) / 100;
+  const usePerBag = booking.policySnapshot?.extraBagPrice != null;
+  const extraBagPrice = booking.policySnapshot?.extraBagPrice ?? 0;
+  const maxExtraBags =
+    (booking.policySnapshot?.maxExtraBagsPerPassenger ?? 2) * passengerCount;
   const excessFeePerKg = booking.policySnapshot?.excessBagFeePerKg ?? 15;
-  const extraBaggageFee = extraBaggageKg * excessFeePerKg;
-  const grandTotal = baseTotal + extraBaggageFee;
+  const extraBaggageFee = usePerBag
+    ? extraBagsCount * extraBagPrice
+    : extraBaggageKg * excessFeePerKg;
 
-  const airlineName = outbound?.airlineId?.name || "Premier Carrier";
-  const airlineIata =
-    outbound?.airlineId?.iataCode || outbound?.flightNumber?.slice(0, 2) || "VO";
-  const airlineLogoUrl = outbound?.airlineId?.logoUrl;
+  return {
+    outbound,
+    ret,
+    basePricePerPerson,
+    passengerCount,
+    infantCount,
+    infantFarePerPerson,
+    infantTotal,
+    seatedTotal,
+    usePerBag,
+    extraBagPrice,
+    maxExtraBags,
+    excessFeePerKg,
+    extraBaggageFee,
+    grandTotal: baseTotal + extraBaggageFee,
+    airlineName: outbound?.airlineId?.name || "Premier Carrier",
+    airlineIata:
+      outbound?.airlineId?.iataCode || outbound?.flightNumber?.slice(0, 2) || "VO",
+    airlineLogoUrl: outbound?.airlineId?.logoUrl,
+  };
+}
 
+function SidebarCarrierHeader({
+  airlineName,
+  airlineIata,
+  airlineLogoUrl,
+  flightNumber,
+  cabinClass,
+  passengerCount,
+  infantCount,
+}: {
+  airlineName: string;
+  airlineIata: string;
+  airlineLogoUrl?: string;
+  flightNumber?: string;
+  cabinClass: string;
+  passengerCount: number;
+  infantCount: number;
+}) {
   return (
-    <aside className="border border-[var(--rule)] rounded-none rounded-br-[25px] bg-white overflow-hidden tabular-nums">
-      {/* Midnight Editorial Carrier Header */}
-      <div className="bg-[var(--midnight)] text-white p-5 sm:p-6 flex items-center justify-between gap-3">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <div className="w-10 h-10 flex-shrink-0">
-            <AirlineLogo
-              airlineName={airlineName}
-              iataCode={airlineIata}
-              logoUrl={airlineLogoUrl}
-              className="w-full h-full"
-            />
+    <div className="bg-[var(--midnight)] text-white p-5 sm:p-6 flex items-center justify-between gap-3">
+      <div className="flex items-center gap-3.5 min-w-0">
+        <div className="w-10 h-10 flex-shrink-0">
+          <AirlineLogo
+            airlineName={airlineName}
+            iataCode={airlineIata}
+            logoUrl={airlineLogoUrl}
+            className="w-full h-full"
+          />
+        </div>
+        <div className="min-w-0">
+          <div className="text-[15px] font-bold leading-snug truncate">
+            {airlineName}
           </div>
-          <div className="min-w-0">
-            <div className="text-[15px] font-bold leading-snug truncate">
-              {airlineName}
-            </div>
-            <div className="text-xs text-white/70 truncate">
-              Flight {outbound?.flightNumber || "Scheduled"} · {booking.cabinClass}
-            </div>
+          <div className="text-xs text-white/70 truncate">
+            Flight {flightNumber || "Scheduled"} · {cabinClass}
           </div>
         </div>
+      </div>
 
-        <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/10 text-[var(--cloud-blue)] flex-shrink-0">
-          {passengerCount} {passengerCount === 1 ? "seat" : "seats"}
+      <span className="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-white/10 text-[var(--cloud-blue)] flex-shrink-0">
+        {passengerCount} {passengerCount === 1 ? "seat" : "seats"}
+        {infantCount > 0 ? ` + ${infantCount} infant` : ""}
+      </span>
+    </div>
+  );
+}
+
+function FareBreakdownSection({
+  pricing,
+  extraBaggageKg,
+  extraBagsCount,
+}: {
+  pricing: ComputedCheckoutPricing;
+  extraBaggageKg: number;
+  extraBagsCount: number;
+}) {
+  const { formatPrice } = useCurrency();
+  const hasExtraBaggage = pricing.usePerBag ? extraBagsCount > 0 : extraBaggageKg > 0;
+
+  return (
+    <div className="space-y-2.5 text-xs">
+      <div className="flex items-center justify-between text-[var(--muted)]">
+        <span>
+          Seated fare ({pricing.passengerCount} × {formatPrice(pricing.basePricePerPerson)})
+        </span>
+        <span className="font-semibold text-[var(--ink)]">
+          {formatPrice(pricing.seatedTotal)}
         </span>
       </div>
 
-      {/* Main Summary Body */}
-      <div className="p-6 space-y-5">
-        <RouteTimetable outbound={outbound} ret={ret} />
+      {pricing.infantCount > 0 && (
+        <div className="flex items-center justify-between text-[var(--muted)]">
+          <span>
+            Infant lap fare ({pricing.infantCount} × 10% = {formatPrice(pricing.infantFarePerPerson)})
+          </span>
+          <span className="font-semibold text-[var(--ink)]">
+            {formatPrice(pricing.infantTotal)}
+          </span>
+        </div>
+      )}
 
-        <BaggageSelector
+      <AnimatePresence initial={false}>
+        {hasExtraBaggage && (
+          <m.div
+            layout
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="overflow-hidden"
+          >
+            <div className="flex items-center justify-between text-[var(--muted)] pt-0.5">
+              <span>
+                {pricing.usePerBag
+                  ? `Extra checked bags (+${extraBagsCount})`
+                  : `Extra checked baggage (+${extraBaggageKg} kg)`}
+              </span>
+              <span className="font-semibold text-[var(--terracotta)]">
+                +{formatPrice(pricing.extraBaggageFee)}
+              </span>
+            </div>
+          </m.div>
+        )}
+      </AnimatePresence>
+
+      <div className="flex items-baseline justify-between pt-3 border-t border-[var(--rule)]">
+        <span className="text-sm font-bold text-[var(--ink)]">Total fare</span>
+        <m.span
+          key={pricing.grandTotal}
+          initial={{ opacity: 0.5, y: -4 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+          className="text-[22px] font-bold leading-none tracking-[-0.02em] text-[var(--ink)]"
+        >
+          {formatPrice(pricing.grandTotal)}
+        </m.span>
+      </div>
+    </div>
+  );
+}
+
+interface CheckoutSummarySidebarProps {
+  booking: FlightBookingRecord;
+  passengers: PassengerInput[];
+  extraBaggageKg: number;
+  extraBagsCount?: number;
+  acceptPolicies: boolean;
+  onAcceptPoliciesChange: (accepted: boolean) => void;
+  onSubmit: () => void;
+  isSubmitting: boolean;
+  isExpired: boolean;
+  step: "PASSENGERS" | "SEATS" | "PAYMENT";
+  policyError?: string;
+}
+
+export function CheckoutSummarySidebar({
+  booking,
+  passengers,
+  extraBaggageKg,
+  extraBagsCount = 0,
+  acceptPolicies,
+  onAcceptPoliciesChange,
+  onSubmit,
+  isSubmitting,
+  isExpired,
+  step,
+  policyError,
+}: CheckoutSummarySidebarProps) {
+  const pricing = computeCheckoutPricing(booking, extraBaggageKg, extraBagsCount);
+
+  return (
+    <aside className="border border-[var(--rule)] rounded-none rounded-br-[25px] bg-white overflow-hidden tabular-nums">
+      <SidebarCarrierHeader
+        airlineName={pricing.airlineName}
+        airlineIata={pricing.airlineIata}
+        airlineLogoUrl={pricing.airlineLogoUrl}
+        flightNumber={pricing.outbound?.flightNumber}
+        cabinClass={booking.cabinClass}
+        passengerCount={pricing.passengerCount}
+        infantCount={pricing.infantCount}
+      />
+
+      <div className="p-6 space-y-5">
+        <RouteTimetable outbound={pricing.outbound} ret={pricing.ret} />
+
+        <BaggageAllocationSummary
+          passengers={passengers}
+          usePerBag={pricing.usePerBag}
+          extraBagPrice={pricing.extraBagPrice}
+          excessFeePerKg={pricing.excessFeePerKg}
+          extraBagsCount={extraBagsCount}
           extraBaggageKg={extraBaggageKg}
-          excessFeePerKg={excessFeePerKg}
-          extraBaggageFee={extraBaggageFee}
-          disabled={isExpired || step === "PAYMENT"}
-          onChange={onExtraBaggageChange}
+          extraBaggageFee={pricing.extraBaggageFee}
         />
 
-        {/* Live Animated Fare Breakdown */}
-        <div className="space-y-2.5 text-xs">
-          <div className="flex items-center justify-between text-[var(--muted)]">
-            <span>
-              Base fare ({passengerCount} × {formatCurrency(basePricePerPerson)})
-            </span>
-            <span className="font-semibold text-[var(--ink)]">
-              {formatCurrency(baseTotal)}
-            </span>
-          </div>
-
-          <AnimatePresence initial={false}>
-            {extraBaggageKg > 0 && (
-              <m.div
-                initial={{ opacity: 0, height: 0 }}
-                animate={{ opacity: 1, height: "auto" }}
-                exit={{ opacity: 0, height: 0 }}
-                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-                className="overflow-hidden"
-              >
-                <div className="flex items-center justify-between text-[var(--muted)] pt-0.5">
-                  <span>Extra checked baggage (+{extraBaggageKg} kg)</span>
-                  <span className="font-semibold text-[var(--terracotta)]">
-                    +{formatCurrency(extraBaggageFee)}
-                  </span>
-                </div>
-              </m.div>
-            )}
-          </AnimatePresence>
-
-          <div className="flex items-baseline justify-between pt-3 border-t border-[var(--rule)]">
-            <span className="text-sm font-bold text-[var(--ink)]">Total fare</span>
-            <m.span
-              key={grandTotal}
-              initial={{ opacity: 0.5, y: -4 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
-              className="text-[22px] font-bold leading-none tracking-[-0.02em] text-[var(--ink)]"
-            >
-              {formatCurrency(grandTotal)}
-            </m.span>
-          </div>
-        </div>
+        <FareBreakdownSection
+          pricing={pricing}
+          extraBaggageKg={extraBaggageKg}
+          extraBagsCount={extraBagsCount}
+        />
 
         {step === "PASSENGERS" && (
           <PolicyAcceptanceSection
@@ -428,7 +568,7 @@ export function CheckoutSummarySidebar({
             isExpired={isExpired}
             isSubmitting={isSubmitting}
             policyError={policyError}
-            grandTotal={grandTotal}
+            grandTotal={pricing.grandTotal}
             onAcceptPoliciesChange={onAcceptPoliciesChange}
             onSubmit={onSubmit}
           />

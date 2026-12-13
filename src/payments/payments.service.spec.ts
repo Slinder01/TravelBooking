@@ -10,6 +10,7 @@ import {
   ForbiddenException,
   ServiceUnavailableException,
 } from '@nestjs/common';
+import Stripe from 'stripe';
 import { Types } from 'mongoose';
 import { PaymentsService } from './payments.service';
 import { RefundsService } from './refunds.service';
@@ -65,6 +66,7 @@ describe('PaymentsService & RefundsService', () => {
     };
 
     mockPaymentModel = {
+      find: jest.fn<AnyFn>().mockReturnValue({ sort: jest.fn<AnyFn>().mockResolvedValue([]) }),
       findById: jest.fn<AnyFn>().mockReturnValue(makeChain(null)),
       findOne: jest.fn<AnyFn>().mockResolvedValue(null),
       create: jest.fn<AnyFn>().mockImplementation((doc: any) => Promise.resolve({ ...doc, _id: new Types.ObjectId() })),
@@ -72,10 +74,13 @@ describe('PaymentsService & RefundsService', () => {
       updateOne: jest.fn<AnyFn>().mockResolvedValue({ modifiedCount: 1 }),
     };
 
+    const refundDoc = (doc: object) => ({ ...doc, _id: new Types.ObjectId(), save: jest.fn() });
     mockRefundModel = {
-      create: jest.fn<AnyFn>().mockImplementation((doc: any) =>
-        Promise.resolve({ ...doc, _id: new Types.ObjectId(), save: jest.fn<AnyFn>().mockResolvedValue(true) }),
-      ),
+      find: jest.fn<AnyFn>().mockResolvedValue([]),
+      findOneAndUpdate: jest.fn<AnyFn>().mockImplementation(async (_filter, update) =>
+        ({ ...update.$setOnInsert, save: jest.fn() })),
+      create: jest.fn<AnyFn>().mockImplementation(async doc =>
+        Array.isArray(doc) ? doc.map(refundDoc) : refundDoc(doc)),
       findById: jest.fn<AnyFn>().mockReturnValue(makeChain(null)),
       findOne: jest.fn<AnyFn>().mockResolvedValue(null),
     };
@@ -88,6 +93,7 @@ describe('PaymentsService & RefundsService', () => {
 
     mockFlightBookingsService = {
       confirmBookingAfterPayment: jest.fn<AnyFn>().mockResolvedValue({ status: 'CONFIRMED' }),
+      finalizePendingFlightChange: jest.fn<AnyFn>().mockResolvedValue({ status: 'CONFIRMED' }),
       cancelBooking: jest.fn<AnyFn>().mockResolvedValue({
         booking: { _id: bookingId, status: 'CANCELLED' },
         refundAmount: 360,
@@ -97,7 +103,10 @@ describe('PaymentsService & RefundsService', () => {
     };
 
     mockBookingService = {
-      cancelBooking: jest.fn<AnyFn>().mockResolvedValue({ _id: bookingId, status: 'cancelled' }),
+      cancelBooking: jest.fn<AnyFn>().mockImplementation(async (_id, _user, record) => {
+        await record({});
+        return { _id: bookingId, status: 'cancelled' };
+      }),
     };
 
     mockBookingModelInstance = {
@@ -109,6 +118,7 @@ describe('PaymentsService & RefundsService', () => {
     };
 
     mockConnection = {
+      transaction: (work: AnyFn) => work({}),
       models: {
         FlightBooking: mockBookingModelInstance,
         Booking: mockBookingModelInstance,
@@ -146,7 +156,7 @@ describe('PaymentsService & RefundsService', () => {
       },
     };
     (service as any).stripe = mockStripe;
-    (refundsService as any).stripe = mockStripe;
+
   });
 
   it('loadOwnedBooking blocks non-owners with ForbiddenException', async () => {
@@ -225,6 +235,18 @@ describe('PaymentsService & RefundsService', () => {
     ).rejects.toThrow(ConflictException);
   });
 
+  it('retries with a new attempt at the updated fare and preserves the old intent', async () => {
+    const previous = {
+      _id: new Types.ObjectId(), userId: new Types.ObjectId(userId), bookingType: 'flight', bookingId,
+      amount: 300, currency: 'USD', status: 'failed', stripePaymentIntentId: 'pi_superseded',
+    };
+    mockPaymentModel.findById.mockResolvedValueOnce(previous);
+    await service.retry(String(previous._id), user);
+    expect(mockPaymentModel.create).toHaveBeenCalledWith(expect.objectContaining({ amount: 450, currency: 'USD' }));
+    expect(previous.stripePaymentIntentId).toBe('pi_superseded');
+    expect(previous.status).toBe('failed');
+  });
+
   it('retry rejects CANCELLED bookings and terminal refunded payments', async () => {
     const paymentId = new Types.ObjectId();
     mockFlightBooking.status = BOOKING_STATUS.CANCELLED;
@@ -260,14 +282,14 @@ describe('PaymentsService & RefundsService', () => {
     mockPaymentModel.findOneAndUpdate.mockResolvedValueOnce({
       _id: paymentId,
       bookingType: 'flight',
-      bookingId,
+      bookingId, amount: 450, currency: 'USD',
       stripePaymentIntentId: 'pi_test_123',
     });
 
     await (service as any).onSucceeded('pi_test_123');
-    expect(mockFlightBookingsService.confirmBookingAfterPayment).toHaveBeenCalledWith(bookingId.toString());
+    expect(mockFlightBookingsService.confirmBookingAfterPayment).toHaveBeenCalledWith(bookingId.toString(), { amount: 450, currency: 'USD' });
     expect(mockPaymentModel.updateOne).toHaveBeenCalledWith(
-      { _id: paymentId },
+      { _id: paymentId, status: 'processing' },
       expect.objectContaining({ status: 'succeeded' }),
     );
   });
@@ -295,16 +317,39 @@ describe('PaymentsService & RefundsService', () => {
       Object.assign(paymentDoc, update);
       return { modifiedCount: 1 };
     });
-    mockFlightBookingsService.confirmBookingAfterPayment.mockRejectedValue(new Error('Hold expired'));
+    mockFlightBookingsService.confirmBookingAfterPayment.mockRejectedValue(new BadRequestException('Hold expired'));
 
     await (service as any).onSucceeded('pi_rb_1');
     expect(paymentDoc.status).toBe('refunded');
-    expect(mockRefundModel.create).toHaveBeenCalledTimes(1);
+    expect(mockRefundModel.findOneAndUpdate).toHaveBeenCalledTimes(1);
 
     // Second duplicate webhook is completely ignored
     await (service as any).onSucceeded('pi_rb_1');
     expect(mockFlightBookingsService.confirmBookingAfterPayment).toHaveBeenCalledTimes(1);
-    expect(mockRefundModel.create).toHaveBeenCalledTimes(1);
+    expect(mockRefundModel.findOneAndUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not confirm when a verified intent has the wrong amount', async () => {
+    mockPaymentModel.findOneAndUpdate.mockResolvedValueOnce({
+      _id: new Types.ObjectId(), bookingType: 'flight', bookingId,
+      amount: 450, currency: 'USD', stripePaymentIntentId: 'pi_low',
+    });
+    await (service as any).onSucceeded('pi_low', { amount_received: 40000, currency: 'usd' });
+    expect(mockFlightBookingsService.confirmBookingAfterPayment).not.toHaveBeenCalled();
+    expect(mockRefundModel.findOneAndUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a late charge pending refund when the provider is unavailable', async () => {
+    const payment = { _id: new Types.ObjectId(), bookingType: 'flight', bookingId,
+      amount: 450, currency: 'USD', stripePaymentIntentId: 'pi_late' };
+    mockPaymentModel.findOneAndUpdate.mockResolvedValueOnce(payment);
+    mockFlightBookingsService.confirmBookingAfterPayment.mockRejectedValueOnce(new BadRequestException('Hold expired'));
+    (service as any).stripe.refunds.create.mockRejectedValueOnce(new Error('Provider unavailable'));
+    await (service as any).onSucceeded('pi_late');
+    expect(mockPaymentModel.updateOne).toHaveBeenCalledWith(
+      expect.objectContaining({ _id: payment._id }), expect.objectContaining({ status: 'refund_pending' }),
+    );
+    expect(mockRefundModel.findOneAndUpdate).toHaveBeenCalledWith({ _id: payment._id }, expect.anything(), expect.anything());
   });
 
   it('onFailed keeps FlightBooking in PENDING_PAYMENT (does not write invalid PAYMENT_FAILED)', async () => {
@@ -337,7 +382,7 @@ describe('PaymentsService & RefundsService', () => {
   });
 
   it('RefundsService.processCancellation skips Refund creation for unpaid flight holds', async () => {
-    mockPaymentModel.findOne.mockResolvedValueOnce(null);
+    mockPaymentModel.find.mockReturnValueOnce({ sort: jest.fn<AnyFn>().mockResolvedValue([]) });
     mockFlightBookingsService.cancelBooking.mockResolvedValueOnce({
       booking: { _id: bookingId, status: 'CANCELLED' },
       refundAmount: 0,
@@ -352,12 +397,15 @@ describe('PaymentsService & RefundsService', () => {
 
   it('RefundsService.processCancellation records 100% refundPercent for airline-cancelled full refund', async () => {
     const paymentId = new Types.ObjectId();
-    mockPaymentModel.findOne.mockResolvedValueOnce({
+    const succeededPay = {
       _id: paymentId,
       amount: 500,
       currency: 'USD',
       stripePaymentIntentId: 'pi_air_1',
-    });
+    };
+    mockPaymentModel.find
+      .mockReturnValueOnce({ sort: jest.fn<AnyFn>().mockResolvedValue([succeededPay]) })
+      .mockReturnValueOnce({ sort: jest.fn<AnyFn>().mockResolvedValue([succeededPay]) });
     mockFlightBookingsService.cancelBooking.mockResolvedValueOnce({
       booking: { _id: bookingId, status: 'CANCELLED' },
       refundAmount: 500,
@@ -381,7 +429,7 @@ describe('PaymentsService & RefundsService', () => {
     });
 
     await refundsService.processCancellation('hotel', bookingId.toString(), user);
-    expect(mockBookingService.cancelBooking).toHaveBeenCalledWith(bookingId.toString(), user.id);
+    expect(mockBookingService.cancelBooking).toHaveBeenCalledWith(bookingId.toString(), user.id, expect.any(Function));
   });
 
   it('listForBooking returns payments, refunds and policy acceptance for the owner', async () => {
@@ -402,15 +450,84 @@ describe('PaymentsService & RefundsService', () => {
     await expect(service.listForBooking('flight', bookingId.toString(), otherUser)).rejects.toThrow(ForbiddenException);
   });
 
-  it('RefundsService.processCancellation cancels an unpaid hotel booking without creating a Refund', async () => {
+  it('defers cancellation while the payment for a confirmed stay is unsettled', async () => {
     mockFlightBooking.status = 'confirmed';
     mockFlightBooking.checkInDate = new Date(Date.now() + 72 * 3600_000);
-    mockPaymentModel.findOne.mockResolvedValueOnce(null);
-
-    const res: any = await refundsService.processCancellation('hotel', bookingId.toString(), user);
-    expect(res).toMatchObject({ cancelled: true, refund: null, refundAmount: 0 });
-    expect(mockBookingService.cancelBooking).toHaveBeenCalledWith(bookingId.toString(), user.id);
+    await expect(refundsService.processCancellation('hotel', String(bookingId), user)).rejects.toThrow(ConflictException);
+    expect(mockBookingService.cancelBooking).not.toHaveBeenCalled();
     expect(mockRefundModel.create).not.toHaveBeenCalled();
+  });
+
+  function reconciliation(stalled: unknown[], pending: unknown[]) {
+    const batch = (rows: unknown[]) => ({ sort: () => ({ limit: async () => rows }) });
+    mockPaymentModel.find = () => batch(stalled);
+    mockPaymentModel.distinct = async () => [];
+    mockRefundModel.find = () => batch(pending);
+  }
+
+  it('recovers an interrupted signed hotel event and ignores a duplicate delivery', async () => {
+    const stripe = (service as any).stripe;
+    stripe.webhooks = new Stripe('sk_test_local').webhooks;
+    const payment = { _id: new Types.ObjectId(), bookingId, userId, amount: 900, currency: 'EGP',
+      bookingType: 'hotel', stripePaymentIntentId: 'pi_hotel', status: 'processing' };
+    const intent = { id: 'pi_hotel', amount_received: 90000, currency: 'egp', status: 'succeeded' };
+    const payload = JSON.stringify({ type: 'payment_intent.succeeded', data: { object: intent } });
+    const header = stripe.webhooks.generateTestHeaderString({ payload, secret: process.env.STRIPE_WEBHOOK_SECRET });
+    const deliver = () => service.handleWebhook(Buffer.from(payload), header);
+    mockPaymentModel.findOneAndUpdate.mockResolvedValueOnce(payment).mockResolvedValueOnce(payment);
+    mockBookingModelInstance.updateOne.mockRejectedValueOnce(new Error('interrupted'));
+    await expect(deliver()).rejects.toThrow('interrupted');
+    reconciliation([payment], []);
+    stripe.paymentIntents.retrieve.mockResolvedValueOnce(intent);
+    await service.reconcilePayments();
+    await deliver();
+    expect(stripe.paymentIntents.retrieve).toHaveBeenCalledWith('pi_hotel');
+    expect(mockBookingModelInstance.updateOne).toHaveBeenCalledTimes(2);
+    expect(mockPaymentModel.updateOne).toHaveBeenCalledTimes(1);
+    expect(mockPaymentModel.updateOne).toHaveBeenCalledWith(
+      { _id: payment._id, status: 'processing' }, expect.objectContaining({ status: 'succeeded' }), { session: {} });
+    expect(stripe.refunds.create).not.toHaveBeenCalled();
+  });
+
+  it('refunds a captured charge found after expiry with no success webhook', async () => {
+    const payment = { _id: new Types.ObjectId(), bookingId, userId, amount: 900, currency: 'EGP',
+      bookingType: 'flight', stripePaymentIntentId: 'pi_expired' };
+    reconciliation([], []);
+    const findStale = mockPaymentModel.find;
+    mockPaymentModel.find = (filter: { bookingType?: string }) => filter.bookingType ? [payment] : findStale();
+    mockPaymentModel.distinct = async (_key: string, filter: { bookingType: string }) =>
+      filter.bookingType === 'flight' ? [bookingId] : [];
+    mockBookingModelInstance.distinct = async () => [bookingId];
+    mockPaymentModel.findOneAndUpdate.mockResolvedValueOnce(payment);
+    mockFlightBookingsService.confirmBookingAfterPayment.mockRejectedValueOnce(new BadRequestException('Expired'));
+    const stripe = (service as any).stripe;
+    stripe.paymentIntents.retrieve.mockResolvedValueOnce({ amount_received: 90000, currency: 'egp', status: 'succeeded' });
+    await service.reconcilePayments();
+    expect(stripe.paymentIntents.cancel).not.toHaveBeenCalled();
+    expect(stripe.refunds.create).toHaveBeenCalledWith({ payment_intent: 'pi_expired' },
+      { idempotencyKey: 'booking-rollback-' + payment._id });
+    expect(mockPaymentModel.updateOne).toHaveBeenLastCalledWith(expect.anything(),
+      expect.objectContaining({ status: 'refunded' }));
+  });
+
+  it('refunds HB4 once and reconciles the pending refund by provider ID', async () => {
+    Object.assign(mockFlightBooking, { status: 'confirmed', checkInDate: new Date(Date.now() + 120 * 3600_000),
+      cancellationPolicy: [{ hoursBefore: 72, refundPercent: 50 }] });
+    const payment = { _id: new Types.ObjectId(), amount: 900, currency: 'EGP', stripePaymentIntentId: 'pi_hb4' };
+    mockPaymentModel.findOne.mockResolvedValueOnce(payment);
+    mockPaymentModel.findById.mockResolvedValueOnce(payment);
+    const provider = (service as any).stripe.refunds;
+    provider.create.mockResolvedValueOnce({ id: 're_hb4', status: 'pending' });
+    provider.retrieve = jest.fn<AnyFn>().mockResolvedValue({ id: 're_hb4', status: 'succeeded' });
+    const refund = await refundsService.processCancellation('hotel', String(bookingId), user);
+    expect(refund).toMatchObject({ status: 'pending', amount: 450 });
+    reconciliation([], [refund]);
+    await service.reconcilePayments();
+    expect(provider.create).toHaveBeenCalledTimes(1);
+    expect(provider.create).toHaveBeenCalledWith({ payment_intent: 'pi_hb4', amount: 45000 },
+      { idempotencyKey: expect.stringMatching(/^traveler-refund-/) });
+    expect(provider.retrieve).toHaveBeenCalledWith('re_hb4');
+    expect(refund).toMatchObject({ status: 'succeeded', amount: 450 });
   });
 
   it('RefundsService.processCancellation rejects an already-cancelled hotel booking', async () => {
@@ -453,5 +570,158 @@ describe('PaymentsService & RefundsService', () => {
       refundsService.processCancellation('hotel', bookingId.toString(), user),
     ).rejects.toThrow(BadRequestException);
     expect(mockRefundModel.create).not.toHaveBeenCalled();
+  });
+
+  it('settles purpose=flight_change via finalizePendingFlightChange and rolls back on failure', async () => {
+    const paymentId = new Types.ObjectId();
+    mockPaymentModel.findOneAndUpdate.mockResolvedValueOnce({
+      _id: paymentId,
+      userId: new Types.ObjectId(userId),
+      bookingType: 'flight',
+      bookingId,
+      purpose: 'flight_change',
+      amount: 500,
+      currency: 'EGP',
+      stripePaymentIntentId: 'pi_chg_ok',
+    });
+
+    await (service as any).onSucceeded('pi_chg_ok');
+    expect(mockFlightBookingsService.finalizePendingFlightChange).toHaveBeenCalledWith(
+      bookingId.toString(),
+      { amount: 500, currency: 'EGP' },
+    );
+    expect(mockFlightBookingsService.confirmBookingAfterPayment).not.toHaveBeenCalled();
+    expect(mockPaymentModel.updateOne).toHaveBeenCalledWith(
+      { _id: paymentId, status: 'processing' },
+      expect.objectContaining({ status: 'succeeded' }),
+    );
+
+    const failPayId = new Types.ObjectId();
+    mockPaymentModel.findOneAndUpdate.mockResolvedValueOnce({
+      _id: failPayId,
+      userId: new Types.ObjectId(userId),
+      bookingType: 'flight',
+      bookingId,
+      purpose: 'flight_change',
+      amount: 500,
+      currency: 'EGP',
+      stripePaymentIntentId: 'pi_chg_fail',
+    });
+    mockFlightBookingsService.finalizePendingFlightChange.mockRejectedValueOnce(
+      new BadRequestException('Flight change hold expired'),
+    );
+
+    await (service as any).onSucceeded('pi_chg_fail');
+    expect(mockRefundModel.findOneAndUpdate).toHaveBeenCalledWith(
+      { _id: failPayId },
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('retries failed purpose=flight_change payment while CONFIRMED pendingChange hold is active', async () => {
+    mockFlightBooking.status = BOOKING_STATUS.CONFIRMED;
+    mockFlightBooking.pendingChange = {
+      targetFlightId: new Types.ObjectId(),
+      oldTotalPrice: 1000,
+      newTotalPrice: 1500,
+      fareDifference: 500,
+      currency: 'EGP',
+      holdExpiresAt: new Date(Date.now() + 300_000),
+    };
+    const failedChangePay = {
+      _id: new Types.ObjectId(),
+      userId: new Types.ObjectId(userId),
+      bookingType: 'flight',
+      bookingId,
+      purpose: 'flight_change',
+      amount: 500,
+      currency: 'EGP',
+      status: 'failed',
+      stripePaymentIntentId: 'pi_old_chg',
+    };
+    mockPaymentModel.findById.mockResolvedValueOnce(failedChangePay);
+
+    const res = await service.retry(String(failedChangePay._id), user);
+    expect(res.clientSecret).toBe('sec_test_123');
+    expect(mockPaymentModel.create).toHaveBeenCalledWith(
+      expect.objectContaining({ purpose: 'flight_change', amount: 500, currency: 'EGP' }),
+    );
+  });
+
+  it('retries/resumes an active pending purpose=flight_change payment idempotently via createFlightChangePayment', async () => {
+    mockFlightBooking.status = BOOKING_STATUS.CONFIRMED;
+    mockFlightBooking.pendingChange = {
+      targetFlightId: new Types.ObjectId(),
+      oldTotalPrice: 1000,
+      newTotalPrice: 1500,
+      fareDifference: 500,
+      currency: 'EGP',
+      holdExpiresAt: new Date(Date.now() + 300_000),
+    };
+    const pendingChangePay = {
+      _id: new Types.ObjectId(),
+      userId: new Types.ObjectId(userId),
+      bookingType: 'flight',
+      bookingId,
+      purpose: 'flight_change',
+      amount: 500,
+      currency: 'EGP',
+      status: 'pending',
+      stripePaymentIntentId: 'pi_pending_chg_active',
+    };
+    mockPaymentModel.findById.mockResolvedValueOnce(pendingChangePay);
+    mockPaymentModel.findOne.mockResolvedValueOnce(pendingChangePay);
+    (service as any).stripe.paymentIntents.retrieve.mockResolvedValueOnce({
+      id: 'pi_pending_chg_active',
+      status: 'requires_payment_method',
+      client_secret: 'sec_resumed_active',
+    });
+
+    const res = await service.retry(String(pendingChangePay._id), user);
+    expect(res.payment).toBe(pendingChangePay);
+    expect(res.clientSecret).toBe('sec_resumed_active');
+    expect((service as any).stripe.paymentIntents.create).not.toHaveBeenCalled();
+  });
+
+  it('reconcilePayments cancels expired pending purpose=flight_change PaymentIntent on CONFIRMED booking', async () => {
+    const changePayment = {
+      _id: new Types.ObjectId(),
+      bookingId,
+      userId: new Types.ObjectId(userId),
+      amount: 500,
+      currency: 'EGP',
+      bookingType: 'flight',
+      purpose: 'flight_change',
+      status: 'pending',
+      stripePaymentIntentId: 'pi_chg_expired',
+    };
+    reconciliation([], []);
+    const findStale = mockPaymentModel.find;
+    mockPaymentModel.find = (filter: { bookingType?: string }) =>
+      filter.bookingType ? [changePayment] : findStale();
+    mockPaymentModel.distinct = async (_key: string, filter: { bookingType: string }) =>
+      filter.bookingType === 'flight' ? [bookingId] : [];
+    // First distinct call = closed bookings (empty because booking is CONFIRMED);
+    // Second distinct call = closedFlightChange bookings (includes bookingId because pendingChange expired)
+    let distinctCall = 0;
+    mockBookingModelInstance.distinct = async () => {
+      distinctCall += 1;
+      return distinctCall === 1 ? [] : [bookingId];
+    };
+    const stripe = (service as any).stripe;
+    stripe.paymentIntents.retrieve.mockResolvedValueOnce({
+      id: 'pi_chg_expired',
+      status: 'requires_payment_method',
+    });
+
+    await service.reconcilePayments();
+
+    expect(stripe.paymentIntents.cancel).toHaveBeenCalledWith('pi_chg_expired');
+    expect(mockPaymentModel.findOneAndUpdate).toHaveBeenCalledWith(
+      { stripePaymentIntentId: 'pi_chg_expired', status: 'pending' },
+      { status: 'failed', failureReason: 'Hold expired or cancelled' },
+      { new: true },
+    );
   });
 });

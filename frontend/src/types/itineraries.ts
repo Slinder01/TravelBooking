@@ -51,15 +51,29 @@ export interface TransportCost {
   currency: string;
 }
 
+export interface LinkedBooking {
+  _id: string;
+  bookingType: "flight" | "hotel";
+  bookingId: string;
+  dayId: string;
+  bookingReference: string;
+  title: string;
+  amount: number;
+  currency: string;
+  linkedAt: string;
+}
+
 export interface Itinerary {
   _id: string;
   ownerId: string;
   title: string;
   country: string;
+  countries?: string[];
   startDate: string;
   visibility: ItineraryVisibility;
   days: ItineraryDay[];
   transportCosts: TransportCost[];
+  linkedBookings?: LinkedBooking[];
   clonedFrom?: { itineraryId: string; originalTitle: string; authorId: string };
   createdAt?: string;
   updatedAt?: string;
@@ -69,6 +83,7 @@ export interface ItinerarySummaryItem {
   _id: string;
   title: string;
   country: string;
+  countries?: string[];
   startDate: string;
   visibility?: ItineraryVisibility;
   days?: ItineraryDay[];
@@ -89,7 +104,9 @@ export interface BudgetSummary {
   byCategory: Record<BudgetCategory, number>;
   byCity: Record<string, number>;
   intercityTransport: number;
+  linkedBookingsTotal?: number;
   grandTotal: number;
+  rateDate?: string | null;
 }
 
 export interface ItineraryStay {
@@ -108,6 +125,7 @@ export interface ItineraryHotelResult {
   country?: string;
   address?: string;
   averageRating?: number;
+  images?: string[];
   availableMatchingRooms?: Array<{ _id: string; pricePerNight?: number }>;
 }
 

@@ -73,6 +73,8 @@ export function HubBay({
       <button
         type="button"
         onClick={onOpen}
+        aria-expanded={isOpen}
+        aria-haspopup="dialog"
         className="w-full text-left flex flex-col justify-between py-1 group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
       >
         <span className="text-xs font-medium text-[var(--muted)]">{label}</span>
@@ -96,7 +98,7 @@ export function HubBay({
             onClick={onSwap}
             title="Swap departure and destination"
             aria-label="Swap departure and arrival hubs"
-            className="w-10 h-10 rounded-full border border-[var(--rule)] bg-white hover:border-[var(--ink)] hover:bg-[var(--panel-gray)] text-[var(--ink)] flex items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
+            className="w-10 h-10 rounded-full border border-[var(--rule)] bg-white hover:border-[var(--ink)] hover:bg-[var(--panel-gray)] text-[var(--ink)] flex items-center justify-center transition-[transform,color,background-color,border-color] duration-150 active:scale-90 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
           >
             <m.div
               animate={{ rotate: swapRotation }}

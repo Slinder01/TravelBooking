@@ -8,7 +8,7 @@ import {
 
 /**
  * Plate 1: Instant Seat Holds
- * 3-seat cabin bay with center seat locked to a 15:00 countdown ring.
+ * 3-seat cabin bay with center seat locked to a 10:00 countdown ring.
  */
 export function SeatLockSchematic() {
   const width = 280;
@@ -48,7 +48,7 @@ export function SeatLockSchematic() {
     arrowHeadSize: 4.5,
   });
 
-  // 270-degree arc (representing 15-minute active window)
+  // 270-degree arc (representing 10-minute active window)
   const arcCircumference = 2 * Math.PI * timerRadius;
 
   return (
@@ -150,7 +150,7 @@ export function SeatLockSchematic() {
         fontSize="10"
         fontWeight="700"
       >
-        15:00
+        10:00
       </text>
 
       <path

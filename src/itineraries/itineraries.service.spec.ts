@@ -107,6 +107,19 @@ describe('ItinerariesService', () => {
     ).toThrow(ForbiddenException);
   });
 
+  it('keeps the country label in sync for new and legacy itinerary edits', async () => {
+    const created = await service.create({
+      title: 'Two countries', countries: ['Egypt', 'Japan'], startDate: '2027-02-01',
+    }, user);
+    expect(created).toMatchObject({ country: 'Egypt, Japan', countries: ['Egypt', 'Japan'] });
+    await service.update(itineraryId, { countries: ['France', 'Germany'] }, user);
+    expect(mockItineraryDoc.country).toBe('France, Germany');
+    await service.update(itineraryId, { country: 'Japan' }, user);
+    expect(mockItineraryDoc.countries).toEqual(['Japan']);
+    expect(() => service.create({ title: 'No destination', startDate: '2027-02-01' }, user))
+      .toThrow(BadRequestException);
+  });
+
   it('addDay inserts day and recomputes dayNumber and dates', async () => {
     const res = await service.addDay(itineraryId, { city: 'Nice' }, user);
     expect(res.days).toHaveLength(2);
@@ -136,7 +149,7 @@ describe('ItinerariesService', () => {
 
     const mine = await service.listMine(user, -5, 999);
     expect(mine.page).toBe(1);
-    expect(mine.limit).toBe(50);
+    expect(mine.limit).toBe(10);
   });
 
   it('addActivityImage rejects spoofed non-image bytes and deletes uploaded file on 404/failure', async () => {
@@ -260,5 +273,12 @@ describe('ItinerariesService', () => {
     expect(existsSync(join(ITINERARY_UPLOADS_DIR, f1))).toBe(false);
     expect(existsSync(join(ITINERARY_UPLOADS_DIR, f2))).toBe(false);
     expect(existsSync(join(ITINERARY_UPLOADS_DIR, f3))).toBe(false);
+  });
+
+  it('budgetSummary returns linkedBookingsTotal: 0 when optional booking models are not injected', async () => {
+    jest.spyOn(fxService, 'assertSupported').mockResolvedValue('EGP');
+    const summary = await service.budgetSummary(itineraryId, 'EGP', user);
+    expect(summary.linkedBookingsTotal).toBe(0);
+    expect(summary.grandTotal).toBe(0);
   });
 });

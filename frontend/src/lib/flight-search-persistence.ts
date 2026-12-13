@@ -52,7 +52,23 @@ export function buildFlightSearchQueryString(
     params.departureDate >= defaults.todayIso
       ? params.departureDate
       : defaults.departureDate;
-  const passengers = Math.max(1, Number(params.passengers || 1));
+  const hasTypedTravelers =
+    params.adults !== undefined ||
+    params.children !== undefined ||
+    params.infants !== undefined;
+  const adults = Math.min(
+    9,
+    Math.max(1, Math.floor(Number(params.adults ?? params.passengers ?? 1) || 1))
+  );
+  const children = hasTypedTravelers
+    ? Math.min(9 - adults, Math.max(0, Math.floor(Number(params.children || 0) || 0)))
+    : 0;
+  const infants = hasTypedTravelers
+    ? Math.min(adults, Math.max(0, Math.floor(Number(params.infants || 0) || 0)))
+    : 0;
+  const passengers = hasTypedTravelers
+    ? Math.min(9, adults + children)
+    : Math.min(9, Math.max(1, Math.floor(Number(params.passengers || 1) || 1)));
   const tripType: "one-way" | "round-trip" =
     params.tripType === "round-trip" || params.tripType === "one-way"
       ? params.tripType
@@ -65,6 +81,9 @@ export function buildFlightSearchQueryString(
     destination,
     departureDate,
     passengers: String(passengers),
+    adults: String(adults),
+    children: String(children),
+    infants: String(infants),
     tripType,
   });
 
@@ -125,9 +144,29 @@ export function parseFlightSearchQueryString(
     delete parsed.returnDate;
   }
 
-  const passengers = Number(sp.get("passengers"));
-  if (Number.isFinite(passengers) && passengers >= 1) {
-    parsed.passengers = Math.min(9, Math.floor(passengers));
+  const rawAdults = Number(sp.get("adults"));
+  const rawChildren = Number(sp.get("children"));
+  const rawInfants = Number(sp.get("infants"));
+  const rawPassengers = Number(sp.get("passengers"));
+
+  if (
+    sp.has("adults") ||
+    sp.has("children") ||
+    sp.has("infants")
+  ) {
+    const adults = Number.isFinite(rawAdults) && rawAdults >= 1 ? Math.min(9, Math.floor(rawAdults)) : 1;
+    const children = Number.isFinite(rawChildren) && rawChildren >= 0 ? Math.min(9 - adults, Math.floor(rawChildren)) : 0;
+    const infants = Number.isFinite(rawInfants) && rawInfants >= 0 ? Math.min(adults, Math.floor(rawInfants)) : 0;
+    parsed.adults = adults;
+    parsed.children = children;
+    parsed.infants = infants;
+    parsed.passengers = Math.min(9, adults + children);
+  } else if (Number.isFinite(rawPassengers) && rawPassengers >= 1) {
+    const seated = Math.min(9, Math.floor(rawPassengers));
+    parsed.passengers = seated;
+    parsed.adults = seated;
+    parsed.children = 0;
+    parsed.infants = 0;
   }
 
   const cabin = sp.get("cabinClass") as CabinClass | null;
@@ -186,6 +225,61 @@ export function getLastFlightSearchHref(): string {
     }
   }
   return `/flights?${buildFlightSearchQueryString(parsed)}`;
+}
+
+export function formatTravelerSummary(
+  counts: { adults?: number; children?: number; infants?: number },
+  compact = false
+): string {
+  const adults = Math.max(1, counts.adults ?? 1);
+  const childrenCount = Math.max(0, counts.children ?? 0);
+  const infants = Math.max(0, counts.infants ?? 0);
+
+  if (compact) {
+    if (childrenCount === 0 && infants === 0) return String(adults);
+    const compactParts = [`${adults}A`];
+    if (childrenCount > 0) compactParts.push(`${childrenCount}C`);
+    if (infants > 0) compactParts.push(`${infants}I`);
+    return compactParts.join(" · ");
+  }
+
+  const parts = [`${adults} ${adults === 1 ? "Adult" : "Adults"}`];
+  if (childrenCount > 0) {
+    parts.push(`${childrenCount} ${childrenCount === 1 ? "Child" : "Children"}`);
+  }
+  if (infants > 0) {
+    parts.push(`${infants} ${infants === 1 ? "Infant" : "Infants"}`);
+  }
+  return parts.join(", ");
+}
+
+export function calculateGroupFare(
+  unitPrice: number,
+  counts: { adults?: number; children?: number; infants?: number }
+): {
+  seatedCount: number;
+  totalTravelers: number;
+  seatedTotal: number;
+  infantUnitPrice: number;
+  infantTotal: number;
+  totalFare: number;
+} {
+  const adults = Math.max(1, counts.adults ?? 1);
+  const childrenCount = Math.max(0, counts.children ?? 0);
+  const infants = Math.max(0, counts.infants ?? 0);
+  const seatedCount = adults + childrenCount;
+  const seatedTotal = Math.round(unitPrice * seatedCount * 100) / 100;
+  const infantUnitPrice = Math.round(unitPrice * 0.1 * 100) / 100;
+  const infantTotal = Math.round(infantUnitPrice * infants * 100) / 100;
+
+  return {
+    seatedCount,
+    totalTravelers: seatedCount + infants,
+    seatedTotal,
+    infantUnitPrice,
+    infantTotal,
+    totalFare: Math.round((seatedTotal + infantTotal) * 100) / 100,
+  };
 }
 
 export function subscribeLastFlightSearch(callback: () => void): () => void {

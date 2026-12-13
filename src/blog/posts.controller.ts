@@ -14,6 +14,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AttachItineraryDto } from './dtos/attach-itinerary.dto';
 import { CreatePostDto } from './dtos/create-post.dto';
 import { QueryPostsDto } from './dtos/query-post.dto';
 import { UpdatePostDto } from './dtos/update-post.dto';
@@ -68,6 +69,17 @@ export class PostsController {
     @Body() dto: UpdatePostDto,
   ) {
     return this.postsService.update(id, user.id, dto);
+  }
+
+  @Patch(':id/itinerary')
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Attach or detach an itinerary on own post (BLG-13)' })
+  attachItinerary(
+    @Param('id') id: string,
+    @CurrentUser() user: Viewer,
+    @Body() dto: AttachItineraryDto,
+  ) {
+    return this.postsService.attachItinerary(id, user.id, dto.itineraryId ?? null);
   }
 
   @Delete(':id')

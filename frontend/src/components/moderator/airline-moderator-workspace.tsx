@@ -118,6 +118,7 @@ export function AirlineModeratorWorkspace({
                 </button>
               </div>
               <FlightInventoryTable
+                key={airline._id}
                 flights={flights}
                 airlineName={airline.name}
                 onFlightsUpdated={setFlights}

@@ -1,36 +1,96 @@
 "use client";
 
+import { useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeftIcon, RestartIcon } from "@/components/ui/icons";
+import { m } from "motion/react";
+import {
+  ArrowLeftIcon,
+  ArrowRightIcon,
+  CheckIcon,
+  RestartIcon,
+} from "@/components/ui/icons";
 import { FlightCard } from "@/components/flights/flight-card";
+import { PaginationControls } from "@/components/ui/pagination-controls";
+
+const SEARCH_RESULTS_PAGE_SIZE = 10;
 import { getAirportCity } from "@/lib/airports-data";
+import { calculateGroupFare, formatTravelerSummary } from "@/lib/flight-search-persistence";
 import { RouteWeatherData } from "@/lib/route-weather";
 import { Airport, CabinClass, Flight } from "@/types/flights";
 import { cn } from "@/lib/utils";
+import { useCurrency } from "@/components/providers/currency-provider";
 
 export function FlightsHeadlineRow({
   legOrigin,
   legDestination,
   flightCount,
-  passengers,
+  outboundCount,
+  returnCount,
+  adults = 1,
+  childrenCount = 0,
+  infants = 0,
   hasReturnLeg,
   effectiveLeg,
   origin,
   destination,
+  selectedOutbound,
   onSelectLeg,
   onPreviewBoardingPass,
 }: {
   legOrigin: string;
   legDestination: string;
   flightCount: number;
-  passengers: number;
+  outboundCount?: number;
+  returnCount?: number;
+  adults?: number;
+  childrenCount?: number;
+  infants?: number;
   hasReturnLeg: boolean;
   effectiveLeg: "outbound" | "return";
   origin: string;
   destination: string;
+  selectedOutbound?: { flight: Flight; cabin: CabinClass } | null;
   onSelectLeg: (leg: "outbound" | "return") => void;
   onPreviewBoardingPass?: () => void;
 }) {
+  const { formatPrice } = useCurrency();
+  const outboundSelectedCabin = selectedOutbound
+    ? selectedOutbound.flight.cabins.find(
+        (c) => c.cabinClass === selectedOutbound.cabin
+      )
+    : undefined;
+  const outboundLegPrice =
+    outboundSelectedCabin?.price ?? selectedOutbound?.flight.cheapestPrice;
+
+  const legTabs: Array<{
+    id: "outbound" | "return";
+    stepLabel: string;
+    from: string;
+    to: string;
+    count: number | undefined;
+    selectedFlight: { flight: Flight; cabin: CabinClass } | null | undefined;
+    selectedPrice: number | undefined;
+  }> = [
+    {
+      id: "outbound",
+      stepLabel: "01 · Outbound",
+      from: origin,
+      to: destination,
+      count: outboundCount,
+      selectedFlight: selectedOutbound,
+      selectedPrice: outboundLegPrice,
+    },
+    {
+      id: "return",
+      stepLabel: "02 · Return",
+      from: destination,
+      to: origin,
+      count: returnCount,
+      selectedFlight: null,
+      selectedPrice: undefined,
+    },
+  ];
+
   return (
     <>
       <div className="mb-6 sm:mb-8 flex items-center justify-between gap-4">
@@ -64,7 +124,7 @@ export function FlightsHeadlineRow({
             {getAirportCity(legOrigin)} to {getAirportCity(legDestination)}
           </h1>
           <p className="text-sm sm:text-[16px] text-[var(--muted)] mt-2.5 sm:mt-3 tabular-nums">
-            {`${flightCount} ${flightCount === 1 ? "flight" : "flights"} · ${passengers} ${passengers === 1 ? "traveler" : "travelers"}`}
+            {`${flightCount} ${flightCount === 1 ? "flight" : "flights"} · ${formatTravelerSummary({ adults, children: childrenCount, infants })}`}
           </p>
         </div>
 
@@ -72,36 +132,94 @@ export function FlightsHeadlineRow({
           <div
             role="tablist"
             aria-label="Flight direction"
-            className="inline-flex items-center p-1 rounded-full bg-[var(--panel-gray)] border border-[var(--rule)] self-start md:self-auto max-w-full overflow-x-auto"
+            className="grid grid-cols-2 w-full md:w-[430px] lg:w-[468px] border border-[var(--rule)] bg-white divide-x divide-[var(--rule)] rounded-none rounded-br-[20px] overflow-hidden tabular-nums flex-shrink-0"
           >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveLeg === "outbound"}
-              onClick={() => onSelectLeg("outbound")}
-              className={cn(
-                "px-4 sm:px-5 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
-                effectiveLeg === "outbound"
-                  ? "bg-[var(--ink)] text-white"
-                  : "text-[var(--muted)] hover:text-[var(--ink)]"
-              )}
-            >
-              Outbound · {origin} to {destination}
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={effectiveLeg === "return"}
-              onClick={() => onSelectLeg("return")}
-              className={cn(
-                "px-4 sm:px-5 py-2 rounded-full text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap",
-                effectiveLeg === "return"
-                  ? "bg-[var(--ink)] text-white"
-                  : "text-[var(--muted)] hover:text-[var(--ink)]"
-              )}
-            >
-              Return · {destination} to {origin}
-            </button>
+            {legTabs.map((tab) => {
+              const isSelected = effectiveLeg === tab.id;
+              const isConfirmed = Boolean(tab.selectedFlight);
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isSelected}
+                  onClick={() => onSelectLeg(tab.id)}
+                  className={cn(
+                    "relative px-3 sm:px-4 py-3 text-left transition-colors duration-200 cursor-pointer flex flex-col justify-between gap-1.5 rounded-none focus:outline-none focus-visible:bg-[var(--panel-gray)]",
+                    isSelected
+                      ? "bg-[var(--panel-gray)]/60"
+                      : "bg-white hover:bg-[var(--panel-gray)]/30"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <span
+                      className={cn(
+                        "text-[11px] font-semibold tracking-tight",
+                        isSelected ? "text-[var(--ink)]" : "text-[var(--muted)]"
+                      )}
+                    >
+                      {tab.stepLabel}
+                    </span>
+                    {isConfirmed ? (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--status-confirmed)]">
+                        <CheckIcon className="w-3.5 h-3.5" />
+                        <span>Selected</span>
+                      </span>
+                    ) : (
+                      tab.count !== undefined && (
+                        <span className="text-[11px] text-[var(--muted)]">
+                          {tab.count} {tab.count === 1 ? "flight" : "flights"}
+                        </span>
+                      )
+                    )}
+                  </div>
+
+                  <div className="flex items-baseline justify-between gap-2 w-full">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1.5 text-sm sm:text-[15px] tracking-[-0.01em]",
+                        isSelected
+                          ? "font-bold text-[var(--ink)]"
+                          : "font-semibold text-[var(--ink)]/80"
+                      )}
+                    >
+                      <span>{tab.from}</span>
+                      <ArrowRightIcon className="w-3.5 h-3.5 text-[var(--muted)]" />
+                      <span>{tab.to}</span>
+                    </span>
+
+                    {tab.selectedFlight && (
+                      <span className="text-[11px] font-bold text-[var(--ink)] flex-shrink-0">
+                        {tab.selectedPrice !== undefined ? (
+                          <>
+                            <span className="hidden sm:inline">
+                              {tab.selectedFlight.flight.flightNumber} ·{" "}
+                            </span>
+                            {formatPrice(
+                              calculateGroupFare(tab.selectedPrice, {
+                                adults,
+                                children: childrenCount,
+                                infants,
+                              }).totalFare
+                            )}
+                          </>
+                        ) : (
+                          tab.selectedFlight.flight.flightNumber
+                        )}
+                      </span>
+                    )}
+                  </div>
+
+                  {isSelected && (
+                    <m.div
+                      layoutId="roundTripLegActiveRule"
+                      transition={{ type: "spring", stiffness: 460, damping: 36 }}
+                      className="absolute bottom-0 inset-x-0 h-[2px] bg-[var(--ink)]"
+                    />
+                  )}
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -144,6 +262,7 @@ export function FlightsResultsList({
   airports,
   routeWeather,
   selectedCabins,
+  travelerCounts,
   onSelectHold,
   onResetFilters,
   holdButtonLabel,
@@ -154,12 +273,33 @@ export function FlightsResultsList({
   airports?: Airport[];
   routeWeather?: RouteWeatherData | null;
   selectedCabins: CabinClass[];
+  travelerCounts?: { adults: number; children: number; infants: number };
   onSelectHold: (flight: Flight, cabin: CabinClass) => void;
   onResetFilters: () => void;
   holdButtonLabel?: string;
   isHoldingId?: string | null;
   totalAvailableFlights?: number;
 }) {
+  const listTopRef = useRef<HTMLDivElement>(null);
+  const resultsKey = flights.map((f) => f._id).join("|");
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({
+    key: resultsKey,
+    page: 1,
+  });
+
+  const activePage = pageState.key === resultsKey ? pageState.page : 1;
+  const totalPages = Math.max(1, Math.ceil(flights.length / SEARCH_RESULTS_PAGE_SIZE));
+  const safePage = Math.min(activePage, totalPages);
+  const paginatedFlights = flights.slice(
+    (safePage - 1) * SEARCH_RESULTS_PAGE_SIZE,
+    safePage * SEARCH_RESULTS_PAGE_SIZE
+  );
+
+  const handlePageChange = (nextPage: number) => {
+    setPageState({ key: resultsKey, page: nextPage });
+    listTopRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+
   if (flights.length === 0) {
     const hasDepartures = totalAvailableFlights !== undefined ? totalAvailableFlights > 0 : false;
     return (
@@ -189,19 +329,29 @@ export function FlightsResultsList({
   }
 
   return (
-    <div className="space-y-5">
-      {flights.map((flight) => (
+    <div ref={listTopRef} className="space-y-5 scroll-mt-24">
+      {paginatedFlights.map((flight) => (
         <FlightCard
           key={flight._id}
           flight={flight}
           airports={airports}
           routeWeather={routeWeather}
           preferredCabins={selectedCabins}
+          travelerCounts={travelerCounts}
           onSelectHold={onSelectHold}
           holdButtonLabel={holdButtonLabel}
           isHolding={isHoldingId === flight._id}
         />
       ))}
+
+      <PaginationControls
+        currentPage={safePage}
+        totalPages={totalPages}
+        totalItems={flights.length}
+        pageSize={SEARCH_RESULTS_PAGE_SIZE}
+        itemLabel="flights"
+        onPageChange={handlePageChange}
+      />
     </div>
   );
 }

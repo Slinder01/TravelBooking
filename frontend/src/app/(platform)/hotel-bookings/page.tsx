@@ -1,4 +1,6 @@
+import { HotelHistory } from "@/components/bookings/hotel-history";
 import Link from "next/link";
+import { ArrowUpRightIcon, BuildingsIcon } from "@/components/ui/icons";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { fetchUserHotelBookingsServer } from "@/lib/bookings-server";
 
@@ -7,63 +9,36 @@ async function HotelBookingsListLoader() {
 
   return (
     <section className="max-w-[1440px] mx-auto px-4 sm:px-12 lg:px-[60px] py-10 flex-1 w-full space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--rule)] pb-6">
-        <div className="space-y-1">
-          <h1 className="text-3xl sm:text-4xl font-normal tracking-tight">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[var(--rule)] pb-6">
+        <div className="space-y-1.5">
+          <h1 className="text-3xl sm:text-5xl font-bold tracking-[-0.025em] text-[var(--ink)]">
             My Hotel Bookings
           </h1>
           <p className="text-sm text-[var(--muted)] tabular-nums">
-            {bookings.length} reservation(s)
+            {bookings.length} {bookings.length === 1 ? "reservation" : "reservations"}
           </p>
         </div>
         <Link
           href="/hotels"
-          className="border border-[var(--rule)] px-5 py-2 text-sm rounded-full"
+          className="h-11 px-6 rounded-full bg-[var(--ink)] hover:bg-[#303131] text-white text-sm font-bold inline-flex items-center gap-2 transition-colors group"
         >
-          Search Hotels
+          <span>Search Hotels</span>
+          <ArrowUpRightIcon className="w-4 h-4 text-white transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
         </Link>
       </div>
 
       {bookings.length === 0 ? (
-        <div className="border border-[var(--rule)] bg-[var(--panel-gray)] p-6">
-          <p className="text-sm">
-            No hotel reservations found yet. Sign in and select rooms on a
-            hotel page to book.
+        <div className="border border-[var(--rule)] bg-white p-10 rounded-none rounded-br-[28px] text-center space-y-3">
+          <div className="w-12 h-12 rounded-full bg-[var(--panel-gray)] border border-[var(--rule)] mx-auto flex items-center justify-center text-[var(--ink)]">
+            <BuildingsIcon className="w-5 h-5" />
+          </div>
+          <p className="text-base font-bold text-[var(--ink)]">No hotel reservations yet</p>
+          <p className="text-sm text-[var(--muted)]">
+            Sign in and select rooms on a hotel page to create your first stay.
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {bookings.map((booking) => {
-            const hotelLabel =
-              typeof booking.hotelId === "object" && booking.hotelId?.name
-                ? booking.hotelId.name
-                : String(booking.hotelId);
-            return (
-              <article
-                key={booking._id}
-                className="border border-[var(--rule)] bg-[var(--panel-gray)] p-6 rounded-none rounded-br-[25px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 tabular-nums"
-              >
-                <div className="space-y-1">
-                  <h2 className="text-lg font-normal">{hotelLabel}</h2>
-                  <p className="text-sm text-[var(--muted)]">
-                    Ref #{booking._id} • Status: {booking.status}
-                  </p>
-                  <p className="text-sm">
-                    {new Date(booking.checkInDate).toLocaleDateString()} →{" "}
-                    {new Date(booking.checkOutDate).toLocaleDateString()}
-                  </p>
-                </div>
-
-                <Link
-                  href={`/hotel-bookings/${booking._id}`}
-                  className="border border-[var(--rule)] px-5 py-2 text-sm rounded-full self-start sm:self-center"
-                >
-                  View Details
-                </Link>
-              </article>
-            );
-          })}
-        </div>
+        <HotelHistory bookings={bookings} />
       )}
     </section>
   );

@@ -39,6 +39,15 @@ describe('ItineraryTravelSearchService (ITN-25, ITN-26)', () => {
     service = new ItineraryTravelSearchService(itineraries, hotels, flights, airports);
   });
 
+  it('uses the selected airport and the entire trip for a round trip', async () => {
+    flights.search.mockResolvedValue({ outbound: [{ flightNumber: 'EK910' }], return: [{ flightNumber: 'EK911' }] });
+    const result = await service.searchFlights('it1', { origin: 'LHR', tripType: 'round-trip' }, user);
+    expect(flights.search).toHaveBeenCalledWith(expect.objectContaining({
+      origin: 'LHR', destination: 'CAI', departureDate: '2026-12-20', returnDate: '2026-12-23',
+    }));
+    expect(result.legs.map(leg => leg.flights[0].flightNumber)).toEqual(['EK910', 'EK911']);
+  });
+
   it('groups consecutive same-city days into stays with check-in/check-out dates', () => {
     const stays = service.buildStays([
       day(1, 'Cairo', '2026-12-20T00:00:00Z'),

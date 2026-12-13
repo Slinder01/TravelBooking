@@ -7,9 +7,9 @@ import {
   Query,
   UseGuards,
   Patch,
-  Delete,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 
 import {
@@ -44,9 +44,12 @@ import { ListAuditLogsQueryDto } from './dtos/list-audit-logs-query.dto';
 import { AuditLogService } from './audit-log.service';
 import * as bcrypt from 'bcrypt';
 import { FlightBookingsService } from '../../flight-bookings/flight-bookings.service';
-import { PostsService } from '../../blog/posts.service';
-import { CommentsService } from '../../blog/comments.service';
-import { ReviewService } from '../../reviews/review.service';
+import { NotificationsService } from '../../notifications/notifications.service';
+import { NotificationType } from '../../notifications/schemas/notification.schema';
+import { MailService } from '../../mail/mail.service';
+import { ConfigService } from '@nestjs/config';
+import { AnalyticsQueryDto } from './dtos/analytics-query.dto';
+import { AdminAnalyticsService } from './admin-analytics.service';
 
 @ApiTags('Administration')
 @ApiCookieAuth('access_token')
@@ -61,9 +64,10 @@ export class AdminController {
     private readonly bookingService: BookingService,
     private readonly auditLogService: AuditLogService,
     private readonly flightBookingsService: FlightBookingsService,
-    private readonly postsService: PostsService,
-    private readonly commentsService: CommentsService,
-    private readonly reviewService: ReviewService,
+    @Optional() private readonly notificationsService?: NotificationsService,
+    @Optional() private readonly mailService?: MailService,
+    @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly adminAnalyticsService?: AdminAnalyticsService,
   ) {}
 
   @Get('dashboard')
@@ -91,6 +95,20 @@ export class AdminController {
         role: user.role,
       },
     };
+  }
+
+  @Get('analytics')
+  @Roles(UserRole.ADMINISTRATOR)
+  @ApiOperation({ summary: 'Get cash-basis revenue and booking analytics (BON-01)' })
+  @ApiOkResponse({ description: 'Revenue and booking analytics aggregated in EGP' })
+  @ApiBadRequestResponse({ description: 'Invalid date range or query parameters' })
+  @ApiUnauthorizedResponse({ description: 'User is not authenticated' })
+  @ApiForbiddenResponse({ description: 'User does not have administrator privileges' })
+  getAnalytics(@Query() query: AnalyticsQueryDto) {
+    if (!this.adminAnalyticsService) {
+      throw new BadRequestException('Analytics service is not available.');
+    }
+    return this.adminAnalyticsService.getAnalytics(query);
   }
 
   @Get(['users', 'accounts'])
@@ -161,12 +179,15 @@ export class AdminController {
     @Body() dto: CreateModeratorDto,
     @CurrentUser() admin: AuthenticatedUser,
   ) {
+    let providerName: string;
     if (dto.role === UserRole.AIRLINE_MODERATOR) {
       if (!dto.airlineId || dto.hotelId) throw new BadRequestException('Provide only airlineId for an airline moderator');
-      await this.airlinesService.findById(dto.airlineId);
+      const airline = await this.airlinesService.findById(dto.airlineId);
+      providerName = airline?.name ?? 'your airline';
     } else {
       if (!dto.hotelId || dto.airlineId) throw new BadRequestException('Provide only hotelId for a hotel moderator');
-      await this.hotelService.findOne(dto.hotelId);
+      const hotel = await this.hotelService.findOne(dto.hotelId);
+      providerName = (hotel as { name?: string })?.name ?? 'your hotel';
     }
     const moderator = await this.usersService.createModerator({
       name: dto.name.trim(),
@@ -186,6 +207,23 @@ export class AdminController {
         providerId: dto.airlineId ?? dto.hotelId,
       },
     });
+    if (this.mailService) {
+      const frontendUrl = (
+        this.configService?.get<string>('FRONTEND_URL') ||
+        process.env.FRONTEND_URL ||
+        'http://localhost:3000'
+      ).replace(/\/+$/, '');
+      void this.mailService
+        .sendModeratorInvitation({
+          to: moderator.email,
+          name: moderator.name,
+          role: moderator.role as 'AIRLINE_MODERATOR' | 'HOTEL_MODERATOR',
+          providerName,
+          temporaryPassword: dto.temporaryPassword,
+          loginUrl: `${frontendUrl}/login`,
+        })
+        .catch(() => undefined);
+    }
     return {
       id: moderator._id.toString(),
       name: moderator.name,
@@ -203,16 +241,20 @@ export class AdminController {
     @Query() query: ListBookingsQueryDto,
     @CurrentUser() admin: AuthenticatedUser,
   ) {
+    if (query.from && query.to && query.from > query.to) {
+      throw new BadRequestException('Start date must be on or before the end date.');
+    }
+    const empty = { items: [], total: 0 };
     const [hotel, flight] = await Promise.all([
-      this.bookingService.listAllBookings(query),
-      this.flightBookingsService.listAllBookings(query),
+      query.type === 'flight' ? empty : this.bookingService.listAllBookings(query),
+      query.type === 'hotel' ? empty : this.flightBookingsService.listAllBookings(query),
     ]);
     await this.auditLogService.record({
       actorUserId: admin.id,
       action: 'BOOKINGS_LISTED',
       targetType: 'booking_collection',
       targetId: 'all',
-      metadata: { page: query.page, limit: query.limit, status: query.status },
+      metadata: { page: query.page, limit: query.limit, status: query.status, type: query.type, from: query.from, to: query.to },
     });
     return {
       hotelBookings: hotel.items,
@@ -238,39 +280,6 @@ export class AdminController {
     };
   }
 
-  @Delete('content/:type/:id')
-  @Roles(UserRole.ADMINISTRATOR)
-  @ApiOperation({ summary: 'Delete supported user content (GEN-10)' })
-  @ApiOkResponse({ description: 'Content and its dependent records/files were deleted' })
-  @ApiBadRequestResponse({ description: 'Unsupported content type' })
-  async deleteContent(
-    @Param('type') type: string,
-    @Param('id') id: string,
-    @CurrentUser() admin: AuthenticatedUser,
-  ) {
-    let result: { message: string };
-    switch (type) {
-      case 'post':
-        result = await this.postsService.adminRemove(id);
-        break;
-      case 'comment':
-        result = await this.commentsService.adminRemove(id);
-        break;
-      case 'hotel-review':
-        result = await this.reviewService.adminDeleteReview(id);
-        break;
-      default:
-        throw new BadRequestException('Supported content types: post, comment, hotel-review');
-    }
-    await this.auditLogService.record({
-      actorUserId: admin.id,
-      action: 'CONTENT_DELETED',
-      targetType: type,
-      targetId: id,
-    });
-    return result;
-  }
-
   @Patch('accounts/:id/suspend')
   @Roles(UserRole.ADMINISTRATOR)
   @ApiOperation({ summary: 'Suspend a registered user or moderator' })
@@ -287,6 +296,18 @@ export class AdminController {
         targetId: id,
         metadata: { role: user.role },
       });
+      if (this.notificationsService) {
+        await this.notificationsService.createNotification({
+          userId: user._id.toString(),
+          type: NotificationType.ACCOUNT_OR_PROVIDER_SUSPENSION,
+          title: 'Account suspended',
+          message:
+            'Your account has been suspended by a platform administrator. Contact support for assistance.',
+          entityType: 'account',
+          entityId: user._id.toString(),
+          linkUrl: '/account',
+        });
+      }
       return {
       id: user._id.toString(),
       status: 'SUSPENDED',
@@ -332,6 +353,7 @@ export class AdminController {
     if (type === 'hotel') {
       const hotel = await this.hotelService.setHotelActive(id, false);
       await this.auditLogService.record({ actorUserId: admin.id, action: 'PROVIDER_DEACTIVATED', targetType: 'hotel', targetId: id });
+      await this.notifyProviderDeactivated('hotel', id, (hotel as any)?.name);
       return hotel;
     }
     if (type !== 'airline') {
@@ -339,7 +361,34 @@ export class AdminController {
     }
     const airline = await this.airlinesService.update(id, { isActive: false }, admin);
     await this.auditLogService.record({ actorUserId: admin.id, action: 'PROVIDER_DEACTIVATED', targetType: 'airline', targetId: id });
+    await this.notifyProviderDeactivated('airline', id, (airline as any)?.name);
     return airline;
+  }
+
+  private async notifyProviderDeactivated(
+    type: 'airline' | 'hotel',
+    providerId: string,
+    providerName?: string,
+  ): Promise<void> {
+    if (
+      !this.notificationsService ||
+      typeof this.usersService.findUserIdsByProvider !== 'function'
+    ) {
+      return;
+    }
+    const userIds = await this.usersService.findUserIdsByProvider(type, providerId);
+    if (userIds.length === 0) {
+      return;
+    }
+    const label = providerName || (type === 'airline' ? 'your airline' : 'your hotel');
+    await this.notificationsService.createManyForUsers(userIds, {
+      type: NotificationType.ACCOUNT_OR_PROVIDER_SUSPENSION,
+      title: `${type === 'airline' ? 'Airline' : 'Hotel'} deactivated`,
+      message: `An administrator has deactivated ${label}. New public listings and bookings are paused.`,
+      entityType: 'provider',
+      entityId: providerId,
+      linkUrl: type === 'airline' ? '/moderator/airline' : '/hotels/manage',
+    });
   }
 
   @Patch('providers/:type/:id/reactivate')

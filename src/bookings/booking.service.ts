@@ -1,155 +1,184 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  NotFoundException,
+  UnauthorizedException,
+  Logger,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model } from 'mongoose';
+import { type ClientSession, Model, Types } from 'mongoose';
 import { Booking } from '../hotels/schemas/booking.schema';
 import { RoomAvailability } from '../hotels/schemas/room-availability.schema';
+import { Review } from '../hotels/schemas/review.schema';
+import { Hotel } from '../hotels/schemas/hotel.schema';
+import { Room } from '../hotels/schemas/room.schema';
+import { User, UserDocument } from '../users/schemas/user.schema';
+import { overlappingStays, stayDates } from '../hotels/stay';
 import { CreateBookingDto } from './dto/create-booking.dto';
 
 @Injectable()
 export class BookingService {
+  private timer?: ReturnType<typeof setInterval>;
+  private readonly logger = new Logger(BookingService.name);
   constructor(
     @InjectModel(Booking.name) private bookingModel: Model<Booking>,
     @InjectModel(RoomAvailability.name) private roomAvailabilityModel: Model<RoomAvailability>,
+    @InjectModel(Review.name) private reviews: Model<Review>,
+    @InjectModel(Hotel.name) private hotels: Model<Hotel>,
+    @InjectModel(Room.name) private rooms: Model<Room>,
+    @InjectModel(User.name) private readonly userModel: Model<UserDocument>,
   ) {}
 
-  private getStayDates(checkIn: Date, checkOut: Date): Date[] {
-    const dates: Date[] = [];
-    const cursor = new Date(Date.UTC(checkIn.getUTCFullYear(), checkIn.getUTCMonth(), checkIn.getUTCDate()));
-    const end = new Date(Date.UTC(checkOut.getUTCFullYear(), checkOut.getUTCMonth(), checkOut.getUTCDate()));
-
-    while (cursor < end) {
-      dates.push(new Date(cursor));
-      cursor.setUTCDate(cursor.getUTCDate() + 1);
-    }
-
-    return dates;
+  async onModuleInit() {
+    await this.sweep();
+    this.timer = setInterval(() => {
+      this.sweep().catch(error => this.logger.error('Stay update failed', error));
+    }, 60000);
+    this.timer.unref();
   }
 
-  async createBooking(userId: string, dto: CreateBookingDto): Promise<Booking> {
-    const checkIn = new Date(dto.checkInDate);
-    const checkOut = new Date(dto.checkOutDate);
+  onModuleDestroy() { clearInterval(this.timer); }
 
-    if (Number.isNaN(checkIn.getTime()) || Number.isNaN(checkOut.getTime())) {
-      throw new BadRequestException('Invalid check-in or check-out date');
+  async sweep() {
+    const now = new Date();
+    await this.bookingModel.updateMany({
+      status: { $in: ['CONFIRMED', 'confirmed'] }, checkOutDate: { $lte: now },
+    }, { status: 'COMPLETED' });
+    const expired = await this.bookingModel.find({
+      status: { $in: ['PENDING_PAYMENT', 'PAYMENT_FAILED'] }, holdExpiresAt: { $lte: now },
+    }).select('_id');
+    for (const b of expired) await this.release(String(b._id));
+  }
+
+  async createBooking(userId: string, dto: CreateBookingDto) {
+    const user = await this.userModel
+      .findById(userId)
+      .select('emailVerified')
+      .lean()
+      .exec();
+    if (!user) {
+      throw new UnauthorizedException('Authentication required');
+    }
+    if (user.emailVerified === false) {
+      throw new ForbiddenException(
+        'Please verify your email address before making a booking.',
+      );
     }
 
-    if (checkIn >= checkOut) {
-      throw new BadRequestException('Check-out date must be after check-in date');
+    const { start, end, nights } = stayDates(dto.checkInDate, dto.checkOutDate);
+    const requested = dto.rooms ?? [dto];
+    const ids = requested.map(r => r?.roomId?.toLowerCase() ?? '');
+    if (ids.some(id => !Types.ObjectId.isValid(id)) || new Set(ids).size !== ids.length ||
+        !requested.length || (dto.rooms && dto.roomId)) {
+      throw new BadRequestException('Select distinct rooms for this stay.');
     }
-
-    const stayDates = this.getStayDates(checkIn, checkOut);
-    if (stayDates.length === 0) {
-      throw new BadRequestException('Booking must be for at least one night');
-    }
-
-    const decrementedDates: Date[] = [];
-
-    // ATOMIC CONCURRENCY-SAFE AVAILABILITY DECREMENT PER NIGHT
-    for (const nightDate of stayDates) {
-      const updated = await this.roomAvailabilityModel
-        .findOneAndUpdate(
-          {
-            roomId: dto.roomId as any,
-            hotelId: dto.hotelId as any,
-            date: nightDate,
-            isBlocked: { $ne: true },
-            availableCount: { $gt: 0 },
-          },
-          { $inc: { availableCount: -1 } },
-          { new: true },
-        )
-        .exec();
-
-      if (!updated) {
-        // Roll back earlier nights if a later night has no availability
-        for (const prevDate of decrementedDates) {
-          await this.roomAvailabilityModel
-            .findOneAndUpdate(
-              {
-                roomId: dto.roomId as any,
-                hotelId: dto.hotelId as any,
-                date: prevDate,
-              },
-              { $inc: { availableCount: 1 } },
-            )
-            .exec();
+    await this.sweep();
+    const hotelId = new Types.ObjectId(dto.hotelId);
+    return this.bookingModel.db.transaction(async session => {
+      const hotel = await this.hotels.findOne({ _id: hotelId, isActive: true }).session(session);
+      if (!hotel) throw new NotFoundException('Hotel is unavailable');
+      const conflict = await this.bookingModel.exists({
+        ...overlappingStays(start, end),
+        $and: [{ $or: [{ roomId: { $in: ids } }, { 'rooms.roomId': { $in: ids } }] }],
+      }).session(session);
+      if (conflict) throw new ConflictException('A selected room is already reserved.');
+      const lines = [];
+      let guests = 0;
+      for (const assignment of requested) {
+        const room = await this.rooms.findOne({
+          _id: assignment.roomId, hotelId, isAvailable: true,
+        }).session(session);
+        if (!room) throw new BadRequestException('Room unavailable for this hotel.');
+        const childAges = assignment.childAges ?? [];
+        const children = assignment.children ?? childAges.length;
+        const adults = assignment.adults ?? (assignment.guests === undefined ? 1 : assignment.guests - children);
+        const count = adults + children;
+        if (adults < 0 || count < 1 || children !== childAges.length ||
+            (assignment.guests !== undefined && assignment.guests !== count) ||
+            !room.maxOccupancy || count > room.maxOccupancy) {
+          throw new BadRequestException('Check the number of guests and child ages for room ' + room.roomNumber);
         }
-
-        throw new BadRequestException('Room is not available for the selected dates or is fully booked');
+        const filter = { hotelId, roomId: room._id, date: { $gte: start, $lt: end } };
+        const dates = await this.roomAvailabilityModel.find(filter).session(session);
+        if (dates.length !== nights || new Set(dates.map(d => d.date.getTime())).size !== nights ||
+            dates.some(d => d.date.getTime() % 86400000 || d.isBlocked || d.availableCount < 1)) {
+          throw new ConflictException('A room is unavailable for part of this stay.');
+        }
+        const claim = await this.roomAvailabilityModel.updateMany({
+          ...filter, availableCount: { $gt: 0 }, isBlocked: { $ne: true },
+        }, { $set: { availableCount: 0 } }, { session });
+        if (claim.modifiedCount !== nights) throw new ConflictException('Room no longer available.');
+        guests += count;
+        lines.push({ roomId: room._id, roomNumber: room.roomNumber, adults, children, childAges,
+          pricePerNight: room.pricePerNight, totalPrice: room.pricePerNight * nights });
       }
-
-      decrementedDates.push(nightDate);
-    }
-
-    const newBooking = new this.bookingModel({
-      userId: userId as any,
-      hotelId: dto.hotelId as any,
-      roomId: dto.roomId as any,
-      checkInDate: checkIn,
-      checkOutDate: checkOut,
-      status: 'confirmed',
+      if (!lines.some(r => r.adults > 0)) throw new BadRequestException('At least one adult is required.');
+      const cancellationPolicy = (hotel.policies?.cancellationTiers ?? []).map(t => ({
+        hoursBefore: t.hoursBefore ?? (t.daysBeforeCheckIn ?? t.daysBefore ?? 0) * 24,
+        refundPercent: t.refundPercentage,
+      }));
+      return new this.bookingModel({
+        userId, hotelId, roomId: lines[0].roomId, rooms: lines, guests, cancellationPolicy,
+        checkInDate: start, checkOutDate: end, currency: 'EGP',
+        totalPrice: Number(lines.reduce((sum, r) => sum + r.totalPrice, 0).toFixed(2)),
+        status: 'PENDING_PAYMENT', holdExpiresAt: new Date(Date.now() + 600000),
+      }).save({ session });
     });
-
-    try {
-      return await newBooking.save();
-    } catch (error) {
-      for (const prevDate of decrementedDates) {
-        await this.roomAvailabilityModel
-          .findOneAndUpdate(
-            {
-              roomId: dto.roomId as any,
-              hotelId: dto.hotelId as any,
-              date: prevDate,
-            },
-            { $inc: { availableCount: 1 } },
-          )
-          .exec();
-      }
-      throw error;
-    }
   }
 
-  async getUserBookings(userId: string): Promise<Booking[]> {
-    return this.bookingModel.find({ userId: userId as any }).exec();
+  async getUserBookings(userId: string) {
+    await this.sweep();
+    return this.bookingModel.find({ userId }).populate('hotelId', 'name').sort({ createdAt: -1 });
   }
 
-  async getBookingById(bookingId: string, userId: string): Promise<Booking> {
-    const booking = await this.bookingModel.findOne({ _id: bookingId, userId }).exec();
-    if (!booking) {
-      throw new NotFoundException('Booking not found');
-    }
+  async getBookingById(bookingId: string, userId: string) {
+    if (!Types.ObjectId.isValid(bookingId)) throw new NotFoundException('Booking not found');
+    await this.sweep();
+    const booking = await this.bookingModel.findOne({ _id: bookingId, userId }).populate('hotelId', 'name');
+    if (!booking) throw new NotFoundException('Booking not found');
+    const review = await this.reviews.findOne({ bookingId: booking._id, userId }).lean();
+    return { ...booking.toObject(), review };
+  }
+
+  async cancelBooking(bookingId: string, userId: string, recordRefund?: (session: ClientSession) => Promise<void>) {
+    const booking = await this.release(bookingId, userId, recordRefund);
+    if (!booking) throw new ConflictException('Only confirmed reservations before check-in can be cancelled.');
     return booking;
   }
 
-  async cancelBooking(bookingId: string, userId: string): Promise<Booking> {
-    const booking = await this.getBookingById(bookingId, userId);
-
-    if (booking.status === 'cancelled') {
-      throw new BadRequestException('Booking is already cancelled');
-    }
-
-    const stayDates = this.getStayDates(new Date(booking.checkInDate), new Date(booking.checkOutDate));
-
-    for (const nightDate of stayDates) {
-      await this.roomAvailabilityModel
-        .findOneAndUpdate(
-          {
-            roomId: booking.roomId as any,
-            hotelId: booking.hotelId as any,
-            date: nightDate,
-          },
-          { $inc: { availableCount: 1 } },
-        )
-        .exec();
-    }
-
-    booking.status = 'cancelled';
-    return booking.save();
+  private release(bookingId: string, userId?: string, recordRefund?: (session: ClientSession) => Promise<void>) {
+    return this.bookingModel.db.transaction(async session => {
+      const condition = userId
+        ? { userId, status: { $in: ['confirmed', 'CONFIRMED'] }, checkInDate: { $gt: new Date() } }
+        : { status: { $in: ['PENDING_PAYMENT', 'PAYMENT_FAILED'] }, holdExpiresAt: { $lte: new Date() } };
+      const booking = await this.bookingModel.findOneAndUpdate(
+        { _id: bookingId, ...condition },
+        { $set: { status: userId ? 'CANCELLED' : 'EXPIRED' }, $unset: { holdExpiresAt: 1 } },
+        { session, returnDocument: 'after' },
+      );
+      if (!booking) return null;
+      const rooms = booking.rooms?.length ? booking.rooms.map(r => r.roomId) : [booking.roomId];
+      await this.roomAvailabilityModel.updateMany({
+        hotelId: booking.hotelId, roomId: { $in: rooms }, isBlocked: { $ne: true },
+        date: { $gte: booking.checkInDate, $lt: booking.checkOutDate },
+      }, { $set: { availableCount: 1 } }, { session });
+      await recordRefund?.(session);
+      return booking;
+    });
   }
 
-  async listAllBookings(query: { page: number; limit: number; status?: string }) {
+  async listAllBookings(query: { page: number; limit: number; status?: string; from?: string; to?: string }) {
     const filter: Record<string, unknown> = {};
-    if (query.status) filter.status = query.status;
+    if (query.status) filter.status = { $in: [query.status.toLowerCase(), query.status.toUpperCase()] };
+    if (query.from || query.to) {
+      const range = {
+        ...(query.from && { $gte: new Date(query.from) }),
+        ...(query.to && { $lt: new Date(Date.parse(query.to) + 86400000) }),
+      };
+      filter.checkInDate = range;
+    }
     const [items, total] = await Promise.all([
       this.bookingModel.find(filter).sort({ createdAt: -1, _id: -1 })
         .skip((query.page - 1) * query.limit).limit(query.limit)
@@ -163,7 +192,7 @@ export class BookingService {
   async hasUpcomingConfirmedBooking(userId: string): Promise<boolean> {
     return this.bookingModel.exists({
       userId: userId as any,
-      status: 'confirmed',
+      status: { $in: ['confirmed', 'CONFIRMED'] },
       checkOutDate: { $gt: new Date() },
     }).then(Boolean);
   }

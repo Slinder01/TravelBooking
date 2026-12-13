@@ -6,6 +6,7 @@ import {
   Get,
   Patch,
   Post,
+  Query,
   Req,
   Res,
   UseGuards,
@@ -26,9 +27,12 @@ import {
 import { JwtAuthGuard } from '../common/guards/jwt-auth/jwt-auth.guard';
 import { AuthService } from './auth.service';
 import { ChangePasswordDto } from './dtos/change-password.dto';
+import { ForgotPasswordDto } from './dtos/forgot-password.dto';
 import { LoginDto } from './dtos/login.dto';
 import { RegisterDto } from './dtos/register.dto';
+import { ResetPasswordDto } from './dtos/reset-password.dto';
 import { UpdateProfileDto } from './dtos/update-profile.dto';
+import { VerifyEmailDto } from './dtos/verify-email.dto';
 
 @Controller('auth')
 @ApiTags('Authentication')
@@ -47,6 +51,7 @@ export class AuthController {
           name: 'Alex Morgan',
           email: 'alex@example.com',
           role: 'REGISTERED_USER',
+          emailVerified: false,
         },
       },
     },
@@ -55,6 +60,61 @@ export class AuthController {
   @ApiConflictResponse({ description: 'Email is already registered' })
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
+  }
+
+  @Get('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify a user email address using a one-time token' })
+  @ApiOkResponse({ description: 'Email address verified successfully' })
+  @ApiBadRequestResponse({ description: 'Verification token is missing, invalid, or expired' })
+  verifyEmail(@Query() dto: VerifyEmailDto) {
+    return this.authService.verifyEmail(dto.token);
+  }
+
+  @Post('resend-verification')
+  @ApiCookieAuth('access_token')
+  @HttpCode(HttpStatus.OK)
+  @UseGuards(JwtAuthGuard)
+  @ApiOperation({ summary: 'Resend the email verification link for the current account' })
+  @ApiOkResponse({ description: 'Verification link sent' })
+  @ApiBadRequestResponse({ description: 'Email address is already verified' })
+  @ApiTooManyRequestsResponse({ description: 'Please wait 60 seconds between resend requests' })
+  @ApiUnauthorizedResponse({ description: 'Authentication required' })
+  resendVerification(@Req() request: Request & { user: { id: string } }) {
+    return this.authService.resendVerification(request.user.id);
+  }
+
+  @Post('forgot-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Request a password reset link by email' })
+  @ApiOkResponse({
+    description:
+      'Returns a generic confirmation message regardless of whether an account exists',
+  })
+  @ApiBadRequestResponse({ description: 'Invalid email address' })
+  forgotPassword(@Body() dto: ForgotPasswordDto) {
+    return this.authService.forgotPassword(dto.email);
+  }
+
+  @Post('reset-password')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Reset account password using a one-time email token' })
+  @ApiOkResponse({
+    description: 'Password reset successfully and authentication cookies cleared',
+  })
+  @ApiBadRequestResponse({
+    description: 'Reset token is invalid or expired, or password does not meet requirements',
+  })
+  async resetPassword(
+    @Body() dto: ResetPasswordDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const result = await this.authService.resetPassword(
+      dto.token,
+      dto.newPassword,
+    );
+    this.clearAuthCookies(response);
+    return result;
   }
 
   @Post('login')

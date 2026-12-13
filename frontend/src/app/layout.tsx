@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Hanken_Grotesk } from "next/font/google";
 import "./globals.css";
 import { AuthProvider } from "@/components/providers/auth-provider";
+import { CurrencyProvider } from "@/components/providers/currency-provider";
 import { SmoothScrollProvider } from "@/components/providers/smooth-scroll-provider";
 import { VoyaToaster } from "@/components/ui/voya-toaster";
 
@@ -33,8 +34,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <SmoothScrollProvider>
           <AuthProvider>
-            {children}
-            <VoyaToaster />
+            <CurrencyProvider>
+              {children}
+              <VoyaToaster />
+            </CurrencyProvider>
           </AuthProvider>
         </SmoothScrollProvider>
       </body>

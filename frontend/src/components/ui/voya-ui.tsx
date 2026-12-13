@@ -1,15 +1,14 @@
-﻿import Link from "next/link";
-import { cn } from "@/lib/utils";
+﻿import { cn } from "@/lib/utils";
 
 /** Shared Voya control styles (itineraries, payments) (DESIGN.md: pills, square inputs, no shadows). */
 export const btnPrimary =
-  "inline-flex h-12 items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-6 text-sm font-bold text-white transition-colors duration-300 hover:bg-[var(--ink-hover)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] cursor-pointer";
+  "inline-flex h-12 shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-full bg-[var(--ink)] px-6 text-sm font-bold text-white transition-[transform,color,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[var(--ink-hover)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] cursor-pointer";
 export const btnOutline =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[var(--rule)] bg-white px-5 text-sm font-semibold text-[var(--ink)] transition-colors duration-300 hover:border-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] cursor-pointer";
+  "inline-flex h-11 shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-full border border-[var(--rule)] bg-white px-5 text-sm font-semibold text-[var(--ink)] transition-[transform,color,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[var(--ink)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] cursor-pointer";
 export const btnDanger =
-  "inline-flex h-11 items-center justify-center gap-2 rounded-full border border-[var(--status-alert)] bg-white px-5 text-sm font-semibold text-[var(--status-alert)] transition-colors duration-300 hover:bg-[var(--status-alert-bg)] disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer";
+  "inline-flex h-11 shrink-0 whitespace-nowrap items-center justify-center gap-2 rounded-full border border-[var(--status-alert)] bg-white px-5 text-sm font-semibold text-[var(--status-alert)] transition-[transform,color,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-[var(--status-alert-bg)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100 cursor-pointer";
 export const btnIcon =
-  "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--rule)] bg-white text-[var(--ink)] transition-colors hover:border-[var(--ink)] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer";
+  "inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--rule)] bg-white text-[var(--ink)] transition-[transform,color,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] hover:border-[var(--ink)] active:scale-[0.94] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100 cursor-pointer";
 export const inputClass =
   "block h-12 w-full border border-[var(--rule)] bg-white px-4 text-[15px] font-normal text-[var(--ink)] outline-none transition-colors placeholder:text-[var(--muted)] focus:border-[var(--ink)] disabled:bg-[var(--panel-gray)]";
 export const labelClass = "block text-[13px] font-semibold text-[var(--ink)]";

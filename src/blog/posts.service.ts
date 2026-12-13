@@ -1,12 +1,15 @@
-import { BadRequestException } from '@nestjs/common';
-import { UploadsService } from '../uploads/uploads.service';
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model, PipelineStage, Types } from 'mongoose';
+import { UploadsService } from '../uploads/uploads.service';
+import { Itinerary } from '../itineraries/schemas/itinerary.schema';
+import { UserRole } from '../users/users-role.enum';
 import { CreatePostDto } from './dtos/create-post.dto';
 import { QueryPostsDto } from './dtos/query-post.dto';
 import { UpdatePostDto } from './dtos/update-post.dto';
@@ -30,7 +33,7 @@ export class PostsService {
     @InjectModel(Comment.name) private readonly commentModel: Model<Comment>,
     @InjectModel(Like.name) private readonly likeModel: Model<Like>,
     private readonly uploads: UploadsService,
-
+    @Optional() @InjectModel(Itinerary.name) private readonly itineraryModel?: Model<Itinerary>,
   ) {}
 
     async addImage(id: string, userId: string, file?: Express.Multer.File) {
@@ -75,12 +78,17 @@ export class PostsService {
   // ---------- BLG-01 ----------
   async create(authorId: string, dto: CreatePostDto) {
     const status = dto.status ?? PostStatus.DRAFT;
+    const itineraryId =
+      dto.itineraryId !== undefined
+        ? await this.validateAttachableItinerary(dto.itineraryId, authorId)
+        : null;
     return this.postModel.create({
       title: dto.title,
       body: dto.body,
       tags: dto.tags ?? [],
       status,
       author: new Types.ObjectId(authorId),
+      itineraryId,
       publishedAt: status === PostStatus.PUBLISHED ? new Date() : undefined,
     });
   }
@@ -166,7 +174,7 @@ export class PostsService {
         .sort({ createdAt: -1 })
         .skip((page - 1) * limit)
         .limit(limit)
-        .select('title status createdAt publishedAt likeCount commentCount isHidden')
+        .select('title status createdAt publishedAt likeCount commentCount isHidden itineraryId')
         .lean(),
       this.postModel.countDocuments(filter),
     ]);
@@ -186,43 +194,53 @@ export class PostsService {
     if (!post) throw new NotFoundException('Post not found');
 
     const isOwner = !!viewer && post.author._id.toString() === viewer.id;
-    const isAdmin = viewer?.role === 'admin';
+    const isAdmin = viewer?.role === UserRole.ADMINISTRATOR;
     const isPubliclyVisible = post.status === PostStatus.PUBLISHED && !post.isHidden;
     if (!isPubliclyVisible && !isOwner && !isAdmin) {
       throw new NotFoundException('Post not found');
     }
 
-    const visibleComments = viewer?.role === 'admin'
-  ? {}
-  : {
-      $or: [
-        { isHidden: { $ne: true } },
-        ...(viewer ? [{ author: new Types.ObjectId(viewer.id) }] : []),
-      ],
+    const visibleComments = isAdmin
+      ? {}
+      : {
+          $or: [
+            { isHidden: { $ne: true } },
+            ...(viewer ? [{ author: new Types.ObjectId(viewer.id) }] : []),
+          ],
+        };
+
+    const [comments, myLike, attachedItinerary] = await Promise.all([
+      this.commentModel
+        .find({ post: post._id, ...visibleComments })
+        .select('content author createdAt')
+        .sort({ createdAt: 1, _id: 1 })
+        .populate('author', 'name')
+        .lean(),
+      viewer
+        ? this.likeModel.exists({ post: post._id, user: new Types.ObjectId(viewer.id) })
+        : null,
+      this.loadAttachedItinerary(post.itineraryId, viewer),
+    ]);
+
+    return {
+      ...post,
+      ...(!attachedItinerary && !isOwner && !isAdmin ? { itineraryId: null } : {}),
+      comments,
+      likedByMe: Boolean(myLike),
+      attachedItinerary,
     };
-
-const [comments, myLike] = await Promise.all([
-  this.commentModel
-    .find({ post: post._id, ...visibleComments })
-    .select('content author createdAt')
-    .sort({ createdAt: 1, _id: 1 })
-    .populate('author', 'name')
-    .lean(),
-  viewer
-    ? this.likeModel.exists({ post: post._id, user: viewer.id })
-    : null,
-]);
-
-return { ...post, comments, likedByMe: Boolean(myLike) };
   }
 
-  // ---------- BLG-04 / BLG-08 ----------
+  // ---------- BLG-04 / BLG-08 / BLG-13 ----------
   async update(id: string, userId: string, dto: UpdatePostDto) {
     const post = await this.getOwnedPost(id, userId);
 
     if (dto.title !== undefined) post.title = dto.title;
     if (dto.body !== undefined) post.body = dto.body;
     if (dto.tags !== undefined) post.tags = dto.tags;
+    if (dto.itineraryId !== undefined) {
+      post.itineraryId = await this.validateAttachableItinerary(dto.itineraryId, userId);
+    }
     if (dto.status !== undefined) {
       post.status = dto.status;
       // publishedAt is set only the first time the post is published
@@ -230,6 +248,13 @@ return { ...post, comments, likedByMe: Boolean(myLike) };
         post.publishedAt = new Date();
       }
     }
+    return post.save();
+  }
+
+  // ---------- BLG-13 ----------
+  async attachItinerary(id: string, userId: string, itineraryId: string | null) {
+    const post = await this.getOwnedPost(id, userId);
+    post.itineraryId = await this.validateAttachableItinerary(itineraryId, userId);
     return post.save();
   }
 
@@ -260,6 +285,67 @@ return { ...post, comments, likedByMe: Boolean(myLike) };
   }
 
   // ---------- helpers ----------
+  private async validateAttachableItinerary(
+    itineraryId: string | null,
+    userId: string,
+  ): Promise<Types.ObjectId | null> {
+    if (itineraryId === null) return null;
+    if (!isValidObjectId(itineraryId)) {
+      throw new BadRequestException('Invalid itinerary ID');
+    }
+    if (!this.itineraryModel) {
+      throw new NotFoundException('Itinerary not found');
+    }
+    const it = await this.itineraryModel
+      .findById(itineraryId)
+      .select('_id ownerId visibility isHidden ownerDeactivated')
+      .lean<any>();
+    if (!it) {
+      throw new NotFoundException('Itinerary not found');
+    }
+    const isItineraryOwner = String(it.ownerId) === userId;
+    if ((!isItineraryOwner && it.visibility !== 'public') || it.isHidden || it.ownerDeactivated) {
+      throw new ForbiddenException('You cannot attach this itinerary');
+    }
+    return new Types.ObjectId(itineraryId);
+  }
+
+  private async loadAttachedItinerary(
+    itineraryId: Types.ObjectId | string | null | undefined,
+    viewer?: Viewer,
+  ) {
+    if (!itineraryId || !this.itineraryModel) return null;
+    const it = await this.itineraryModel
+      .findById(itineraryId)
+      .select('_id title country countries startDate days visibility isHidden ownerDeactivated ownerId')
+      .lean<any>();
+    if (!it) return null;
+
+    const canView =
+      (it.visibility === 'public' && !it.isHidden && !it.ownerDeactivated) ||
+      viewer?.id === String(it.ownerId) ||
+      viewer?.role === UserRole.ADMINISTRATOR;
+
+    if (!canView) return null;
+
+    const countries =
+      Array.isArray(it.countries) && it.countries.length > 0
+        ? it.countries
+        : it.country
+          ? [it.country]
+          : [];
+
+    return {
+      _id: it._id,
+      title: it.title,
+      country: it.country,
+      countries,
+      startDate: it.startDate,
+      dayCount: Array.isArray(it.days) ? it.days.length : 0,
+      visibility: it.visibility,
+    };
+  }
+
   private assertValidId(id: string) {
     if (!isValidObjectId(id)) throw new NotFoundException('Post not found');
   }

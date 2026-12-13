@@ -340,6 +340,12 @@ function isUsableLogoUrl(url?: string): url is string {
   }
 }
 
+const localLogoStyles: Record<string, string> = {
+  "/images/airlines/MS.svg": "border-[#CFA052]/30 bg-[#002855]",
+  "/images/airlines/EK.svg": "border-white/20 bg-[#D71921]",
+  "/images/airlines/LH.svg": "border-[#FFAF00]/25 bg-[#05164D]",
+};
+
 function ImageCandidateChain({
   sources,
   alt,
@@ -361,7 +367,8 @@ function ImageCandidateChain({
   return (
     <div
       className={cn(
-        "relative flex items-center justify-center rounded-none rounded-br-[10px] overflow-hidden border border-black/10 select-none bg-white p-1.5",
+        "relative flex items-center justify-center rounded-none rounded-br-[10px] overflow-hidden border select-none",
+        localLogoStyles[activeSrc] ?? "border-black/10 bg-white p-1.5",
         className
       )}
       title={alt}

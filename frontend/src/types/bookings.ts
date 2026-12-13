@@ -1,6 +1,9 @@
 export interface CreateHotelBookingInput {
     hotelId: string;
     roomId: string;
+    adults?: number;
+    children?: number;
+    childAges?: number[];
     checkInDate: string;
     checkOutDate: string;
   }
@@ -35,6 +38,13 @@ export interface CreateHotelBookingInput {
         };
     checkInDate: string;
     checkOutDate: string;
+    review?: import("./reviews").HotelReview | null;
+    bookingReference?: string;
+    totalPrice?: number;
+    guests?: number;
+    currency?: string;
+    rooms?: { roomNumber: string; adults: number; children: number }[];
+    cancellationPolicy?: { hoursBefore: number; refundPercent: number }[];
     status: string;
     createdAt?: string;
     updatedAt?: string;

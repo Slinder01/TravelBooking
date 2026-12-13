@@ -1,8 +1,11 @@
 "use client";
 
+import { m } from "motion/react";
 import { LuggageIcon, CheckIcon } from "@/components/ui/icons";
+import { TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import { CabinClass, CabinInventory } from "@/types/flights";
-import { cn, formatCurrency } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { useCurrency } from "@/components/providers/currency-provider";
 
 interface CabinTierCardProps {
   cabin: CabinInventory;
@@ -247,6 +250,7 @@ export function CabinTierCard({
   isSelected,
   onSelect,
 }: CabinTierCardProps) {
+  const { formatPrice } = useCurrency();
   const isSoldOut = cabin.availableSeats <= 0;
   const isLowStock = cabin.availableSeats > 0 && cabin.availableSeats <= 3;
 
@@ -257,7 +261,8 @@ export function CabinTierCard({
       onClick={onSelect}
       aria-pressed={isSelected}
       className={cn(
-        "p-3.5 sm:p-4 border text-left transition-colors duration-200 flex flex-col justify-between cursor-pointer min-h-[116px] tabular-nums",
+        "p-3.5 sm:p-4 border text-left flex flex-col justify-between cursor-pointer min-h-[116px] tabular-nums",
+        TACTILE_BUTTON,
         isSelected
           ? "bg-[var(--ink)] border-[var(--ink)] text-white rounded-none rounded-br-[22px]"
           : "bg-white border-[var(--rule)] text-[var(--ink)] hover:border-[var(--ink)] rounded-none",
@@ -272,9 +277,14 @@ export function CabinTierCard({
         />
 
         {isSelected && (
-          <span className="w-5 h-5 rounded-full bg-white text-[var(--ink)] flex items-center justify-center flex-shrink-0">
+          <m.span
+            initial={{ scale: 0.65, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: "spring", stiffness: 520, damping: 20 }}
+            className="w-5 h-5 rounded-full bg-white text-[var(--ink)] flex items-center justify-center flex-shrink-0"
+          >
             <CheckIcon className="w-3 h-3" />
-          </span>
+          </m.span>
         )}
       </div>
 
@@ -307,7 +317,7 @@ export function CabinTierCard({
         )}
       >
         <span className="text-[16px] sm:text-[18px] font-bold leading-none">
-          {formatCurrency(cabin.price)}
+          {formatPrice(cabin.price)}
         </span>
 
         {isLowStock && (

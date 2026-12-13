@@ -13,8 +13,27 @@ export class BaggagePolicy {
 
   @Prop({ type: Number, default: 20 })
   excessBagFeePerKg: number;
+
+  @Prop({ type: Number, default: null })
+  extraBagPrice?: number | null;
+
+  @Prop({ type: Number, default: 2 })
+  maxExtraBagsPerPassenger?: number;
 }
 export const BaggagePolicySchema = SchemaFactory.createForClass(BaggagePolicy);
+
+@Schema({ _id: false })
+export class CancellationTier {
+  @Prop({ type: Number, required: true, min: 0 })
+  hoursBefore: number;
+
+  @Prop({ type: Number, min: 0 })
+  daysBefore?: number;
+
+  @Prop({ type: Number, required: true, min: 0, max: 100 })
+  refundPercentage: number;
+}
+export const CancellationTierSchema = SchemaFactory.createForClass(CancellationTier);
 
 @Schema({ _id: false })
 export class CancellationPolicy {
@@ -23,6 +42,9 @@ export class CancellationPolicy {
 
   @Prop({ type: Number, default: 80 })
   refundPercentage: number;
+
+  @Prop({ type: [CancellationTierSchema], default: [] })
+  tiers?: CancellationTier[];
 }
 export const CancellationPolicySchema = SchemaFactory.createForClass(CancellationPolicy);
 

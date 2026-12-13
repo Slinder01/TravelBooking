@@ -16,6 +16,9 @@ import { AirlinesModule } from './airlines/airlines.module';
 import { AirportsModule } from './airports/airports.module';
 import { FlightsModule } from './flights/flights.module';
 import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
+import { NotificationsModule } from './notifications/notifications.module';
+import { MailModule } from './mail/mail.module';
+import { FavouritesModule } from './favourites/favourites.module';
 
 @Module({
   imports: [
@@ -28,6 +31,8 @@ import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
     AirportsModule,
     FlightsModule,
     FlightBookingsModule,
+    MailModule,
+    NotificationsModule,
     ConfigModule.forRoot({
       isGlobal: true,
     }),
@@ -46,6 +51,7 @@ import { FlightBookingsModule } from './flight-bookings/flight-bookings.module';
     HotelModule,
     BookingModule,
     ReviewModule,
+    FavouritesModule,
   ],
 })
 export class AppModule {}

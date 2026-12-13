@@ -28,7 +28,8 @@ export function EditorialCheckbox({
   className,
 }: EditorialCheckboxProps) {
   const autoId = useId();
-  const labelId = `${id || autoId}-label`;
+  const controlId = id || autoId;
+  const labelId = `${controlId}-label`;
 
   const toggle = () => {
     if (!disabled) onChange(!checked);
@@ -43,7 +44,7 @@ export function EditorialCheckbox({
       )}
     >
       <m.button
-        id={id || autoId}
+        id={controlId}
         type="button"
         role="checkbox"
         aria-checked={checked}
@@ -86,13 +87,16 @@ export function EditorialCheckbox({
         </AnimatePresence>
       </m.button>
 
-      <span
+      <label
         id={labelId}
-        onClick={toggle}
-        className="text-xs leading-[1.45] text-[var(--ink)]"
+        htmlFor={controlId}
+        className={cn(
+          "text-xs leading-[1.45] text-[var(--ink)]",
+          disabled ? "cursor-not-allowed" : "cursor-pointer"
+        )}
       >
         {children}
-      </span>
+      </label>
     </div>
   );
 }

@@ -26,6 +26,8 @@ export async function fetchCurrentUser(): Promise<SessionUser | null> {
       phone: data.phone,
       preferredCurrency: data.preferredCurrency,
       mustChangePassword: data.mustChangePassword,
+      emailVerified:
+        typeof data.emailVerified === "boolean" ? data.emailVerified : undefined,
       airlineId: data.airlineId,
       hotelId: data.hotelId,
     };

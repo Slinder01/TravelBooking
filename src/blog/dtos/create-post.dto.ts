@@ -1,13 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { 
+import {
   ArrayMaxSize,
   IsArray,
   IsEnum,
+  IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
   MaxLength,
+  ValidateIf,
 } from 'class-validator';
 import { PostStatus } from '../schemas/post.schema';
 
@@ -55,4 +57,14 @@ export class CreatePostDto {
   @IsOptional()
   @IsEnum(PostStatus, { message: 'Status must be draft or published' })
   status?: PostStatus;
+
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Optional itinerary ID to attach to this post (null to detach)',
+  })
+  @IsOptional()
+  @ValidateIf((_, v) => v !== null)
+  @IsMongoId({ message: 'itineraryId must be a valid MongoDB ObjectId' })
+  itineraryId?: string | null;
 }

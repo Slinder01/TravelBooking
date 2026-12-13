@@ -6,8 +6,10 @@ import { usePathname } from "next/navigation";
 import { VoyaWordmark } from "@/components/ui/voya-logo";
 import { MenuIcon } from "@/components/ui/icons";
 import { NavigationDrawer } from "@/components/navigation/navigation-drawer";
+import { NotificationsPopover } from "@/components/navigation/notifications-popover";
 import { FlightsReturnLink } from "@/components/flights/flights-back-link";
 import { useAuth } from "@/components/providers/auth-provider";
+import { TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import { cn } from "@/lib/utils";
 
 
@@ -39,7 +41,7 @@ export function SiteHeader() {
             <FlightsReturnLink
               className={cn(
                 "transition-colors underline-offset-4",
-                pathname === "/flights"
+                pathname.startsWith("/flights")
                   ? "text-[var(--ink)] font-semibold underline"
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
               )}
@@ -88,7 +90,10 @@ export function SiteHeader() {
               <button
                 type="button"
                 onClick={() => setIsMenuOpen(true)}
-                className="hidden sm:inline-flex h-11 px-5 rounded-full border border-[var(--rule)] bg-white text-[var(--ink)] text-sm font-medium hover:border-[var(--ink)] transition-colors items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                className={cn(
+                  "hidden sm:inline-flex h-11 px-5 rounded-full border border-[var(--rule)] bg-white text-[var(--ink)] text-sm font-medium hover:border-[var(--ink)] items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]",
+                  TACTILE_BUTTON
+                )}
               >
                 <span>{user.name}</span>
               </button>
@@ -96,17 +101,24 @@ export function SiteHeader() {
               <button
                 type="button"
                 onClick={() => setIsMenuOpen(true)}
-                className="hidden sm:inline-flex h-11 px-5 rounded-full border border-[var(--rule)] bg-white text-[var(--ink)] text-sm font-medium hover:border-[var(--ink)] transition-colors items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                className={cn(
+                  "hidden sm:inline-flex h-11 px-5 rounded-full border border-[var(--rule)] bg-white text-[var(--ink)] text-sm font-medium hover:border-[var(--ink)] items-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]",
+                  TACTILE_BUTTON
+                )}
               >
                 Sign In
               </button>
             )}
+            <NotificationsPopover size="md" />
             <button
               type="button"
               onClick={() => setIsMenuOpen(true)}
               aria-label="Open navigation menu"
               aria-expanded={isMenuOpen}
-              className="w-11 h-11 rounded-full bg-[var(--ink)] text-white hover:bg-[var(--midnight)] transition-colors flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]"
+                className={cn(
+                  "w-11 h-11 rounded-full bg-[var(--ink)] text-white hover:bg-[var(--midnight)] flex items-center justify-center cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)]",
+                  TACTILE_BUTTON
+                )}
             >
               <MenuIcon className="w-5 h-5" />
             </button>

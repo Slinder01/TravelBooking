@@ -7,7 +7,6 @@ import {
   Flight,
   FlightDetail,
 } from "@/types/flights";
-import { OFFICIAL_AIRPORTS } from "@/lib/airports-data";
 import { getDefaultFlightDates } from "@/lib/flight-search-persistence";
 
 export const CABIN_LABELS: Record<CabinClass, string> = {
@@ -159,10 +158,13 @@ export interface RawFlightDetailAirline {
     cabinBagAllowanceKg?: number;
     checkedBagAllowanceKg?: number;
     excessBagFeePerKg?: number;
+    extraBagPrice?: number | null;
+    maxExtraBagsPerPassenger?: number;
   };
   cancellationPolicy?: {
     freeCancellationHours?: number;
     refundPercentage?: number;
+    tiers?: Array<{ hoursBefore: number; refundPercentage: number }>;
   };
 }
 
@@ -240,11 +242,14 @@ export function mapBackendFlightDetail(raw: RawFlightDetail): FlightDetail {
     cabinBagAllowanceKg: rawAirline?.baggagePolicy?.cabinBagAllowanceKg ?? 7,
     checkedBagAllowanceKg: rawAirline?.baggagePolicy?.checkedBagAllowanceKg ?? 23,
     excessBagFeePerKg: rawAirline?.baggagePolicy?.excessBagFeePerKg ?? 20,
+    extraBagPrice: rawAirline?.baggagePolicy?.extraBagPrice ?? null,
+    maxExtraBagsPerPassenger: rawAirline?.baggagePolicy?.maxExtraBagsPerPassenger ?? 2,
   };
 
   const cancellationPolicy: CancellationPolicy = {
     freeCancellationHours: rawAirline?.cancellationPolicy?.freeCancellationHours ?? 24,
     refundPercentage: rawAirline?.cancellationPolicy?.refundPercentage ?? 80,
+    tiers: rawAirline?.cancellationPolicy?.tiers ?? [],
   };
 
   const departureIata = raw.departureAirportIata || "CAI";
@@ -291,280 +296,5 @@ export function mapBackendFlightDetail(raw: RawFlightDetail): FlightDetail {
     },
     baggagePolicy,
     cancellationPolicy,
-  };
-}
-
-export function getFallbackFlights(
-  origin: string,
-  destination: string,
-  departureDate: string,
-  isReturn: boolean = false
-): Flight[] {
-  const orig = isReturn ? destination : origin;
-  const dest = isReturn ? origin : destination;
-  const date = departureDate || getDefaultFlightDates().departureDate;
-
-  return [
-    {
-      _id: `fallback-${isReturn ? "ret" : "out"}-1`,
-      flightNumber: isReturn ? "MS 986" : "MS 985",
-      airlineId: "airline-egyptair",
-      airlineName: "EgyptAir",
-      airlineIata: "MS",
-      departureAirportIata: orig,
-      arrivalAirportIata: dest,
-      departureDateLocal: date,
-      departureTimeLocal: isReturn ? "14:30" : "08:30",
-      arrivalTimeLocal: isReturn ? "17:10" : "13:10",
-      durationMinutes: 160,
-      status: "Scheduled",
-      cheapestPrice: 280,
-      cheapestCabin: "ECONOMY",
-      cabins: [
-        {
-          cabinClass: "ECONOMY",
-          seatCount: 180,
-          bookedSeats: 45,
-          heldSeats: 2,
-          availableSeats: 133,
-          price: 280,
-          baggageAllowanceKg: 23,
-        },
-        {
-          cabinClass: "PREMIUM_ECONOMY",
-          seatCount: 30,
-          bookedSeats: 12,
-          heldSeats: 1,
-          availableSeats: 17,
-          price: 450,
-          baggageAllowanceKg: 23,
-        },
-        {
-          cabinClass: "BUSINESS",
-          seatCount: 24,
-          bookedSeats: 18,
-          heldSeats: 3,
-          availableSeats: 3,
-          price: 820,
-          baggageAllowanceKg: 32,
-        },
-        {
-          cabinClass: "FIRST",
-          seatCount: 8,
-          bookedSeats: 6,
-          heldSeats: 0,
-          availableSeats: 2,
-          price: 1650,
-          baggageAllowanceKg: 32,
-        },
-      ],
-    },
-    {
-      _id: `fallback-${isReturn ? "ret" : "out"}-2`,
-      flightNumber: isReturn ? "EK 927" : "EK 928",
-      airlineId: "airline-emirates",
-      airlineName: "Emirates",
-      airlineIata: "EK",
-      departureAirportIata: orig,
-      arrivalAirportIata: dest,
-      departureDateLocal: date,
-      departureTimeLocal: isReturn ? "08:15" : "12:05",
-      arrivalTimeLocal: isReturn ? "10:55" : "16:40",
-      durationMinutes: 155,
-      status: "Scheduled",
-      cheapestPrice: 310,
-      cheapestCabin: "ECONOMY",
-      cabins: [
-        {
-          cabinClass: "ECONOMY",
-          seatCount: 240,
-          bookedSeats: 90,
-          heldSeats: 4,
-          availableSeats: 146,
-          price: 310,
-          baggageAllowanceKg: 25,
-        },
-        {
-          cabinClass: "PREMIUM_ECONOMY",
-          seatCount: 40,
-          bookedSeats: 22,
-          heldSeats: 2,
-          availableSeats: 16,
-          price: 520,
-          baggageAllowanceKg: 30,
-        },
-        {
-          cabinClass: "BUSINESS",
-          seatCount: 36,
-          bookedSeats: 28,
-          heldSeats: 2,
-          availableSeats: 6,
-          price: 1150,
-          baggageAllowanceKg: 40,
-        },
-        {
-          cabinClass: "FIRST",
-          seatCount: 12,
-          bookedSeats: 8,
-          heldSeats: 1,
-          availableSeats: 3,
-          price: 2400,
-          baggageAllowanceKg: 50,
-        },
-      ],
-    },
-    {
-      _id: `fallback-${isReturn ? "ret" : "out"}-3`,
-      flightNumber: isReturn ? "SV 303" : "SV 302",
-      airlineId: "airline-saudia",
-      airlineName: "Saudia",
-      airlineIata: "SV",
-      departureAirportIata: orig,
-      arrivalAirportIata: dest,
-      departureDateLocal: date,
-      departureTimeLocal: isReturn ? "19:00" : "16:15",
-      arrivalTimeLocal: isReturn ? "21:40" : "21:00",
-      durationMinutes: 165,
-      status: "Scheduled",
-      cheapestPrice: 260,
-      cheapestCabin: "ECONOMY",
-      cabins: [
-        {
-          cabinClass: "ECONOMY",
-          seatCount: 200,
-          bookedSeats: 80,
-          heldSeats: 0,
-          availableSeats: 120,
-          price: 260,
-          baggageAllowanceKg: 23,
-        },
-        {
-          cabinClass: "PREMIUM_ECONOMY",
-          seatCount: 32,
-          bookedSeats: 14,
-          heldSeats: 1,
-          availableSeats: 17,
-          price: 420,
-          baggageAllowanceKg: 25,
-        },
-        {
-          cabinClass: "BUSINESS",
-          seatCount: 28,
-          bookedSeats: 20,
-          heldSeats: 2,
-          availableSeats: 6,
-          price: 790,
-          baggageAllowanceKg: 32,
-        },
-        {
-          cabinClass: "FIRST",
-          seatCount: 8,
-          bookedSeats: 6,
-          heldSeats: 0,
-          availableSeats: 2,
-          price: 1500,
-          baggageAllowanceKg: 32,
-        },
-      ],
-    },
-    {
-      _id: `fallback-${isReturn ? "ret" : "out"}-4`,
-      flightNumber: isReturn ? "FZ 141" : "FZ 142",
-      airlineId: "airline-flydubai",
-      airlineName: "Flydubai",
-      airlineIata: "FZ",
-      departureAirportIata: orig,
-      arrivalAirportIata: dest,
-      departureDateLocal: date,
-      departureTimeLocal: isReturn ? "23:10" : "21:40",
-      arrivalTimeLocal: isReturn ? "01:50" : "02:15",
-      durationMinutes: 155,
-      status: "Scheduled",
-      cheapestPrice: 210,
-      cheapestCabin: "ECONOMY",
-      cabins: [
-        {
-          cabinClass: "ECONOMY",
-          seatCount: 160,
-          bookedSeats: 70,
-          heldSeats: 2,
-          availableSeats: 88,
-          price: 210,
-          baggageAllowanceKg: 20,
-        },
-        {
-          cabinClass: "PREMIUM_ECONOMY",
-          seatCount: 20,
-          bookedSeats: 10,
-          heldSeats: 0,
-          availableSeats: 10,
-          price: 340,
-          baggageAllowanceKg: 25,
-        },
-        {
-          cabinClass: "BUSINESS",
-          seatCount: 16,
-          bookedSeats: 10,
-          heldSeats: 1,
-          availableSeats: 5,
-          price: 650,
-          baggageAllowanceKg: 30,
-        },
-      ],
-    },
-  ];
-}
-
-export function getFallbackFlightDetail(id: string): FlightDetail | null {
-  const isReturn = id.includes("-ret-");
-  const orig = isReturn ? "DXB" : "CAI";
-  const dest = isReturn ? "CAI" : "DXB";
-  const fallbackList = getFallbackFlights(orig, dest, getDefaultFlightDates().departureDate, isReturn);
-  const matched = fallbackList.find((f) => f._id === id) || fallbackList[0];
-  if (!matched) return null;
-
-  const depAirport = OFFICIAL_AIRPORTS.find((a) => a.iataCode === matched.departureAirportIata);
-  const arrAirport = OFFICIAL_AIRPORTS.find((a) => a.iataCode === matched.arrivalAirportIata);
-
-  return {
-    _id: id,
-    flightNumber: matched.flightNumber,
-    airlineId: matched.airlineId,
-    airlineName: matched.airlineName,
-    airlineIata: matched.airlineIata,
-    airlineLogoUrl: matched.airlineLogoUrl,
-    departureAirportIata: matched.departureAirportIata,
-    arrivalAirportIata: matched.arrivalAirportIata,
-    departureDateLocal: matched.departureDateLocal,
-    departureTimeLocal: matched.departureTimeLocal,
-    arrivalTimeLocal: matched.arrivalTimeLocal,
-    departureTimeUtc: `${matched.departureDateLocal}T${matched.departureTimeLocal}:00.000Z`,
-    arrivalTimeUtc: `${matched.departureDateLocal}T${matched.arrivalTimeLocal}:00.000Z`,
-    durationMinutes: matched.durationMinutes,
-    status: "Scheduled",
-    cabins: matched.cabins || [],
-    cheapestPrice: matched.cheapestPrice,
-    cheapestCabin: matched.cheapestCabin,
-    departureAirport: {
-      name: depAirport?.name || matched.departureAirportIata,
-      city: depAirport?.city || matched.departureAirportIata,
-      country: depAirport?.country || "",
-      timezone: depAirport?.timezone || "UTC",
-    },
-    arrivalAirport: {
-      name: arrAirport?.name || matched.arrivalAirportIata,
-      city: arrAirport?.city || matched.arrivalAirportIata,
-      country: arrAirport?.country || "",
-      timezone: arrAirport?.timezone || "UTC",
-    },
-    baggagePolicy: {
-      cabinBagAllowanceKg: 8,
-      checkedBagAllowanceKg: 23,
-      excessBagFeePerKg: 20,
-    },
-    cancellationPolicy: {
-      freeCancellationHours: 24,
-      refundPercentage: 80,
-    },
   };
 }

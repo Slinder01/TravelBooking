@@ -72,11 +72,16 @@ export function FlightFilterDrawer({
     filters.maxPrice !== null
       ? Math.min(Math.max(filters.maxPrice, priceBounds.min), priceBounds.max)
       : priceBounds.max;
+  const activeMinPrice =
+    filters.minPrice !== null
+      ? Math.min(Math.max(filters.minPrice, priceBounds.min), activeMaxPrice)
+      : priceBounds.min;
 
   const hasActiveFilters =
     filters.directOnly ||
     filters.selectedAirlines.length > 0 ||
     filters.selectedCabins.length > 0 ||
+    activeMinPrice > priceBounds.min ||
     activeMaxPrice < priceBounds.max ||
     filters.timeOfDay.length > 0;
 

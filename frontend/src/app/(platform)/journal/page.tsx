@@ -1,177 +1,141 @@
-import { Suspense } from "react";
-import Image from "next/image";
 import Link from "next/link";
-
-type Post = {
-  _id: string;
-  title: string;
-  excerpt: string;
-  tags: string[];
-  publishedAt?: string;
-  coverImage?: string;
-  likeCount: number;
-  commentCount: number;
-  author: { _id: string; name: string } | null;
-};
-
-type Results = {
-  data: Post[];
-  total: number;
-  totalPages: number;
-};
+import { ArrowUpRightIcon } from "@/components/ui/icons";
+import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
+import {
+  JournalEmptyState,
+  JournalFilterSummary,
+  JournalLeadFeature,
+  JournalPagination,
+  JournalSearchBar,
+  JournalSkeleton,
+  JournalStoryCard,
+  type JournalResultsData,
+} from "./JournalGridSections";
 
 type PageProps = {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
-const pill =
-  "inline-flex h-12 items-center justify-center rounded-full px-7 font-semibold";
-
-function journalUrl(q: string, tag: string, page = 1) {
-  const params = new URLSearchParams();
-  if (q) params.set("q", q);
-  if (tag) params.set("tag", tag);
-  if (page > 1) params.set("page", String(page));
-  const query = params.toString();
-  return query ? `/journal?${query}` : "/journal";
-}
-
-async function JournalResults({ searchParams }: PageProps) {
-  const params = await searchParams;
+function parseJournalParams(params: Record<string, string | string[] | undefined>) {
   const q = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const tag = typeof params.tag === "string" ? params.tag.trim().slice(0, 30) : "";
   const requestedPage = Number(params.page);
-  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
-    ? requestedPage
-    : 1;
+  const page =
+    Number.isSafeInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
+  return { q, tag, page };
+}
 
+async function fetchJournalPosts(
+  q: string,
+  tag: string,
+  page: number
+): Promise<JournalResultsData | null> {
   const query = new URLSearchParams({ page: String(page), limit: "10" });
   if (q) query.set("q", q);
   if (tag) query.set("tag", tag);
 
-  let results: Results;
   try {
     const backend = process.env.BACKEND_URL || "http://localhost:3001";
     const response = await fetch(`${backend}/api/posts?${query}`, {
       cache: "no-store",
     });
-    if (!response.ok) throw new Error();
-    results = await response.json();
+    if (!response.ok) return null;
+    return response.json();
   } catch {
-    return <p role="alert">Unable to load stories. Refresh the page to try again.</p>;
+    return null;
+  }
+}
+
+async function JournalResults({ searchParams }: PageProps) {
+  const { q, tag, page } = parseJournalParams(await searchParams);
+  const results = await fetchJournalPosts(q, tag, page);
+
+  if (!results) {
+    return (
+      <div
+        role="alert"
+        className="border border-[var(--status-alert)] bg-[var(--status-alert-bg)] px-5 py-4 text-sm text-[var(--status-alert)]"
+      >
+        Unable to load stories right now. Refresh the page to try again.
+      </div>
+    );
   }
 
+  const showLeadFeature = page === 1 && !q && !tag && results.data.length > 0;
+  const leadPost = showLeadFeature ? results.data[0] : null;
+  const gridPosts = showLeadFeature ? results.data.slice(1) : results.data;
+
   return (
-    <>
-      <form action="/journal" method="get" className="mb-5 flex flex-wrap items-end gap-3">
-        <label className="flex min-w-0 flex-1 flex-col gap-2 font-semibold">
-          Search stories
-          <input
-            name="q"
-            defaultValue={q}
-            maxLength={100}
-            placeholder="Title, tag or author"
-            className="h-12 min-w-0 rounded-br-[25px] border border-[var(--rule)] px-4 font-normal"
-          />
-        </label>
-        {tag && <input type="hidden" name="tag" value={tag} />}
-        <button className={`${pill} bg-[var(--ink)] text-white`}>Search</button>
-      </form>
+    <div className="space-y-8">
+      <JournalSearchBar q={q} tag={tag} />
+      <JournalFilterSummary total={results.total} q={q} tag={tag} />
 
-      <div className="mb-8 flex flex-wrap items-center gap-4 text-sm">
-        <span>{results.total} {results.total === 1 ? "story" : "stories"}</span>
-        {tag && (
-          <Link href={journalUrl(q, "")} className="rounded-full bg-[var(--panel-gray)] px-3 py-1">
-            #{tag} ×
-          </Link>
-        )}
-        {(q || tag) && <Link href="/journal" className="underline">Clear filters</Link>}
-      </div>
+      {results.data.length === 0 ? (
+        <JournalEmptyState q={q} tag={tag} page={page} />
+      ) : (
+        <>
+          {leadPost && <JournalLeadFeature post={leadPost} q={q} />}
 
-      {results.data.length === 0 && (
-        <div className="rounded-br-[25px] border border-[var(--rule)] p-10">
-          <h2 className="text-2xl font-bold">
-            {q || tag ? "No results." : page > 1 ? "No stories on this page." : "No stories yet."}
-          </h2>
-          {page > 1 && (
-            <Link href={journalUrl(q, tag)} className="mt-4 inline-block underline">
-              Back to page 1
-            </Link>
-          )}
-        </div>
-      )}
-
-      <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3">
-        {results.data.map((post) => (
-          <article key={post._id} className="min-w-0 border-t border-[var(--ink)] py-6">
-            {post.coverImage && (
-              <Link href={`/journal/${post._id}`} className="relative mb-5 block aspect-[4/3] overflow-hidden rounded-br-[25px]">
-                <Image src={post.coverImage} alt={post.title} fill unoptimized className="object-cover" />
-              </Link>
-            )}
-
-            <div className="mb-4 flex flex-wrap gap-2">
-              {post.tags.map((item) => (
-                <Link key={item} href={journalUrl(q, item)}
-                  className="rounded-full bg-[var(--panel-gray)] px-3 py-1 text-xs hover:underline">
-                  #{item}
-                </Link>
+          {gridPosts.length > 0 && (
+            <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+              {gridPosts.map((post) => (
+                <JournalStoryCard key={post._id} post={post} q={q} />
               ))}
             </div>
-
-            <h2 className="break-words text-2xl font-bold">
-              <Link href={`/journal/${post._id}`} className="hover:underline">{post.title}</Link>
-            </h2>
-
-            <p className="mt-3 text-sm">
-              By {post.author ? (
-                <Link href={`/journal/authors/${post.author._id}`} className="underline">
-                  {post.author.name}
-                </Link>
-              ) : "Traveler"}
-              {post.publishedAt && (
-                <time dateTime={post.publishedAt}>
-                  {" · "}
-                  {new Date(post.publishedAt).toLocaleDateString("en-GB", {
-                    dateStyle: "long", timeZone: "UTC",
-                  })}
-                </time>
-              )}
-            </p>
-
-            <p className="mt-4 line-clamp-3 break-words">{post.excerpt}</p>
-            <p className="mt-5 text-sm">{post.likeCount} likes · {post.commentCount} comments</p>
-          </article>
-        ))}
-      </div>
-
-      {results.totalPages > 1 && page <= results.totalPages && (
-        <nav aria-label="Journal pages" className="mt-10 flex justify-center gap-5">
-          {page > 1 && <Link href={journalUrl(q, tag, page - 1)}>← Previous</Link>}
-          <span>Page {page} of {results.totalPages}</span>
-          {page < results.totalPages && <Link href={journalUrl(q, tag, page + 1)}>Next →</Link>}
-        </nav>
+          )}
+        </>
       )}
-    </>
+
+      <JournalPagination
+        page={page}
+        totalPages={results.totalPages}
+        q={q}
+        tag={tag}
+      />
+    </div>
   );
 }
 
 export default function JournalPage({ searchParams }: PageProps) {
   return (
-    <main className="mx-auto w-full max-w-[1440px] px-6 py-16 sm:px-12 lg:px-[60px]">
-      <h1 className="text-5xl font-bold leading-none tracking-tight md:text-[64px]">
-        Travel Journal
-      </h1>
-      <p className="mt-5 text-lg text-[var(--muted)]">
-        Discover stories, destinations and experiences from fellow travelers.
-      </p>
-      <div className="mb-12 mt-8 flex flex-wrap gap-4">
-        <a href="/journal/new" className={`${pill} bg-[var(--ink)] text-white`}>Write a Story ↗</a>
-        <Link href="/journal/my-posts" className={`${pill} border border-[var(--rule)]`}>My Posts</Link>
-      </div>
-      <Suspense fallback={<p>Loading stories…</p>}>
-        <JournalResults searchParams={searchParams} />
-      </Suspense>
-    </main>
+    <PageTransition>
+      <main className="mx-auto w-full max-w-[1440px] flex-1 bg-white px-4 py-12 sm:px-12 lg:px-[60px] sm:py-16 space-y-10">
+        <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 border-b border-[var(--ink)] pb-8">
+          <div className="space-y-2.5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[var(--muted)]">
+              Community Dispatches
+            </p>
+            <h1 className="text-4xl sm:text-6xl font-bold leading-none tracking-[-0.025em] text-[var(--ink)]">
+              Travel Journal
+            </h1>
+            <p className="text-base sm:text-lg text-[var(--muted)] max-w-xl">
+              Field notes, city guides, and route stories shared by fellow Voya travelers.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/journal/my-posts"
+              transitionTypes={["nav-forward"]}
+              className="h-11 px-6 rounded-full border border-[var(--rule)] hover:border-[var(--ink)] text-sm font-semibold text-[var(--ink)] inline-flex items-center transition-[transform,border-color,color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97]"
+            >
+              My Posts
+            </Link>
+            <Link
+              href="/journal/new"
+              transitionTypes={["nav-forward"]}
+              className="h-11 px-6 rounded-full bg-[var(--ink)] hover:bg-[#303131] text-white text-sm font-bold inline-flex items-center gap-2 transition-[transform,background-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] group"
+            >
+              <span>Write a Story</span>
+              <ArrowUpRightIcon className="w-4 h-4 text-white transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+            </Link>
+          </div>
+        </header>
+
+        <SuspenseReveal fallback={<JournalSkeleton />}>
+          <JournalResults searchParams={searchParams} />
+        </SuspenseReveal>
+      </main>
+    </PageTransition>
   );
 }

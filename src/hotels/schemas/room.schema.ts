@@ -1,5 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { HydratedDocument, Schema as MongooseSchema } from 'mongoose';
+import { HydratedDocument, Types, Schema as MongooseSchema } from 'mongoose';
 
 export type RoomDocument = HydratedDocument<Room>;
 
@@ -14,11 +14,14 @@ export class Room {
   @Prop({ required: true, min: 0 })
   pricePerNight: number;
 
+  @Prop({ min: 1 }) beds: number;
+  @Prop({ min: 1 }) maxOccupancy: number;
+
   @Prop({ default: true })
   isAvailable: boolean;
 
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Hotel', required: true })
-  hotelId: MongooseSchema.Types.ObjectId;
+  hotelId: Types.ObjectId;
 }
 
 export const RoomSchema = SchemaFactory.createForClass(Room);

@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
+import { InjectConnection } from '@nestjs/mongoose';
+import type { Connection } from 'mongoose';
+import { BadRequestException, Injectable, Logger, Optional, ServiceUnavailableException } from '@nestjs/common';
 import { existsSync, readFileSync } from 'fs';
 import { isAbsolute, join } from 'path';
 
-interface CacheEntry { rates: Record<string, number>; fetchedAt: number }
+interface CacheEntry { rates: Record<string, number>; fetchedAt: number; rateDate: string }
 
 /** Where the official reference dataset may live. COUNTRIES_CSV_PATH overrides these. */
 const COUNTRIES_CSV_CANDIDATES = [
@@ -55,7 +57,10 @@ export function parseCurrencyCodes(csv: string): Set<string> {
 export class FxService {
   private readonly logger = new Logger(FxService.name);
   private cache = new Map<string, CacheEntry>();
-  private TTL = 60 * 60 * 1000;   // 1 hour
+  constructor(@Optional() @InjectConnection() private readonly connection?: Connection) {}
+  private loading?: Promise<Record<string, number>>;
+
+  rateDate() { return this.cache.get('USD')?.rateDate ?? null; }
   private supported: Set<string> | null | undefined;   // undefined = not loaded yet, null = no CSV found
 
   /** Currency codes from Countries.csv, or null when the file is not available. */
@@ -87,8 +92,20 @@ export class FxService {
   }
 
   private async getRates(base: string): Promise<Record<string, number>> {
-    const hit = this.cache.get(base);
-    if (hit && Date.now() - hit.fetchedAt < this.TTL) return hit.rates;
+    if (this.loading) return this.loading;
+    this.loading = this.loadRates(base);
+    try { return await this.loading; } finally { this.loading = undefined; }
+  }
+
+  private async loadRates(base: string) {
+    const collection = this.connection?.db?.collection<CacheEntry & { _id: string }>('fxrates');
+    const hit = this.cache.get(base) ?? await collection?.findOne({ _id: base });
+    if (hit) {
+      this.cache.set(base, hit);
+      if (new Date(hit.fetchedAt).toISOString().slice(0, 10) === new Date().toISOString().slice(0, 10)) {
+        return hit.rates;
+      }
+    }
     try {
       const key = process.env.FXRATES_API_KEY;
       const url = `https://api.fxratesapi.com/latest?base=${encodeURIComponent(base)}${key ? `&api_key=${encodeURIComponent(key)}` : ''}`;
@@ -96,8 +113,13 @@ export class FxService {
       if (!res.ok) throw new Error(`FX API status ${res.status}`);
       const data: any = await res.json();
       if (!data?.success || !data.rates) throw new Error('Bad FX payload');
-      this.cache.set(base, { rates: data.rates, fetchedAt: Date.now() });
-      return data.rates;
+      const entry: CacheEntry = {
+        rates: { ...data.rates, [base]: 1 }, fetchedAt: Date.now(),
+        rateDate: new Date(data.date ?? Date.now()).toISOString().slice(0, 10),
+      };
+      await collection?.updateOne({ _id: base }, { $set: entry }, { upsert: true });
+      this.cache.set(base, entry);
+      return entry.rates;
     } catch {
       if (hit) return hit.rates;                       // stale cache beats failing
       throw new ServiceUnavailableException('Exchange rates are currently unavailable');
@@ -164,8 +186,8 @@ export class FxService {
     if (from === to) return amount;
     await this.assertSupported(from);
     await this.assertSupported(to);
-    const rates = await this.getRates(from);
-    const rate = rates[to];
+    const rates = await this.getRates('USD');
+    const rate = rates[to] / rates[from];
     if (!rate) throw new BadRequestException(`No exchange rate available for ${from} -> ${to}`);
     return amount * rate;
   }

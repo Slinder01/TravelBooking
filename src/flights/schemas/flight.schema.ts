@@ -38,6 +38,9 @@ export class CabinInventory {
 
   @Prop({ type: Number, default: 0, min: 0 })
   heldSeats: number;
+
+  @Prop({ type: [String], default: [] })
+  takenSeats: string[];
 }
 export const CabinInventorySchema = SchemaFactory.createForClass(CabinInventory);
 

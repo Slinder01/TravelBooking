@@ -2,9 +2,10 @@
 
 import { AnimatePresence, m } from "motion/react";
 import { CloseIcon, FilterIcon, RestartIcon } from "@/components/ui/icons";
+import { TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import { CabinClass, Flight } from "@/types/flights";
 import { FilterState, FlightFilterGroups } from "@/components/flights/flight-filter-groups";
-import { formatCurrency } from "@/lib/utils";
+import { useCurrency } from "@/components/providers/currency-provider";
 
 export type { FilterState };
 
@@ -48,10 +49,15 @@ export function FlightFilterSidebar({
   onReset,
   priceBounds,
 }: FlightFilterSidebarProps) {
+  const { formatPrice } = useCurrency();
   const activeMaxPrice =
     filters.maxPrice !== null
       ? Math.min(Math.max(filters.maxPrice, priceBounds.min), priceBounds.max)
       : priceBounds.max;
+  const activeMinPrice =
+    filters.minPrice !== null
+      ? Math.min(Math.max(filters.minPrice, priceBounds.min), activeMaxPrice)
+      : priceBounds.min;
 
   const activeChips: { key: string; label: string; chipClass?: string; onRemove: () => void }[] = [];
 
@@ -84,10 +90,17 @@ export function FlightFilterSidebar({
         }),
     });
   }
+  if (activeMinPrice > priceBounds.min) {
+    activeChips.push({
+      key: "min-price",
+      label: `From ${formatPrice(activeMinPrice)}`,
+      onRemove: () => onFilterChange({ ...filters, minPrice: null }),
+    });
+  }
   if (activeMaxPrice < priceBounds.max) {
     activeChips.push({
       key: "price",
-      label: `Up to ${formatCurrency(activeMaxPrice)}`,
+      label: `Up to ${formatPrice(activeMaxPrice)}`,
       onRemove: () => onFilterChange({ ...filters, maxPrice: null }),
     });
   }
@@ -109,31 +122,26 @@ export function FlightFilterSidebar({
   return (
     <div className="w-full bg-white border border-[var(--rule)] rounded-none rounded-br-[25px] overflow-hidden tabular-nums">
       {/* Fixed-Height Console Header — never shifts controls below when filters toggle */}
-      <div className="px-5 py-4 bg-[var(--panel-gray)]/45 border-b border-[var(--rule)] flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
+      <div className="px-4 py-3.5 bg-[var(--panel-gray)]/45 border-b border-[var(--rule)] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
           <span className="w-7 h-7 bg-[var(--ink)] text-white rounded-none rounded-br-[8px] flex items-center justify-center flex-shrink-0">
             <FilterIcon className="w-3.5 h-3.5" />
           </span>
-          <h3 className="text-[18px] font-bold tracking-[-0.015em] text-[var(--ink)] leading-none truncate">
+          <h3 className="text-[16px] font-bold tracking-[-0.015em] text-[var(--ink)] leading-none whitespace-nowrap">
             Refine results
           </h3>
         </div>
 
-        <button
-          type="button"
-          onClick={onReset}
-          disabled={!hasActiveFilters}
-          className={
-            hasActiveFilters
-              ? "inline-flex items-center gap-1 text-xs font-bold text-[var(--terracotta)] hover:text-[var(--ink)] cursor-pointer transition-colors flex-shrink-0"
-              : "inline-flex items-center gap-1 text-xs font-bold text-transparent pointer-events-none select-none flex-shrink-0"
-          }
-          aria-hidden={!hasActiveFilters}
-          tabIndex={hasActiveFilters ? 0 : -1}
-        >
-          <RestartIcon className="w-3.5 h-3.5" />
-          <span>Reset ({activeChips.length})</span>
-        </button>
+        {hasActiveFilters && (
+          <button
+            type="button"
+            onClick={onReset}
+            className="inline-flex items-center gap-1 text-xs font-bold text-[var(--terracotta)] hover:text-[var(--ink)] cursor-pointer transition-colors flex-shrink-0 whitespace-nowrap"
+          >
+            <RestartIcon className="w-3.5 h-3.5" />
+            <span>Reset ({activeChips.length})</span>
+          </button>
+        )}
       </div>
 
       {/* Filter Control Sections — pixel-locked positions during interaction */}
@@ -151,24 +159,32 @@ export function FlightFilterSidebar({
       <AnimatePresence initial={false}>
         {hasActiveFilters && (
           <m.div
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: "auto", opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
+            layout
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
             transition={{ duration: 0.18 }}
             className="overflow-hidden border-t border-[var(--rule)] bg-[var(--panel-gray)]/35"
           >
             <div className="px-4 py-3 flex flex-wrap gap-1.5">
-              {activeChips.map((chip) => (
-                <button
-                  key={chip.key}
-                  type="button"
-                  onClick={chip.onRemove}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold border transition-colors cursor-pointer rounded-none rounded-br-[8px] ${chip.chipClass ?? DEFAULT_CHIP_CLASS}`}
-                >
-                  <span>{chip.label}</span>
-                  <CloseIcon className="w-2.5 h-2.5" />
-                </button>
-              ))}
+              <AnimatePresence initial={false} mode="popLayout">
+                {activeChips.map((chip) => (
+                  <m.button
+                    key={chip.key}
+                    layout
+                    type="button"
+                    initial={{ opacity: 0, scale: 0.9 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={{ opacity: 0, scale: 0.9 }}
+                    transition={{ duration: 0.16, ease: [0.23, 1, 0.32, 1] }}
+                    onClick={chip.onRemove}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold border transition-colors cursor-pointer rounded-none rounded-br-[8px] ${TACTILE_BUTTON} ${chip.chipClass ?? DEFAULT_CHIP_CLASS}`}
+                  >
+                    <span>{chip.label}</span>
+                    <CloseIcon className="w-2.5 h-2.5" />
+                  </m.button>
+                ))}
+              </AnimatePresence>
             </div>
           </m.div>
         )}

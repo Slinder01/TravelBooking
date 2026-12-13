@@ -5,6 +5,8 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsEnum,
+  IsInt,
   IsMongoId,
   IsNotEmpty,
   IsNumber,
@@ -18,6 +20,7 @@ import {
   ValidationOptions,
 } from 'class-validator';
 import { IsCalendarDate } from '../../flights/dtos/search-flights.dto';
+import { PassengerType } from '../utils/passenger-pricing.util';
 
 function IsPastOrTodayDate(validationOptions?: ValidationOptions) {
   return function (object: object, propertyName: string) {
@@ -78,6 +81,37 @@ export class PassengerDto {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   nationality?: string;
+
+  @ApiPropertyOptional({ enum: PassengerType, default: PassengerType.ADULT })
+  @IsOptional()
+  @IsEnum(PassengerType)
+  passengerType?: PassengerType;
+
+  @ApiPropertyOptional({
+    example: 1,
+    minimum: 0,
+    maximum: 10,
+    default: 0,
+    description: 'Extra checked bags assigned to this passenger',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10)
+  extraBagsCount?: number;
+
+  @ApiPropertyOptional({
+    example: 10,
+    minimum: 0,
+    maximum: 200,
+    default: 0,
+    description: 'Extra checked baggage in kg assigned to this passenger',
+  })
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  @Max(200)
+  extraBaggageKg?: number;
 }
 
 export class CreateFlightBookingDto {
@@ -90,11 +124,11 @@ export class CreateFlightBookingDto {
 
   @ApiProperty({
     type: [PassengerDto],
-    description: 'Passenger details (length must match held passengerCount)',
+    description: 'Passenger details (length must match adultCount + childCount + infantCount)',
   })
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(9)
+  @ArrayMaxSize(18)
   @ValidateNested({ each: true })
   @Type(() => PassengerDto)
   passengers: PassengerDto[];
@@ -111,6 +145,19 @@ export class CreateFlightBookingDto {
   @Min(0)
   @Max(200)
   extraBaggageKg?: number = 0;
+
+  @ApiPropertyOptional({
+    example: 1,
+    minimum: 0,
+    maximum: 20,
+    default: 0,
+    description: 'Total extra checked bags when airline uses per-bag pricing',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(20)
+  extraBagsCount?: number = 0;
 
   @ApiPropertyOptional({
     example: true,

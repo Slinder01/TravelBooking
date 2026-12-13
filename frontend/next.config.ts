@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   },
   async rewrites() {
     const backendBase = process.env.BACKEND_URL || "http://localhost:3001";
-   return [
+    return [
     {
       source: "/api/:path*",
       destination: `${backendBase}/api/:path*`,
@@ -24,6 +24,17 @@ const nextConfig: NextConfig = {
     },
   ];
   
+  },
+  async headers() {
+    const immutableCache = [
+      { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
+    ];
+    return [
+      { source: "/models/:path*", headers: immutableCache },
+      { source: "/textures/:path*", headers: immutableCache },
+      { source: "/draco/:path*", headers: immutableCache },
+      { source: "/images/:path*", headers: immutableCache },
+    ];
   },
   cacheComponents: true,
   partialPrefetching: true,

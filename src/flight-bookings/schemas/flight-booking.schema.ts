@@ -1,13 +1,18 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 import { CabinClass } from '../../flights/schemas/flight.schema';
+import {
+  CancellationTier,
+  CancellationTierSchema,
+} from '../../airlines/schemas/airline.schema';
+import { PassengerType } from '../utils/passenger-pricing.util';
 
 export type FlightBookingDocument = HydratedDocument<FlightBooking>;
 
 export enum FlightBookingStatus {
-  HELD = 'HELD',
   PENDING_PAYMENT = 'PENDING_PAYMENT',
   CONFIRMED = 'CONFIRMED',
+  COMPLETED = 'COMPLETED',
   CANCELLED = 'CANCELLED',
   EXPIRED = 'EXPIRED',
 }
@@ -28,6 +33,21 @@ export class Passenger {
 
   @Prop({ trim: true })
   nationality?: string;
+
+  @Prop({ type: String, enum: PassengerType, default: PassengerType.ADULT })
+  passengerType?: PassengerType;
+
+  @Prop({ type: Number, default: 0, min: 0 })
+  extraBagsCount?: number;
+
+  @Prop({ type: Number, default: 0, min: 0 })
+  extraBaggageKg?: number;
+
+  @Prop({ trim: true, uppercase: true })
+  seatNumber?: string;
+
+  @Prop({ trim: true, uppercase: true })
+  returnSeatNumber?: string;
 }
 export const PassengerSchema = SchemaFactory.createForClass(Passenger);
 
@@ -42,11 +62,20 @@ export class BookingPolicySnapshot {
   @Prop({ type: Number, required: true, min: 0 })
   excessBagFeePerKg: number;
 
+  @Prop({ type: Number, default: null, min: 0 })
+  extraBagPrice?: number | null;
+
+  @Prop({ type: Number, default: 2, min: 0 })
+  maxExtraBagsPerPassenger?: number;
+
   @Prop({ type: Number, required: true, min: 0 })
   freeCancellationHours: number;
 
   @Prop({ type: Number, required: true, min: 0, max: 100 })
   refundPercentage: number;
+
+  @Prop({ type: [CancellationTierSchema], default: [] })
+  tiers?: CancellationTier[];
 
   @Prop({ type: Date })
   acceptedAt?: Date;
@@ -63,6 +92,21 @@ export class PriceBreakdown {
   @Prop({ type: Number, required: true, min: 1, max: 9 })
   passengerCount: number;
 
+  @Prop({ type: Number, min: 1, max: 9 })
+  adultCount?: number;
+
+  @Prop({ type: Number, min: 0, max: 8 })
+  childCount?: number;
+
+  @Prop({ type: Number, min: 0, max: 9 })
+  infantCount?: number;
+
+  @Prop({ type: Number, min: 0 })
+  infantFarePerPassenger?: number;
+
+  @Prop({ type: Number, min: 0 })
+  infantTotal?: number;
+
   @Prop({ type: Number, required: true, min: 0 })
   baseTotal: number;
 
@@ -70,15 +114,61 @@ export class PriceBreakdown {
   extraBaggageKg: number;
 
   @Prop({ type: Number, default: 0, min: 0 })
+  extraBagsCount?: number;
+
+  @Prop({ type: Number, default: 0, min: 0 })
   extraBaggageFee: number;
 
   @Prop({ type: Number, required: true, min: 0 })
   totalPrice: number;
 
-  @Prop({ default: 'USD' })
+  @Prop({ default: 'EGP' })
   currency: string;
 }
 export const PriceBreakdownSchema = SchemaFactory.createForClass(PriceBreakdown);
+
+@Schema({ _id: false })
+export class PendingFlightChange {
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'Flight',
+    required: true,
+  })
+  targetFlightId: Types.ObjectId;
+
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'Flight',
+  })
+  targetReturnFlightId?: Types.ObjectId;
+
+  @Prop({ type: Number, required: true, min: 0 })
+  oldTotalPrice: number;
+
+  @Prop({ type: Number, required: true, min: 0 })
+  newTotalPrice: number;
+
+  @Prop({ type: Number, required: true })
+  fareDifference: number;
+
+  @Prop({ type: String, default: 'EGP' })
+  currency: string;
+
+  @Prop({ type: Date, required: true })
+  holdExpiresAt: Date;
+
+  @Prop({
+    type: MongooseSchema.Types.ObjectId,
+    ref: 'Payment',
+  })
+  paymentId?: Types.ObjectId;
+
+  @Prop({ type: PriceBreakdownSchema })
+  quotedPriceBreakdown?: PriceBreakdown;
+}
+export const PendingFlightChangeSchema = SchemaFactory.createForClass(
+  PendingFlightChange,
+);
 
 @Schema({ timestamps: true })
 export class FlightBooking {
@@ -116,11 +206,23 @@ export class FlightBooking {
   @Prop({ type: Number, required: true, min: 1, max: 9 })
   passengerCount: number;
 
+  @Prop({ type: Number, min: 1, max: 9 })
+  adultCount?: number;
+
+  @Prop({ type: Number, min: 0, max: 8 })
+  childCount?: number;
+
+  @Prop({ type: Number, min: 0, max: 9 })
+  infantCount?: number;
+
   @Prop({ type: [PassengerSchema], default: [] })
   passengers: Passenger[];
 
   @Prop({ type: Number, default: 0, min: 0 })
   extraBaggageKg: number;
+
+  @Prop({ type: Number, default: 0, min: 0 })
+  extraBagsCount?: number;
 
   @Prop({ type: PriceBreakdownSchema, required: true })
   priceBreakdown: PriceBreakdown;
@@ -131,7 +233,7 @@ export class FlightBooking {
   @Prop({
     type: String,
     enum: FlightBookingStatus,
-    default: FlightBookingStatus.HELD,
+    default: FlightBookingStatus.PENDING_PAYMENT,
     index: true,
   })
   status: FlightBookingStatus;
@@ -153,12 +255,18 @@ export class FlightBooking {
 
   @Prop({ trim: true })
   cancellationReason?: string;
+
+  @Prop({ type: PendingFlightChangeSchema })
+  pendingChange?: PendingFlightChange;
 }
 
 export const FlightBookingSchema = SchemaFactory.createForClass(FlightBooking);
 
 FlightBookingSchema.index({ userId: 1, status: 1 });
 FlightBookingSchema.index({ status: 1, holdExpiresAt: 1 });
+FlightBookingSchema.index({ status: 1, 'pendingChange.holdExpiresAt': 1 });
+FlightBookingSchema.index({ 'pendingChange.targetFlightId': 1 });
+FlightBookingSchema.index({ 'pendingChange.targetReturnFlightId': 1 });
 FlightBookingSchema.index(
   { bookingReference: 1 },
   { unique: true, sparse: true },

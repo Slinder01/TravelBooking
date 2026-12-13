@@ -30,7 +30,10 @@ export interface CustomFlightCalendarProps {
   onSelectDeparture: (dateStr: string) => void;
   onSelectReturn: (dateStr: string) => void;
   onConfirm: () => void;
-  minDate?: string;      // defaults to local today (YYYY-MM-DD)
+  minDate?: string;      // defaults to local today (YYYY-MM-DD) unless allowPastDates is true
+  allowPastDates?: boolean;
+  startLabel?: string;
+  endLabel?: string;
   className?: string;
 }
 
@@ -44,6 +47,9 @@ export function CustomFlightCalendar({
   onSelectReturn,
   onConfirm,
   minDate,
+  allowPastDates = false,
+  startLabel = "Departure",
+  endLabel = "Return",
   className,
 }: CustomFlightCalendarProps) {
   const todayDate = useMemo(() => startOfDay(new Date()), []);
@@ -67,17 +73,18 @@ export function CustomFlightCalendar({
   }, [returnDate, todayDate]);
 
   const minSelectableDate = useMemo(() => {
-    if (!minDate) return todayDate;
+    const floor = allowPastDates ? new Date(1970, 0, 1) : todayDate;
+    if (!minDate) return floor;
     try {
       const parsed = startOfDay(parseISO(minDate));
-      if (Number.isNaN(parsed.getTime()) || isBefore(parsed, todayDate)) {
-        return todayDate;
+      if (Number.isNaN(parsed.getTime()) || (!allowPastDates && isBefore(parsed, todayDate))) {
+        return floor;
       }
       return parsed;
     } catch {
-      return todayDate;
+      return floor;
     }
-  }, [minDate, todayDate]);
+  }, [minDate, todayDate, allowPastDates]);
 
   const [currentMonth, setCurrentMonth] = useState<Date>(() =>
     startOfMonth(isBefore(depDate, minSelectableDate) ? minSelectableDate : depDate)
@@ -174,7 +181,7 @@ export function CustomFlightCalendar({
           )}
         >
           <span className="text-[11px] font-medium text-[var(--muted)] block">
-            Departure
+            {startLabel}
           </span>
           <div className="text-sm font-bold text-[var(--ink)] mt-0.5 truncate">
             {format(depDate, "EEE, d MMM yyyy")}
@@ -196,7 +203,7 @@ export function CustomFlightCalendar({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-medium text-[var(--muted)]">
-              Return
+              {endLabel}
             </span>
             {tripType === "round-trip" && (
               <span className="text-[11px] font-semibold text-[var(--terracotta)]">

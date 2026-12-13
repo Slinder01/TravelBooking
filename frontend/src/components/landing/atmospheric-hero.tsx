@@ -6,6 +6,7 @@ import Image from "next/image";
 import dynamic from "next/dynamic";
 import { MenuIcon } from "@/components/ui/icons";
 import { NavigationDrawer } from "@/components/navigation/navigation-drawer";
+import { NotificationsPopover } from "@/components/navigation/notifications-popover";
 import { m, useScroll, useTransform } from "motion/react";
 import { VoyaWordmark } from "@/components/ui/voya-logo";
 import { FlightSearchBar } from "@/components/flights/flight-search-bar";
@@ -133,6 +134,7 @@ export function AtmosphericHero({
             >
               Assurance
             </Link>
+            <NotificationsPopover size="lg" />
             <button
               type="button"
               onClick={() => setIsMenuOpen(true)}

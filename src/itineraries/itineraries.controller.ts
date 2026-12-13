@@ -1,12 +1,27 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+  UseGuards,
+} from '@nestjs/common';
+import { ApiCookieAuth, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import type { Response } from 'express';
 import { ItinerariesService } from './itineraries.service';
 import { ItineraryTravelSearchService } from './itinerary-travel-search.service';
 import { FxService } from './fx.service';
 import * as D from './dto/itinerary.dto';
+import { LinkBookingDto } from './dto/link-booking.dto';
 import { CurrentUser } from '../common/decorators/current-user/current-user.decorator';
 import type { AuthUser } from '../common/auth-user';
 import { JwtAuthGuard } from '../common/guards/jwt-auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../common/guards/jwt-auth/optional-jwt-auth.guard';
 
 @ApiTags('Itineraries')
 @Controller('itineraries')
@@ -51,4 +66,37 @@ export class ItinerariesController {
   @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Get(':id/flights')
   @ApiOperation({ summary: 'Search flights between consecutive itinerary cities (ITN-26)' })
   flights(@Param('id') id: string, @Query() q: D.ItineraryFlightSearchDto, @CurrentUser() u: AuthUser) { return this.travel.searchFlights(id, q, u); }
+
+  @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Post(':id/bookings')
+  @ApiOperation({ summary: 'Link a confirmed flight or hotel booking to an itinerary day (ITN-27)' })
+  linkBooking(@Param('id') id: string, @Body() d: LinkBookingDto, @CurrentUser() u: AuthUser) {
+    return this.svc.linkBooking(id, d, u);
+  }
+
+  @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Delete(':id/bookings/:linkId')
+  @ApiOperation({ summary: 'Unlink a booking from an itinerary (ITN-27)' })
+  unlinkBooking(@Param('id') id: string, @Param('linkId') linkId: string, @CurrentUser() u: AuthUser) {
+    return this.svc.unlinkBooking(id, linkId, u);
+  }
+
+  @Get(':id/pdf')
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({ summary: 'Export an itinerary as a downloadable PDF (ITN-28)' })
+  @ApiQuery({ name: 'currency', required: false, example: 'EGP' })
+  async exportPdf(
+    @Param('id') id: string,
+    @Query('currency') currency: string | string[] | undefined,
+    @CurrentUser() user: AuthUser | null | undefined,
+    @Res() res: Response,
+  ) {
+    if (Array.isArray(currency)) {
+      throw new BadRequestException('currency must be a single currency code');
+    }
+    const { buffer, filename } = await this.svc.exportPdf(id, currency || 'EGP', user ?? undefined);
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', String(buffer.length));
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(buffer);
+  }
 }
