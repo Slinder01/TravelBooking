@@ -54,8 +54,12 @@ export class ItinerariesService {
     it.days.forEach((d: any, i: number) => { d.dayNumber = i + 1; d.date = addDays(it.startDate, i); });
   }
 
+  private isExternalImageUrl(url?: string): boolean {
+    return typeof url === 'string' && /^https?:\/\//i.test(url.trim());
+  }
+
   private resolveExistingImagePath(filename?: string): string | null {
-    if (!filename || typeof filename !== 'string') return null;
+    if (!filename || typeof filename !== 'string' || this.isExternalImageUrl(filename)) return null;
     const safeName = basename(filename);
     if (!safeName || safeName === '.' || safeName === '..') return null;
     const candidates = [
@@ -68,9 +72,10 @@ export class ItinerariesService {
     return null;
   }
 
-  private unlinkImageFiles(images: Array<{ filename?: string }> | undefined) {
+  private unlinkImageFiles(images: Array<{ url?: string; filename?: string }> | undefined) {
     if (!Array.isArray(images)) return;
     for (const img of images) {
+      if (this.isExternalImageUrl(img?.url)) continue;
       const filepath = this.resolveExistingImagePath(img?.filename);
       if (filepath) {
         try { unlinkSync(filepath); } catch { /* ignore */ }
@@ -78,16 +83,16 @@ export class ItinerariesService {
     }
   }
 
-  private collectDayImages(day: any): Array<{ filename?: string }> {
-    const imgs: Array<{ filename?: string }> = [];
+  private collectDayImages(day: any): Array<{ url?: string; filename?: string }> {
+    const imgs: Array<{ url?: string; filename?: string }> = [];
     for (const act of day?.activities ?? []) {
       for (const img of act?.images ?? []) imgs.push(img);
     }
     return imgs;
   }
 
-  private collectItineraryImages(it: any): Array<{ filename?: string }> {
-    const imgs: Array<{ filename?: string }> = [];
+  private collectItineraryImages(it: any): Array<{ url?: string; filename?: string }> {
+    const imgs: Array<{ url?: string; filename?: string }> = [];
     for (const day of it?.days ?? []) {
       imgs.push(...this.collectDayImages(day));
     }
@@ -222,7 +227,16 @@ export class ItinerariesService {
   }
   async updateActivity(actId: string, dto: D.UpdateActivityDto, user: AuthUser) {
     const { it, child } = await this.findByChild('activities', actId, user);
-    Object.assign(child, dto);
+    if (dto.title !== undefined) child.title = dto.title;
+    if (dto.startTime !== undefined) {
+      child.startTime = dto.startTime === '' || dto.startTime === null ? undefined : dto.startTime;
+    }
+    if (dto.location !== undefined) {
+      child.location = dto.location === null || dto.location.trim() === '' ? undefined : dto.location;
+    }
+    if (dto.description !== undefined) {
+      child.description = dto.description === null || dto.description.trim() === '' ? undefined : dto.description;
+    }
     await it.save(); return child;
   }
   async removeActivity(actId: string, user: AuthUser) {
@@ -251,10 +265,11 @@ export class ItinerariesService {
     const { it, child } = await this.findByChild('activities', actId, user);
     const img = child.images.id(imageId);
     if (!img) throw new NotFoundException('Image not found');
+    const url = img.url;
     const filename = img.filename;
     img.deleteOne();
     await it.save();
-    this.unlinkImageFiles([{ filename }]);
+    this.unlinkImageFiles([{ url, filename }]);
     return { deleted: true };
   }
 
@@ -575,10 +590,15 @@ export class ItinerariesService {
     if (q.maxDays) {
       filter['days.' + q.maxDays] = { $exists: false };
     }
-    const sort: any = q.sort === 'oldest' ? { createdAt: 1 } : { createdAt: -1 };
+    const sort: any = q.sort === 'oldest' ? { createdAt: 1, _id: 1 } : { createdAt: -1, _id: -1 };
     const [items, total] = await Promise.all([
       // Inclusion projection excludes private fields such as linkedBookings automatically.
-      this.model.find(filter).sort(sort).skip((page - 1) * limit).limit(limit).select('title country countries startDate ownerId createdAt'),
+      this.model
+        .find(filter)
+        .sort(sort)
+        .skip((page - 1) * limit)
+        .limit(limit)
+        .select('title country countries startDate ownerId createdAt days.dayNumber days.city days.activities.images'),
       this.model.countDocuments(filter),
     ]);
     return { items, total, page, limit };
@@ -613,8 +633,15 @@ export class ItinerariesService {
     try {
       for (const day of plain.days ?? []) {
         for (const act of day.activities ?? []) {
-          const clonedImages: Array<{ url: string; filename: string }> = [];
+          const clonedImages: Array<{ url: string; filename?: string }> = [];
           for (const img of act.images ?? []) {
+            if (this.isExternalImageUrl(img?.url)) {
+              clonedImages.push({
+                url: img.url.trim(),
+                ...(img.filename ? { filename: img.filename } : {}),
+              });
+              continue;
+            }
             const srcPath = this.resolveExistingImagePath(img?.filename);
             if (!srcPath) continue;
             mkdirSync(ITINERARY_UPLOADS_DIR, { recursive: true });

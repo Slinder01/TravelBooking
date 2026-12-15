@@ -67,7 +67,7 @@ function PaymentStatusHeader({
           {refund ? (
             <RefundStatusTag status={refund.status} />
           ) : (
-            !refundState && <PaymentStatusTag status={payment.status} />
+            <PaymentStatusTag status={payment.status} />
           )}
         </div>
         <p className="mt-3 max-w-xl text-[15px] leading-snug text-[var(--muted)]">

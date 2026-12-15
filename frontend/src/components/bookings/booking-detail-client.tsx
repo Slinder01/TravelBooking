@@ -45,6 +45,15 @@ function extractDateLocal(dateLocal?: string, timeLocal?: string): string {
   return "Scheduled";
 }
 
+function extractAirportCity(
+  airportRef?: { name?: string; city?: string; country?: string } | string
+): string {
+  if (airportRef && typeof airportRef === "object") {
+    return airportRef.city || airportRef.name || "";
+  }
+  return "";
+}
+
 function ConfirmedView({
   eTicket,
   canChangeSeats,
@@ -72,9 +81,9 @@ function ConfirmedView({
         airlineName={eTicket.outboundFlight.airlineId?.name || "Premier Carrier"}
         airlineLogoUrl={eTicket.outboundFlight.airlineId?.logoUrl}
         originIata={eTicket.outboundFlight.departureAirportIata}
-        originCity=""
+        originCity={extractAirportCity(eTicket.outboundFlight.departureAirportId)}
         destinationIata={eTicket.outboundFlight.arrivalAirportIata}
-        destinationCity=""
+        destinationCity={extractAirportCity(eTicket.outboundFlight.arrivalAirportId)}
         departureDate={extractDateLocal(
           eTicket.outboundFlight.departureDateLocal,
           eTicket.outboundFlight.departureTimeLocal
@@ -90,9 +99,9 @@ function ConfirmedView({
                 airlineName: eTicket.returnFlight.airlineId?.name,
                 airlineLogoUrl: eTicket.returnFlight.airlineId?.logoUrl,
                 originIata: eTicket.returnFlight.departureAirportIata,
-                originCity: "",
+                originCity: extractAirportCity(eTicket.returnFlight.departureAirportId),
                 destinationIata: eTicket.returnFlight.arrivalAirportIata,
-                destinationCity: "",
+                destinationCity: extractAirportCity(eTicket.returnFlight.arrivalAirportId),
                 departureDate: extractDateLocal(
                   eTicket.returnFlight.departureDateLocal,
                   eTicket.returnFlight.departureTimeLocal
@@ -257,7 +266,12 @@ export function BookingDetailClient({ initialBooking, initialETicket }: BookingD
   const [isReloading, startReloadTransition] = useTransition();
   const [isReleasing, setIsReleasing] = useState(false);
   const [cancelError, setCancelError] = useState<string | undefined>();
-  const [mountedAtMs] = useState<number>(() => Date.now());
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => setNowMs(Date.now()), 15_000);
+    return () => clearInterval(timer);
+  }, []);
 
   const outbound =
     typeof booking.flightId === "object" && booking.flightId !== null
@@ -269,17 +283,17 @@ export function BookingDetailClient({ initialBooking, initialETicket }: BookingD
     (booking.passengers?.length ?? 0) > 0 &&
     outbound?.status !== "Cancelled" &&
     (!outbound?.departureTimeUtc ||
-      new Date(outbound.departureTimeUtc).getTime() > mountedAtMs);
+      new Date(outbound.departureTimeUtc).getTime() > nowMs);
 
   const canChangeFlight =
     booking.status === "CONFIRMED" &&
     outbound?.status !== "Cancelled" &&
     (!outbound?.departureTimeUtc ||
-      new Date(outbound.departureTimeUtc).getTime() > mountedAtMs);
+      new Date(outbound.departureTimeUtc).getTime() > nowMs);
 
   const hasPendingChange = Boolean(
     booking.pendingChange &&
-      new Date(booking.pendingChange.holdExpiresAt).getTime() > mountedAtMs
+      new Date(booking.pendingChange.holdExpiresAt).getTime() > nowMs
   );
 
   useEffect(() => {

@@ -52,6 +52,8 @@ export function AirlineModeratorWorkspace({
     const result = await fetchManagedFlightsClient(airlineId);
     setIsSwitching(false);
     if (result.airline) {
+      setSelectedFlightForManifestId(undefined);
+      setSelectedFlightForCabins(null);
       setAirline(result.airline);
       setFlights(result.flights);
     }
@@ -99,7 +101,16 @@ export function AirlineModeratorWorkspace({
       {airline ? (
         <>
           {activeTab === "profile" && (
-            <AirlineProfilePanel airline={airline} onAirlineUpdated={(updated) => setAirline(updated)} currentUserRole={currentUser.role} />
+            <AirlineProfilePanel
+              airline={airline}
+              onAirlineUpdated={(updated) => {
+                setAirline(updated);
+                setAirlines((prev) =>
+                  prev.map((item) => (item._id === updated._id ? updated : item))
+                );
+              }}
+              currentUserRole={currentUser.role}
+            />
           )}
           {activeTab === "flights" && (
             <div className="space-y-4">

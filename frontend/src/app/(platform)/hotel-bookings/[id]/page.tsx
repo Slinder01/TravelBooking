@@ -6,7 +6,9 @@ import { BookingCancelButton } from "@/components/hotels/booking-cancel-button";
 import { BookingReviewPanel } from "@/components/hotels/booking-review-panel";
 import { ArrowLeftIcon } from "@/components/ui/icons";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
+import { SignInPrompt } from "@/components/ui/sign-in-prompt";
 import { fetchHotelBookingByIdServer } from "@/lib/bookings-server";
+import { BookingPrice } from "./booking-price";
 
 async function BookingDetailLoader({
   params,
@@ -14,11 +16,22 @@ async function BookingDetailLoader({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const booking = await fetchHotelBookingByIdServer(id);
+  const result = await fetchHotelBookingByIdServer(id);
 
-  if (!booking) {
+  if (!result.ok) {
+    if (result.status === 401) {
+      return (
+        <SignInPrompt
+          returnTo={`/hotel-bookings/${id}`}
+          eyebrow="Hotel Bookings"
+          message="Sign in to view this hotel reservation."
+        />
+      );
+    }
     notFound();
   }
+
+  const booking = result.data;
 
   const history = await fetchPaymentHistory("hotel", id);
   const hotelName =
@@ -53,16 +66,30 @@ async function BookingDetailLoader({
 
       <div className="border border-[var(--rule)] bg-white p-6 rounded-none rounded-br-[25px] space-y-3 tabular-nums">
         <p className="text-sm">
-          Check-in: {new Date(booking.checkInDate).toLocaleDateString()}
+          Check-in:{" "}
+          {new Date(booking.checkInDate).toLocaleDateString("en-GB", {
+            timeZone: "UTC",
+          })}
         </p>
         <p className="text-sm">
-          Check-out: {new Date(booking.checkOutDate).toLocaleDateString()}
+          Check-out:{" "}
+          {new Date(booking.checkOutDate).toLocaleDateString("en-GB", {
+            timeZone: "UTC",
+          })}
         </p>
 
         {booking.rooms?.map(room => <p key={room.roomNumber}>
           Room {room.roomNumber} · {room.adults} {room.adults === 1 ? "adult" : "adults"} · {room.children} {room.children === 1 ? "child" : "children"}
         </p>)}
-        {booking.totalPrice !== undefined && <p>Total {booking.currency} {booking.totalPrice.toLocaleString()}</p>}
+        {booking.totalPrice !== undefined && (
+          <p className="text-sm font-semibold text-[var(--ink)]">
+            Total{" "}
+            <BookingPrice
+              amount={booking.totalPrice}
+              baseCurrency={booking.currency}
+            />
+          </p>
+        )}
         <div className="pt-4">
           {booking.status.toUpperCase() === "PENDING_PAYMENT" && (
             <Link href={`/payments/hotel/${booking._id}`} className="inline-flex rounded-full bg-[var(--ink)] px-6 py-3 text-white">

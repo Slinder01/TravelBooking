@@ -629,9 +629,9 @@ function ActivityForm({
         e.preventDefault();
         onSubmit({
           title: title.trim(),
-          ...(startTime ? { startTime } : {}),
-          ...(location.trim() ? { location: location.trim() } : {}),
-          ...(description.trim() ? { description: description.trim() } : {}),
+          ...(startTime || initial ? { startTime } : {}),
+          ...(location.trim() || initial ? { location: location.trim() } : {}),
+          ...(description.trim() || initial ? { description: description.trim() } : {}),
         });
       }}
     >

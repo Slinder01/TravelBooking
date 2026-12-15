@@ -26,7 +26,7 @@ export function HotelModeratorDashboard({
   assignedHotelId?: string;
   currentUserRole?: string;
 }) {
-  const vm = useHotelModeratorDashboard(initialHotels, assignedHotelId);
+  const vm = useHotelModeratorDashboard(initialHotels, assignedHotelId, currentUserRole);
 
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-12 lg:px-[60px] py-10 sm:py-14 space-y-8">

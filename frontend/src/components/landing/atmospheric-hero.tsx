@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, ViewTransition } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, ViewTransition } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import dynamic from "next/dynamic";
@@ -9,8 +9,34 @@ import { NavigationDrawer } from "@/components/navigation/navigation-drawer";
 import { NotificationsPopover } from "@/components/navigation/notifications-popover";
 import { m, useScroll, useTransform } from "motion/react";
 import { VoyaWordmark } from "@/components/ui/voya-logo";
+import { VoyaLoadingScreen } from "@/components/ui/voya-loading-screen";
 import { FlightSearchBar } from "@/components/flights/flight-search-bar";
+import { NavLinkPendingUnderline } from "@/components/navigation/nav-link-pending";
 import { FlightSearchParams } from "@/types/flights";
+
+const HERO_SEEN_STORAGE_KEY = "voya_hero_seen";
+// Doherty-threshold hysteresis: good devices (<450ms) never show a loading screen at all;
+// slower loads (>450ms) fade in the full curtain and hold >=750ms so it never blinks.
+const HERO_SHOW_DELAY_MS = 450;
+const HERO_MIN_VISIBLE_MS = 750;
+const HERO_FAILSAFE_MS = 3500;
+
+function subscribeHeroSeen() {
+  return () => {};
+}
+
+function getHeroSeenSnapshot(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.sessionStorage.getItem(HERO_SEEN_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function getHeroSeenServerSnapshot(): boolean {
+  return false;
+}
 
 const HeroAtmosphericStage = dynamic(
   () =>
@@ -30,8 +56,79 @@ export function AtmosphericHero({
   initialSearchValues,
 }: AtmosphericHeroProps) {
   const heroRef = useRef<HTMLElement | null>(null);
+  const shownAtRef = useRef<number | null>(null);
+  const readyRef = useRef<boolean>(false);
+  const isRepeatSession = useSyncExternalStore(
+    subscribeHeroSeen,
+    getHeroSeenSnapshot,
+    getHeroSeenServerSnapshot
+  );
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [loadProgress, setLoadProgress] = useState(8);
+  const [showCurtain, setShowCurtain] = useState(false);
   const [isStageReady, setIsStageReady] = useState(false);
+  const [curtainRemoved, setCurtainRemoved] = useState(false);
+  const [contextFailed, setContextFailed] = useState(false);
+
+  useEffect(() => {
+    const showTimer = window.setTimeout(() => {
+      if (!readyRef.current && !isRepeatSession) {
+        shownAtRef.current = performance.now();
+        setShowCurtain(true);
+      }
+    }, HERO_SHOW_DELAY_MS);
+
+    const failsafe = window.setTimeout(() => {
+      readyRef.current = true;
+      setLoadProgress(100);
+      setIsStageReady(true);
+    }, HERO_FAILSAFE_MS);
+
+    return () => {
+      window.clearTimeout(showTimer);
+      window.clearTimeout(failsafe);
+    };
+  }, [isRepeatSession]);
+
+  useEffect(() => {
+    if (!isStageReady) return;
+    if (!showCurtain) {
+      try {
+        window.sessionStorage.setItem(HERO_SEEN_STORAGE_KEY, "1");
+        document.documentElement.setAttribute("data-hero-seen", "1");
+      } catch {
+        // ignore storage errors
+      }
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      try {
+        window.sessionStorage.setItem(HERO_SEEN_STORAGE_KEY, "1");
+        document.documentElement.setAttribute("data-hero-seen", "1");
+      } catch {
+        // ignore storage errors
+      }
+      setCurtainRemoved(true);
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [isStageReady, showCurtain]);
+
+  const handleStageReady = () => {
+    readyRef.current = true;
+    setLoadProgress(100);
+    if (shownAtRef.current === null) {
+      // Loaded before the 220ms threshold: skip curtain completely (zero split-second flash!)
+      setIsStageReady(true);
+      return;
+    }
+    const visibleFor = performance.now() - shownAtRef.current;
+    const remaining = Math.max(0, HERO_MIN_VISIBLE_MS - visibleFor);
+    if (remaining === 0) {
+      setIsStageReady(true);
+    } else {
+      window.setTimeout(() => setIsStageReady(true), remaining);
+    }
+  };
 
   // Mutable refs keep 60fps Three.js uniforms completely outside React state
   const pointerTargetRef = useRef({ x: 0, y: 0 });
@@ -77,31 +174,46 @@ export function AtmosphericHero({
       onPointerLeave={handlePointerLeave}
       className="relative w-full min-h-[100svh] lg:min-h-[880px] bg-gradient-to-b from-[#6b98cb] via-[#c7dcf0] to-white overflow-x-clip overflow-y-visible flex flex-col justify-between pt-6 sm:pt-8 pb-6 px-4 sm:px-12 lg:px-[60px] border-b border-[var(--rule)]"
     >
-      {/* Instant-LCP static initial-pose poster (SSR first paint -> dissolves seamlessly as 3D hydrates) */}
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 w-full h-full pointer-events-none select-none z-0 overflow-hidden"
-      >
-        <Image
-          src="/images/hero-a350-poster.webp"
-          alt=""
-          fill
-          priority
-          quality={92}
-          sizes="100vw"
-          className={`object-cover object-center transition-opacity duration-500 ease-out ${
-            isStageReady ? "opacity-0" : "opacity-100"
-          }`}
-        />
-      </div>
+      {/* Hardware-failure fallback poster ONLY if WebGL2 context fails or model errors */}
+      {contextFailed && (
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 w-full h-full pointer-events-none select-none z-0 overflow-hidden"
+        >
+          <Image
+            src="/images/hero-a350-poster.webp"
+            alt=""
+            fill
+            quality={92}
+            sizes="100vw"
+            className="object-cover object-center"
+          />
+        </div>
+      )}
 
       {/* Unified Single-Context WebGL2 Stage: Morning Sky, Perspective Clouds, 3D A350 & Foreground Mist */}
       <HeroAtmosphericStage
         pointerRef={pointerTargetRef}
         scrollRef={scrollTargetRef}
-        onReady={() => setIsStageReady(true)}
-        onContextLostFallback={() => setIsStageReady(false)}
+        onProgress={(pct) => setLoadProgress((prev) => Math.max(prev, pct))}
+        onReady={handleStageReady}
+        onContextLostFallback={() => {
+          setContextFailed(true);
+          setIsStageReady(true);
+        }}
       />
+
+      {/* Delayed-show Full-Viewport Curtain: skips entirely on fast (<220ms) loads & repeat visits */}
+      {showCurtain && !curtainRemoved && !contextFailed && (
+        <VoyaLoadingScreen
+          variant="hero"
+          tone="sky"
+          fullscreen
+          progress={loadProgress}
+          isReady={isStageReady}
+          label="Preparing your journey"
+        />
+      )}
 
       {/* Top Header Region: Monumental Wordmark on Left + Navigation & Opening Promise on Right */}
       <header className="relative z-20 w-full grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
@@ -124,9 +236,10 @@ export function AtmosphericHero({
           >
             <Link
               href="/flights"
-              className="hover:text-[#303131] transition-colors duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ink)]"
+              className="relative hover:text-[#303131] transition-colors duration-500 ease-[cubic-bezier(0.4,0,0.2,1)] underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ink)]"
             >
               Flights
+              <NavLinkPendingUnderline />
             </Link>
             <Link
               href="#assurance"

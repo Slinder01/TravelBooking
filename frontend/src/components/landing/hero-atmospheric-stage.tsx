@@ -6,6 +6,7 @@ import { mountHeroAtmosphericStage } from "./hero-stage-engine";
 interface HeroAtmosphericStageProps {
   pointerRef: React.RefObject<{ x: number; y: number }>;
   scrollRef: React.RefObject<number>;
+  onProgress?: (percent: number) => void;
   onReady?: () => void;
   onContextLostFallback?: () => void;
 }
@@ -13,6 +14,7 @@ interface HeroAtmosphericStageProps {
 export function HeroAtmosphericStage({
   pointerRef,
   scrollRef,
+  onProgress,
   onReady,
   onContextLostFallback,
 }: HeroAtmosphericStageProps) {
@@ -20,6 +22,10 @@ export function HeroAtmosphericStage({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [isReady, setIsReady] = useState(false);
   const [contextFailed, setContextFailed] = useState(false);
+
+  const notifyProgress = useEffectEvent((percent: number) => {
+    onProgress?.(percent);
+  });
 
   const notifyReady = useEffectEvent(() => {
     setIsReady(true);
@@ -41,6 +47,7 @@ export function HeroAtmosphericStage({
       canvas,
       pointerRef,
       scrollRef,
+      onProgress: notifyProgress,
       onReady: notifyReady,
       onContextLostFallback: notifyContextLost,
     });

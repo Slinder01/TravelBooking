@@ -9,6 +9,7 @@ import { EditorialDateTimePicker } from "@/components/ui/editorial-time-picker";
 import { EditorialConfirmDialog, EditorialModal } from "@/components/ui/micro-interactions";
 import { AirplaneIcon, ClockIcon, UsersIcon } from "@/components/ui/icons";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { useCurrency } from "@/components/providers/currency-provider";
 
 const INVENTORY_PAGE_SIZE = 10;
 
@@ -32,6 +33,7 @@ export function FlightInventoryTable({
   onOpenCabinEditor,
   onViewManifest,
 }: FlightInventoryTableProps) {
+  const { formatPrice } = useCurrency();
   const [filter, setFilter] = useState<string>("All");
   const [currentPage, setCurrentPage] = useState(1);
   const [activeFlight, setActiveFlight] = useState<FlightDetail | null>(null);
@@ -176,7 +178,7 @@ export function FlightInventoryTable({
                   <div className="flex flex-wrap items-center gap-1.5">
                     {f.cabins.map((c) => (
                       <span key={c.cabinClass} className="px-2 py-0.5 text-[10px] font-medium bg-[var(--panel-gray)] text-[var(--ink)] rounded-none tabular-nums">
-                        {CABIN_LABELS[c.cabinClass] || c.cabinClass}: {c.availableSeats}/{c.seatCount} (EGP {c.price.toLocaleString()})
+                        {CABIN_LABELS[c.cabinClass] || c.cabinClass}: {c.availableSeats}/{c.seatCount} ({formatPrice(c.price)})
                       </span>
                     ))}
                   </div>

@@ -119,6 +119,8 @@ export class AuthService {
         role: user.role,
         mustChangePassword: user.mustChangePassword,
         emailVerified: user.emailVerified !== false,
+        airlineId: user.airlineId?.toString(),
+        hotelId: user.hotelId?.toString(),
       },
       redirectTo: this.getSafeReturnPath(dto.returnTo) ?? this.getRoleHome(user.role),
     };
@@ -130,13 +132,13 @@ export class AuthService {
         return '/admin';
 
       case UserRole.AIRLINE_MODERATOR:
-        return '/airline/dashboard';
+        return '/moderator/airline';
 
       case UserRole.HOTEL_MODERATOR:
-        return '/hotel/dashboard';
+        return '/hotels/manage';
 
       default:
-        return '/dashboard';
+        return '/account';
     }
   }
 
@@ -403,6 +405,8 @@ export class AuthService {
       preferredCurrency: user.preferredCurrency,
       mustChangePassword: user.mustChangePassword,
       emailVerified: user.emailVerified !== false,
+      airlineId: user.airlineId?.toString(),
+      hotelId: user.hotelId?.toString(),
     };
   }
   private async generateTokens(user: UserDocument) {
@@ -477,7 +481,8 @@ async refresh(refreshToken: string) {
     throw new UnauthorizedException('Account unavailable');
   }
 
-  // Rotate tokens
+  // Rotate tokens and update activity timestamp so active sessions stay alive across refreshes
+  user.lastActivityAt = new Date();
   const tokens = await this.generateTokens(user);
 
   return tokens;
@@ -550,6 +555,8 @@ async updateProfile(
       preferredCurrency: user.preferredCurrency,
       role: user.role,
       emailVerified: user.emailVerified !== false,
+      airlineId: user.airlineId?.toString(),
+      hotelId: user.hotelId?.toString(),
     },
   };
 }

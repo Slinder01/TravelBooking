@@ -47,10 +47,12 @@ export class CommentsService {
   async remove(id: string, userId: string) {
     const comment = await this.getOwned(id, userId);
     await comment.deleteOne();
-    await this.postModel.updateOne(
-      { _id: comment.post, commentCount: { $gt: 0 } },
-      { $inc: { commentCount: -1 } },
-    );
+    if (!comment.isHidden) {
+      await this.postModel.updateOne(
+        { _id: comment.post, commentCount: { $gt: 0 } },
+        { $inc: { commentCount: -1 } },
+      );
+    }
     return { message: 'Comment deleted successfully' };
   }
 
@@ -59,10 +61,12 @@ export class CommentsService {
     const comment = await this.commentModel.findById(id);
     if (!comment) throw new NotFoundException('Comment not found');
     await comment.deleteOne();
-    await this.postModel.updateOne(
-      { _id: comment.post, commentCount: { $gt: 0 } },
-      { $inc: { commentCount: -1 } },
-    );
+    if (!comment.isHidden) {
+      await this.postModel.updateOne(
+        { _id: comment.post, commentCount: { $gt: 0 } },
+        { $inc: { commentCount: -1 } },
+      );
+    }
     return { message: 'Comment deleted successfully' };
   }
 

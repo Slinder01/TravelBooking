@@ -51,16 +51,24 @@ import type {
       };
     }
   
+    const normalizedCount =
+      typeof fallbackCount === "number" &&
+      !Number.isNaN(fallbackCount) &&
+      fallbackCount > 0
+        ? fallbackCount
+        : 0;
+    const normalizedAverage =
+      normalizedCount > 0 &&
+      typeof fallbackAverage === "number" &&
+      !Number.isNaN(fallbackAverage) &&
+      fallbackAverage > 0
+        ? fallbackAverage
+        : null;
+
     return {
       reviews: [],
-      averageRating:
-        typeof fallbackAverage === "number" && !Number.isNaN(fallbackAverage)
-          ? fallbackAverage
-          : null,
-      reviewCount:
-        typeof fallbackCount === "number" && !Number.isNaN(fallbackCount)
-          ? fallbackCount
-          : 0,
+      averageRating: normalizedAverage,
+      reviewCount: normalizedCount,
     };
   }
   
@@ -105,12 +113,11 @@ import type {
     bookingId: string,
     payload: UpsertReviewPayload
   ): Promise<HotelReview> {
-    const res = await fetch(
+    const res = await fetchWithSession(
       `${PUBLIC_API_BASE}/api/hotel-bookings/${encodeURIComponent(bookingId)}/review`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify(payload),
       }
     );
@@ -124,12 +131,11 @@ import type {
     reviewId: string,
     payload: UpsertReviewPayload
   ): Promise<HotelReview> {
-    const res = await fetch(
+    const res = await fetchWithSession(
       `${PUBLIC_API_BASE}/api/reviews/${encodeURIComponent(reviewId)}`,
       {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        credentials: "include",
         body: JSON.stringify(payload),
       }
     );
@@ -140,11 +146,10 @@ import type {
   }
   
   export async function deleteReviewClient(reviewId: string): Promise<void> {
-    const res = await fetch(
+    const res = await fetchWithSession(
       `${PUBLIC_API_BASE}/api/reviews/${encodeURIComponent(reviewId)}`,
       {
         method: "DELETE",
-        credentials: "include",
       }
     );
     if (!res.ok) {

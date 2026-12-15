@@ -46,7 +46,11 @@ export function HotelReviewsSection({
             initialReviews.length
           ).toFixed(1)
         )
-      : initialAverageRating;
+      : totalReviews > 0 &&
+          initialAverageRating !== null &&
+          initialAverageRating > 0
+        ? initialAverageRating
+        : null;
 
   const totalPages = Math.max(1, Math.ceil(initialReviews.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -61,7 +65,9 @@ export function HotelReviewsSection({
       <div className="flex flex-wrap items-baseline justify-between gap-4">
         <h2 className="text-2xl font-normal">Guest Reviews</h2>
         <div className="text-sm text-[var(--muted)] tabular-nums">
-          {computedAvg !== null ? `${computedAvg.toFixed(1)} / 5` : "No rating yet"}{" "}
+          {computedAvg !== null && totalReviews > 0
+            ? `${computedAvg.toFixed(1)} / 5`
+            : "No rating yet"}{" "}
           • {totalReviews} {totalReviews === 1 ? "review" : "reviews"}
         </div>
       </div>

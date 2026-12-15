@@ -23,10 +23,14 @@ function policyLines(r: RefundRecord): string[] {
   const p = r.policyApplied;
   if (!p) return [];
   if (p.reason) return [p.reason];
-  if (Array.isArray(p.tiers)) {
+  if (Array.isArray(p.tiers) && p.tiers.length > 0) {
+    const milestone = r.bookingType === "flight" ? "departure" : "check-in";
     return [...p.tiers]
       .sort((a, b) => b.hoursBefore - a.hoursBefore)
-      .map((t) => `Cancel ${t.hoursBefore}+ hours before check-in: ${t.refundPercent}% refunded`);
+      .map((t) => {
+        const pct = t.refundPercent ?? t.refundPercentage ?? 0;
+        return `Cancel ${t.hoursBefore}+ hours before ${milestone}: ${pct}% refunded`;
+      });
   }
   const lines: string[] = [];
   if (p.freeCancellationHours !== undefined) lines.push(`Free cancellation up to ${p.freeCancellationHours} hours before departure`);

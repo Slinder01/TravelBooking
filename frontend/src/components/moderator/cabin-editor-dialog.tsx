@@ -27,28 +27,44 @@ function CabinRowEditor({
   cabin,
   onUpdated,
 }: { flightId: string; cabin: CabinInventory; onUpdated: (f: FlightDetail) => void }) {
-  const [seats, setSeats] = useState(() => cabin.seatCount);
-  const [price, setPrice] = useState(() => cabin.price);
-  const [bags, setBags] = useState(() => cabin.freeBaggageBags ?? 1);
-  const [kg, setKg] = useState(() => cabin.baggageAllowanceKg || 23);
+  const [seats, setSeats] = useState(() => String(cabin.seatCount));
+  const [price, setPrice] = useState(() => String(cabin.price));
+  const [bags, setBags] = useState(() => String(cabin.freeBaggageBags ?? 1));
+  const [kg, setKg] = useState(() => String(cabin.baggageAllowanceKg || 23));
   const [isSaving, setIsSaving] = useState(false);
 
   const minSeats = Math.max(1, (cabin.bookedSeats || 0) + (cabin.heldSeats || 0));
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (seats < minSeats) {
+    const parsedSeats = Number(seats);
+    const parsedPrice = Number(price);
+    const parsedBags = Number(bags);
+    const parsedKg = Number(kg);
+    if (!Number.isInteger(parsedSeats) || parsedSeats < minSeats) {
       toast.error(`Seat count cannot be lower than ${minSeats} (booked + held seats)`);
+      return;
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 1) {
+      toast.error("Cabin price must be at least 1 EGP");
+      return;
+    }
+    if (!Number.isInteger(parsedBags) || parsedBags < 0) {
+      toast.error("Free baggage count must be 0 or more");
+      return;
+    }
+    if (!Number.isFinite(parsedKg) || parsedKg < 1) {
+      toast.error("Max weight per bag must be at least 1 kg");
       return;
     }
     setIsSaving(true);
     try {
       const backendClass = toBackendCabinClass(cabin.cabinClass);
       const res = await updateFlightCabin(flightId, backendClass, {
-        seatCount: Number(seats),
-        price: Number(price),
-        freeBaggageBags: Number(bags),
-        baggageMaxWeightKg: Number(kg),
+        seatCount: parsedSeats,
+        price: parsedPrice,
+        freeBaggageBags: parsedBags,
+        baggageMaxWeightKg: parsedKg,
       });
       if (res.success && res.flight) {
         toast.success(`${CABIN_LABELS[cabin.cabinClass] || cabin.cabinClass} cabin updated`);
@@ -73,19 +89,19 @@ function CabinRowEditor({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Seats (Min: {minSeats})
-          <input type="number" min={minSeats} max={600} required value={seats} onChange={(e) => setSeats(Number(e.target.value) || minSeats)} aria-label="Seat count" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={minSeats} max={600} required value={seats} onChange={(e) => setSeats(e.target.value)} aria-label="Seat count" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Price (EGP)
-          <input type="number" min={1} max={25000} required value={price} onChange={(e) => setPrice(Number(e.target.value) || 1)} aria-label="Cabin price" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={1} max={25000} required value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Cabin price" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Free Bags
-          <input type="number" min={0} max={5} required value={bags} onChange={(e) => setBags(Number(e.target.value) || 0)} aria-label="Free baggage bags" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={0} max={5} required value={bags} onChange={(e) => setBags(e.target.value)} aria-label="Free baggage bags" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Max Kg/Bag
-          <input type="number" min={1} max={50} required value={kg} onChange={(e) => setKg(Number(e.target.value) || 1)} aria-label="Max baggage weight kg" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={1} max={50} required value={kg} onChange={(e) => setKg(e.target.value)} aria-label="Max baggage weight kg" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
       </div>
       <div className="flex justify-end pt-1">
@@ -103,22 +119,42 @@ function AddCabinTierForm({
   onAdded,
 }: { flightId: string; missingCabins: BackendCabinClass[]; onAdded: (f: FlightDetail) => void }) {
   const [selectedClass, setSelectedClass] = useState<BackendCabinClass>(missingCabins[0] || "Premium Economy");
-  const [seats, setSeats] = useState(30);
-  const [price, setPrice] = useState(500);
-  const [bags, setBags] = useState(2);
-  const [kg, setKg] = useState(23);
+  const [seats, setSeats] = useState("30");
+  const [price, setPrice] = useState("500");
+  const [bags, setBags] = useState("2");
+  const [kg, setKg] = useState("23");
   const [isAdding, setIsAdding] = useState(false);
 
   const handleAdd = async (e: React.FormEvent) => {
     e.preventDefault();
+    const parsedSeats = Number(seats);
+    const parsedPrice = Number(price);
+    const parsedBags = Number(bags);
+    const parsedKg = Number(kg);
+    if (!Number.isInteger(parsedSeats) || parsedSeats < 1) {
+      toast.error("Seat count must be at least 1");
+      return;
+    }
+    if (!Number.isFinite(parsedPrice) || parsedPrice < 1) {
+      toast.error("Cabin price must be at least 1 EGP");
+      return;
+    }
+    if (!Number.isInteger(parsedBags) || parsedBags < 0) {
+      toast.error("Free baggage count must be 0 or more");
+      return;
+    }
+    if (!Number.isFinite(parsedKg) || parsedKg < 1) {
+      toast.error("Max weight per bag must be at least 1 kg");
+      return;
+    }
     setIsAdding(true);
     try {
       const newCabin: CreateCabinInput = {
         cabinClass: selectedClass,
-        seatCount: Number(seats),
-        price: Number(price),
-        freeBaggageBags: Number(bags),
-        baggageMaxWeightKg: Number(kg),
+        seatCount: parsedSeats,
+        price: parsedPrice,
+        freeBaggageBags: parsedBags,
+        baggageMaxWeightKg: parsedKg,
       };
       const res = await addFlightCabin(flightId, newCabin);
       if (res.success && res.flight) {
@@ -157,19 +193,19 @@ function AddCabinTierForm({
         </div>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Seats
-          <input type="number" min={1} max={600} required value={seats} onChange={(e) => setSeats(Number(e.target.value) || 1)} aria-label="Seat count" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={1} max={600} required value={seats} onChange={(e) => setSeats(e.target.value)} aria-label="Seat count" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Price (EGP)
-          <input type="number" min={1} max={25000} required value={price} onChange={(e) => setPrice(Number(e.target.value) || 1)} aria-label="Price in EGP" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={1} max={25000} required value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Price in EGP" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Free Bags
-          <input type="number" min={0} max={5} required value={bags} onChange={(e) => setBags(Number(e.target.value) || 0)} aria-label="Free baggage count" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={0} max={5} required value={bags} onChange={(e) => setBags(e.target.value)} aria-label="Free baggage count" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
         <label className="block text-[11px] font-bold text-[var(--muted)]">
           Max Kg
-          <input type="number" min={1} max={50} required value={kg} onChange={(e) => setKg(Number(e.target.value) || 1)} aria-label="Max weight in kg" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+          <input type="number" min={1} max={50} required value={kg} onChange={(e) => setKg(e.target.value)} aria-label="Max weight in kg" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
         </label>
       </div>
       <div className="flex justify-end pt-1">

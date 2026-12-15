@@ -93,7 +93,7 @@ export function FlightsHeadlineRow({
 
   return (
     <>
-      <div className="mb-6 sm:mb-8 flex items-center justify-between gap-4">
+      <div className="mb-3 flex items-center justify-between gap-4">
         <Link
           href="/"
           transitionTypes={["nav-back"]}
@@ -118,12 +118,12 @@ export function FlightsHeadlineRow({
         )}
       </div>
 
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 sm:gap-6 pb-6 sm:pb-8 mb-8 sm:mb-10 border-b border-[var(--rule)]">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-3 pb-4 mb-4 lg:mb-5 border-b border-[var(--rule)]">
         <div>
           <h1 className="text-[clamp(28px,5.5vw,56px)] font-bold leading-[0.95] tracking-[-0.02em] text-[var(--ink)]">
             {getAirportCity(legOrigin)} to {getAirportCity(legDestination)}
           </h1>
-          <p className="text-sm sm:text-[16px] text-[var(--muted)] mt-2.5 sm:mt-3 tabular-nums">
+          <p className="text-sm sm:text-[16px] text-[var(--muted)] mt-2 tabular-nums">
             {`${flightCount} ${flightCount === 1 ? "flight" : "flights"} · ${formatTravelerSummary({ adults, children: childrenCount, infants })}`}
           </p>
         </div>
@@ -332,11 +332,11 @@ export function FlightsResultsList({
     <div ref={listTopRef} className="space-y-5 scroll-mt-24">
       {paginatedFlights.map((flight) => (
         <FlightCard
-          key={flight._id}
+          key={[flight._id, ...flight.cabins.map((c) => c.cabinClass)].join(":")}
           flight={flight}
           airports={airports}
           routeWeather={routeWeather}
-          preferredCabins={selectedCabins}
+          preferredCabins={selectedCabins.length && flight.cheapestCabin ? [flight.cheapestCabin] : undefined}
           travelerCounts={travelerCounts}
           onSelectHold={onSelectHold}
           holdButtonLabel={holdButtonLabel}

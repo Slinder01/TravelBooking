@@ -66,6 +66,35 @@ export function AdminReportsTab({
   );
 }
 
+function formatActorLabel(actor: unknown): string {
+  if (!actor) return "Administrator";
+  if (typeof actor === "string") {
+    const trimmed = actor.trim();
+    return trimmed ? `Admin #${trimmed.slice(-6).toUpperCase()}` : "Administrator";
+  }
+  if (typeof actor === "object") {
+    const record = actor as {
+      _id?: unknown;
+      id?: unknown;
+      name?: unknown;
+      email?: unknown;
+    };
+    if (typeof record.name === "string" && record.name.trim()) {
+      return record.name.trim();
+    }
+    if (typeof record.email === "string" && record.email.trim()) {
+      return record.email.trim();
+    }
+    const rawId = record._id ?? record.id;
+    if (rawId !== undefined && rawId !== null && typeof rawId !== "object") {
+      const idStr = String(rawId).trim();
+      if (idStr) return `Admin #${idStr.slice(-6).toUpperCase()}`;
+    }
+    return "Administrator";
+  }
+  return `Admin #${String(actor).slice(-6).toUpperCase()}`;
+}
+
 export function AdminActivityTab({
   logs,
   logsPage,
@@ -106,9 +135,7 @@ export function AdminActivityTab({
                 </p>
               </div>
               <span className="text-xs text-[var(--muted)]">
-                {item.actorUserId
-                  ? `Admin #${String(item.actorUserId).slice(-6).toUpperCase()}`
-                  : "Administrator"}
+                {formatActorLabel(item.actorUserId)}
               </span>
               <time className="text-xs text-[var(--muted)] md:text-right tabular-nums">
                 {dateLabel(String(item.createdAt || ""))}

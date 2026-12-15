@@ -12,6 +12,7 @@ import { UpdateHotelDto } from './dto/update-hotel.dto';
 import { CreateRoomAvailabilityDto } from './dto/create-room-availability.dto';
 import { UpdateRoomAvailabilityDto } from './dto/update-room-availability.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../common/guards/jwt-auth/optional-jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles/roles.guard';
 import { Roles } from '../common/decorators/roles/roles.decorator';
 import { CurrentUser } from '../common/decorators/current-user/current-user.decorator';
@@ -44,15 +45,27 @@ export class HotelController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Get all hotels' })
-  async findAll() {
-    return this.hotelService.findAll();
+  @UseGuards(OptionalJwtAuthGuard)
+  @ApiOperation({
+    summary: 'List active hotels (Administrators also see inactive hotels)',
+  })
+  async findAll(
+    @CurrentUser() currentUser?: AuthenticatedUser,
+    @Query('includeInactive') includeInactive?: string,
+  ) {
+    const showInactive =
+      currentUser?.role === UserRole.ADMINISTRATOR && includeInactive !== 'false';
+    return this.hotelService.findAll(showInactive);
   }
 
   @Get(':id')
+  @UseGuards(OptionalJwtAuthGuard)
   @ApiOperation({ summary: 'Get specific hotel details and its rooms (HTL-02)' })
-  async findOne(@Param('id') id: string) {
-    return this.hotelService.findOne(id);
+  async findOne(
+    @Param('id') id: string,
+    @CurrentUser() currentUser?: AuthenticatedUser,
+  ) {
+    return this.hotelService.findOne(id, currentUser?.role === UserRole.ADMINISTRATOR);
   }
 
   @Patch(':id')
@@ -63,8 +76,9 @@ export class HotelController {
   async update(
     @Param('id') id: string,
     @Body() updateHotelDto: UpdateHotelDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.hotelService.update(id, updateHotelDto);
+    return this.hotelService.update(id, updateHotelDto, user);
   }
 
   @Post(':id/photos')
@@ -103,8 +117,9 @@ export class HotelController {
   async createRoom(
     @Param('id') hotelId: string,
     @Body() createRoomDto: CreateRoomDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.hotelService.createRoom(hotelId, createRoomDto);
+    return this.hotelService.createRoom(hotelId, createRoomDto, user);
   }
 
   @Patch(':id/rooms/:roomId')
@@ -113,10 +128,12 @@ export class HotelController {
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Update room details (HTL-05)' })
   async updateRoom(
+    @Param('id') hotelId: string,
     @Param('roomId') roomId: string,
     @Body() updateRoomDto: UpdateRoomDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.hotelService.updateRoom(roomId, updateRoomDto);
+    return this.hotelService.updateRoom(hotelId, roomId, updateRoomDto, user);
   }
 
   @Delete(':id/rooms/:roomId')
@@ -124,14 +141,21 @@ export class HotelController {
   @Roles(UserRole.HOTEL_MODERATOR, UserRole.ADMINISTRATOR)
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Delete a room (HTL-06)' })
-  async removeRoom(@Param('roomId') roomId: string) {
-    return this.hotelService.removeRoom(roomId);
+  async removeRoom(
+    @Param('id') hotelId: string,
+    @Param('roomId') roomId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.hotelService.removeRoom(hotelId, roomId, user);
   }
 
   @Get(':id/rooms/:roomId/availability')
   @ApiOperation({ summary: 'Get availability records for a specific room' })
-  async getRoomAvailability(@Param('roomId') roomId: string) {
-    return this.hotelService.getRoomAvailability(roomId);
+  async getRoomAvailability(
+    @Param('id') hotelId: string,
+    @Param('roomId') roomId: string,
+  ) {
+    return this.hotelService.getRoomAvailability(hotelId, roomId);
   }
 
   @Put(':id/policies')
@@ -142,8 +166,9 @@ export class HotelController {
   async updatePolicies(
     @Param('id') hotelId: string,
     @Body() policyDto: HotelPolicyDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.hotelService.updatePolicies(hotelId, policyDto);
+    return this.hotelService.updatePolicies(hotelId, policyDto, user);
   }
 
   @Post(':id/rooms/:roomId/availability')
@@ -155,8 +180,9 @@ export class HotelController {
     @Param('id') hotelId: string,
     @Param('roomId') roomId: string,
     @Body() dto: CreateRoomAvailabilityDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.hotelService.createRoomAvailability(hotelId, roomId, dto);
+    return this.hotelService.createRoomAvailability(hotelId, roomId, dto, user);
   }
 
   @Patch(':id/rooms/:roomId/availability/:availabilityId')
@@ -169,8 +195,9 @@ export class HotelController {
     @Param('roomId') roomId: string,
     @Param('availabilityId') availabilityId: string,
     @Body() dto: UpdateRoomAvailabilityDto,
+    @CurrentUser() user: AuthenticatedUser,
   ) {
-    return this.hotelService.updateRoomAvailability(hotelId, roomId, availabilityId, dto);
+    return this.hotelService.updateRoomAvailability(hotelId, roomId, availabilityId, dto, user);
   }
 
   @Get(':id/availability')
@@ -178,8 +205,11 @@ export class HotelController {
   @Roles(UserRole.HOTEL_MODERATOR, UserRole.ADMINISTRATOR)
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'Get overall hotel availability overview (HTL-08)' })
-  async getHotelAvailability(@Param('id') hotelId: string) {
-    return this.hotelService.getHotelAvailability(hotelId);
+  async getHotelAvailability(
+    @Param('id') hotelId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.hotelService.getHotelAvailability(hotelId, user);
   }
 
   @Get(':id/rooms/available')
@@ -197,7 +227,10 @@ export class HotelController {
   @Roles(UserRole.HOTEL_MODERATOR, UserRole.ADMINISTRATOR)
   @ApiCookieAuth('access_token')
   @ApiOperation({ summary: 'View reservations for the hotel moderator (HTL-22)' })
-  async getHotelReservations(@Param('id') hotelId: string) {
-    return this.hotelService.getHotelReservations(hotelId);
+  async getHotelReservations(
+    @Param('id') hotelId: string,
+    @CurrentUser() user: AuthenticatedUser,
+  ) {
+    return this.hotelService.getHotelReservations(hotelId, user);
   }
 }

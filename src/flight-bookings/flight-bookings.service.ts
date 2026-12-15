@@ -38,6 +38,7 @@ import { SelectSeatsDto } from './dtos/select-seats.dto';
 import { ChangeFlightDto } from './dtos/change-flight.dto';
 import type { PaymentsService } from '../payments/payments.service';
 import { isValidSeatForCabin } from './seat-map.util';
+import { isValidCalendarDate } from '../flights/utils/timezone.util';
 import { UserRole } from '../users/users-role.enum';
 import type { AuthenticatedUser } from '../common/interfaces/authenticated-user.interface';
 import {
@@ -96,6 +97,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         this.releaseExpiredHolds(),
         this.completeArrivals(),
         this.settlement?.reconcileAirlineRefunds(),
+        this.recoverCancellationRefunds(),
       ]).catch((err: unknown) => {
         this.logger.error(
           'Flight booking background sweep failed',
@@ -104,6 +106,40 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       });
     }, HOLD_SWEEP_INTERVAL_MS);
     this.sweepTimer.unref();
+  }
+
+  async cancellationRefunds(id: string) {
+    return this.settlement?.cancellationRefunds(id) ?? [];
+  }
+
+  private async recoverCancellationRefunds() {
+    if (!this.settlement) return;
+    const payments = await this.getPaymentsService();
+    if (!payments) return;
+    for (let i = 0; i < 10; i++) {
+      // Claim one overdue check across workers. A crash leaves it eligible for retry.
+      const booking = await this.flightBookingModel.findOneAndUpdate(
+        { status: FlightBookingStatus.CANCELLED, refundCheckAt: { $lte: new Date() } },
+        { $set: { refundCheckAt: new Date(Date.now() + 300_000) } },
+        { returnDocument: 'after', sort: { refundCheckAt: 1 } },
+      );
+      if (!booking) break;
+      const id = String(booking._id);
+      const rows = await this.cancellationRefunds(id);
+      // Payments already reconciles pending records. Only allocate missing legs here.
+      const due = Math.round((booking.refundAmount ?? 0) * 100);
+      const recorded = rows.reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+      if (recorded < due) {
+        const created = await payments.issueMultiPaymentRefund({
+          bookingType: 'flight', bookingId: id, userId: String(booking.userId),
+          amount: (due - recorded) / 100, currency: booking.priceBreakdown.currency ?? 'EGP',
+          refundPercent: Math.round(due / booking.priceBreakdown.totalPrice),
+          policyApplied: { ...booking.policySnapshot }, idempotencyScope: 'flight-cancel-' + id,
+        });
+        if (created.reduce((sum, row) => sum + Math.round(row.amount * 100), recorded) < due) continue;
+      }
+      await this.flightBookingModel.updateOne({ _id: booking._id }, { $unset: { refundCheckAt: 1 } });
+    }
   }
 
   private async completeArrivals() {
@@ -287,6 +323,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         extraBagsCount: 0,
         priceBreakdown: {
           baseFarePerPassenger: fare.baseFarePerPassenger,
+          outboundFarePerPassenger: outboundCabin.price,
+          ...(returnCabin ? { returnFarePerPassenger: returnCabin.price } : {}),
           passengerCount: counts.seatedCount,
           adultCount: counts.adults,
           childCount: counts.children,
@@ -1305,14 +1343,22 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       .populate({
         path: 'flightId',
         select:
-          'airlineId flightNumber departureAirportIata arrivalAirportIata departureDateLocal departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
-        populate: { path: 'airlineId', select: 'name iataCode logoUrl' },
+          'airlineId flightNumber departureAirportIata arrivalAirportIata departureAirportId arrivalAirportId departureDateLocal departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
+        populate: [
+          { path: 'airlineId', select: 'name iataCode logoUrl' },
+          { path: 'departureAirportId', select: 'name city country' },
+          { path: 'arrivalAirportId', select: 'name city country' },
+        ],
       })
       .populate({
         path: 'returnFlightId',
         select:
-          'airlineId flightNumber departureAirportIata arrivalAirportIata departureDateLocal departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
-        populate: { path: 'airlineId', select: 'name iataCode logoUrl' },
+          'airlineId flightNumber departureAirportIata arrivalAirportIata departureAirportId arrivalAirportId departureDateLocal departureTimeLocal arrivalTimeLocal departureTimeUtc arrivalTimeUtc status',
+        populate: [
+          { path: 'airlineId', select: 'name iataCode logoUrl' },
+          { path: 'departureAirportId', select: 'name city country' },
+          { path: 'arrivalAirportId', select: 'name city country' },
+        ],
       })
       .exec();
 
@@ -1480,6 +1526,8 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
             status: FlightBookingStatus.CANCELLED,
             cancelledAt: new Date(),
             refundAmount,
+            // Write the recovery marker in the same operation as cancellation.
+            ...(refundAmount > 0 && { refundCheckAt: new Date(Date.now() + 300_000) }),
             ...(dto.reason ? { cancellationReason: dto.reason } : {}),
           },
           ...(priorPendingChange ? { $unset: { pendingChange: 1 } } : {}),
@@ -1604,11 +1652,18 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     const datePattern = /^\d{4}-\d{2}-\d{2}$/;
     const date = query.date?.trim() || undefined;
     const returnDate = query.returnDate?.trim() || undefined;
-    if (date && !datePattern.test(date)) {
-      throw new BadRequestException('date must be in YYYY-MM-DD format');
+    if (date && (!datePattern.test(date) || !isValidCalendarDate(date))) {
+      throw new BadRequestException(
+        'date must be a valid calendar date in YYYY-MM-DD format',
+      );
     }
-    if (returnDate && !datePattern.test(returnDate)) {
-      throw new BadRequestException('returnDate must be in YYYY-MM-DD format');
+    if (
+      returnDate &&
+      (!datePattern.test(returnDate) || !isValidCalendarDate(returnDate))
+    ) {
+      throw new BadRequestException(
+        'returnDate must be a valid calendar date in YYYY-MM-DD format',
+      );
     }
 
     await this.releaseExpiredHolds();
@@ -1670,8 +1725,14 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       ? currentReturn.cabins.find((c) => c.cabinClass === returnCabinClass)
       : null;
 
-    const currentOutboundPrice = currentOutboundCabin?.price ?? 0;
-    const currentReturnPrice = currentReturnCabin?.price ?? 0;
+    const { lockedOutboundPrice, lockedReturnPrice } =
+      this.resolveLockedLegFares(
+        booking,
+        currentOutboundCabin?.price ?? 0,
+        currentReturnCabin?.price ?? 0,
+      );
+    const currentOutboundPrice = lockedOutboundPrice;
+    const currentReturnPrice = lockedReturnPrice;
     const extraBaggageFee = booking.priceBreakdown.extraBaggageFee ?? 0;
     const oldTotalPrice = Math.round((booking.priceBreakdown.totalPrice ?? 0) * 100) / 100;
     const currency = (booking.priceBreakdown.currency ?? 'EGP').toUpperCase();
@@ -1696,6 +1757,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       cabinClass: CabinClass,
       isCurrent: boolean,
       otherLegPrice: number,
+      lockedCurrentLegPrice: number,
     ) => {
       const cabin = flight.cabins.find((c) => c.cabinClass === cabinClass);
       if (!cabin) return null;
@@ -1706,8 +1768,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       if (!isCurrent && availableSeats < counts.seatedCount) {
         return null;
       }
+      const effectiveCabinPrice = isCurrent ? lockedCurrentLegPrice : cabin.price;
       const fare = calculateFlightFareBreakdown(
-        cabin.price + otherLegPrice,
+        effectiveCabinPrice + otherLegPrice,
         counts,
       );
       const newTotalPrice = Math.round((fare.baseTotal + extraBaggageFee) * 100) / 100;
@@ -1734,7 +1797,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         arrivalTimeUtc: flight.arrivalTimeUtc,
         durationMinutes,
         cabinClass,
-        cabinPrice: cabin.price,
+        cabinPrice: effectiveCabinPrice,
         availableSeats,
         newTotalPrice,
         fareDifference,
@@ -1750,6 +1813,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
           booking.cabinClass,
           String(f._id) === booking.flightId.toString(),
           currentReturnPrice,
+          currentOutboundPrice,
         ),
       )
       .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -1777,6 +1841,7 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
             returnCabinClass,
             String(f._id) === booking.returnFlightId!.toString(),
             currentOutboundPrice,
+            currentReturnPrice,
           ),
         )
         .filter((item): item is NonNullable<typeof item> => item !== null);
@@ -2020,11 +2085,34 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       }
     }
 
+    const currentOutboundCabinLive = currentOutbound.cabins.find(
+      (c) => c.cabinClass === booking.cabinClass,
+    );
+    const currentReturnCabinLive =
+      currentReturn && returnCabinClass
+        ? currentReturn.cabins.find((c) => c.cabinClass === returnCabinClass)
+        : null;
+    const { lockedOutboundPrice, lockedReturnPrice } =
+      this.resolveLockedLegFares(
+        booking,
+        currentOutboundCabinLive?.price ?? 0,
+        currentReturnCabinLive?.price ?? 0,
+      );
+
+    const effectiveOutboundPrice = outboundChanged
+      ? targetOutboundCabin.price
+      : lockedOutboundPrice;
+    const effectiveReturnPrice = booking.returnFlightId
+      ? returnChanged
+        ? (targetReturnCabin?.price ?? 0)
+        : lockedReturnPrice
+      : 0;
+
     const { priceBreakdown, oldTotalPrice, newTotalPrice, fareDifference, currency } =
       this.buildFlightChangePricing(
         booking,
-        targetOutboundCabin.price,
-        targetReturnCabin?.price ?? 0,
+        effectiveOutboundPrice,
+        effectiveReturnPrice,
       );
 
     // ---------- Path A: fareDifference <= 0 (immediate commit; refund if < 0) ----------
@@ -2799,7 +2887,9 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     const bookings = await this.flightBookingModel
       .find({
         $or: [{ flightId: flight._id }, { returnFlightId: flight._id }],
-        status: FlightBookingStatus.CONFIRMED,
+        status: {
+          $in: [FlightBookingStatus.CONFIRMED, FlightBookingStatus.COMPLETED],
+        },
       })
       .sort({ createdAt: 1 })
       .lean()
@@ -2811,8 +2901,14 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       const cabinClass = isReturnLeg
         ? (booking.returnCabinClass ?? booking.cabinClass)
         : booking.cabinClass;
+      const anyPassengerExtraKg = booking.passengers.some(
+        (p) => (p.extraBaggageKg ?? 0) > 0,
+      );
+      const anyPassengerExtraBags = booking.passengers.some(
+        (p) => (p.extraBagsCount ?? 0) > 0,
+      );
 
-      return booking.passengers.map((passenger) => ({
+      return booking.passengers.map((passenger, idx) => ({
         bookingReference: booking.bookingReference ?? '',
         eTicketCode: booking.eTicketCode ?? '',
         cabinClass,
@@ -2821,8 +2917,12 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
         passportNumber: passenger.passportNumber,
         dateOfBirth: passenger.dateOfBirth,
         nationality: passenger.nationality ?? '',
-        extraBaggageKg: passenger.extraBaggageKg ?? 0,
-        extraBagsCount: passenger.extraBagsCount ?? 0,
+        extraBaggageKg:
+          passenger.extraBaggageKg ??
+          (idx === 0 && !anyPassengerExtraKg ? (booking.extraBaggageKg ?? 0) : 0),
+        extraBagsCount:
+          passenger.extraBagsCount ??
+          (idx === 0 && !anyPassengerExtraBags ? (booking.extraBagsCount ?? 0) : 0),
       }));
     });
 
@@ -3484,6 +3584,55 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
+  private resolveLockedLegFares(
+    booking: FlightBookingDocument,
+    liveOutboundPrice: number,
+    liveReturnPrice: number,
+  ): { lockedOutboundPrice: number; lockedReturnPrice: number } {
+    const pb = booking.priceBreakdown;
+    const baseFare = pb?.baseFarePerPassenger ?? 0;
+
+    if (!booking.returnFlightId) {
+      return {
+        lockedOutboundPrice:
+          pb?.outboundFarePerPassenger ?? (baseFare > 0 ? baseFare : liveOutboundPrice),
+        lockedReturnPrice: 0,
+      };
+    }
+
+    const storedOut = pb?.outboundFarePerPassenger;
+    const storedRet = pb?.returnFarePerPassenger;
+    if (storedOut !== undefined && storedRet !== undefined) {
+      return { lockedOutboundPrice: storedOut, lockedReturnPrice: storedRet };
+    }
+    if (storedOut !== undefined) {
+      return {
+        lockedOutboundPrice: storedOut,
+        lockedReturnPrice: Math.max(0, Math.round((baseFare - storedOut) * 100) / 100),
+      };
+    }
+    if (storedRet !== undefined) {
+      return {
+        lockedOutboundPrice: Math.max(0, Math.round((baseFare - storedRet) * 100) / 100),
+        lockedReturnPrice: storedRet,
+      };
+    }
+
+    // Legacy round-trip bookings created before per-leg price snapshots:
+    // keep the unchanged leg anchored against the originally booked baseFarePerPassenger
+    // so live cabin price edits (FLT-05) cannot alter the unchanged leg's price.
+    return {
+      lockedOutboundPrice: Math.max(
+        0,
+        Math.round((baseFare - liveReturnPrice) * 100) / 100,
+      ),
+      lockedReturnPrice: Math.max(
+        0,
+        Math.round((baseFare - liveOutboundPrice) * 100) / 100,
+      ),
+    };
+  }
+
   private buildFlightChangePricing(
     booking: FlightBookingDocument,
     outboundCabinPrice: number,
@@ -3510,6 +3659,10 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
 
     const priceBreakdown = {
       baseFarePerPassenger: fare.baseFarePerPassenger,
+      outboundFarePerPassenger: outboundCabinPrice,
+      ...(booking.returnFlightId
+        ? { returnFarePerPassenger: returnCabinPrice }
+        : {}),
       passengerCount: booking.passengerCount,
       ...(booking.priceBreakdown.adultCount !== undefined
         ? { adultCount: booking.priceBreakdown.adultCount }
@@ -3549,6 +3702,12 @@ export class FlightBookingsService implements OnModuleInit, OnModuleDestroy {
       const quoted = pending.quotedPriceBreakdown;
       return {
         baseFarePerPassenger: quoted.baseFarePerPassenger,
+        ...(quoted.outboundFarePerPassenger !== undefined
+          ? { outboundFarePerPassenger: quoted.outboundFarePerPassenger }
+          : {}),
+        ...(quoted.returnFarePerPassenger !== undefined
+          ? { returnFarePerPassenger: quoted.returnFarePerPassenger }
+          : {}),
         passengerCount: quoted.passengerCount,
         ...(quoted.adultCount !== undefined ? { adultCount: quoted.adultCount } : {}),
         ...(quoted.childCount !== undefined ? { childCount: quoted.childCount } : {}),

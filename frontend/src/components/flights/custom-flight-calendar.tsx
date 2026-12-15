@@ -32,6 +32,7 @@ export interface CustomFlightCalendarProps {
   onConfirm: () => void;
   minDate?: string;      // defaults to local today (YYYY-MM-DD) unless allowPastDates is true
   allowPastDates?: boolean;
+  minNights?: number;
   startLabel?: string;
   endLabel?: string;
   className?: string;
@@ -48,6 +49,7 @@ export function CustomFlightCalendar({
   onConfirm,
   minDate,
   allowPastDates = false,
+  minNights = 0,
   startLabel = "Departure",
   endLabel = "Return",
   className,
@@ -66,11 +68,14 @@ export function CustomFlightCalendar({
   const retDate = useMemo(() => {
     try {
       const parsed = startOfDay(parseISO(returnDate));
-      return Number.isNaN(parsed.getTime()) ? addDays(todayDate, 8) : parsed;
+      const minReturn = addDays(depDate, minNights);
+      return Number.isNaN(parsed.getTime()) || isBefore(parsed, minReturn)
+        ? addDays(depDate, Math.max(7, minNights))
+        : parsed;
     } catch {
-      return addDays(todayDate, 8);
+      return addDays(depDate, Math.max(7, minNights));
     }
-  }, [returnDate, todayDate]);
+  }, [returnDate, depDate, minNights]);
 
   const minSelectableDate = useMemo(() => {
     const floor = allowPastDates ? new Date(1970, 0, 1) : todayDate;
@@ -132,17 +137,36 @@ export function CustomFlightCalendar({
 
     if (activeTab === "departure") {
       onSelectDeparture(formatted);
-      if (isBefore(retDate, day) || isSameDay(retDate, day)) {
-        const nextReturn = addDays(day, 7);
+      const minReturn = addDays(day, minNights);
+      const parsedReturn = returnDate ? startOfDay(parseISO(returnDate)) : null;
+      const hasValidReturn =
+        Boolean(parsedReturn) &&
+        !Number.isNaN(parsedReturn!.getTime()) &&
+        !isBefore(parsedReturn!, minReturn);
+      if (
+        !hasValidReturn ||
+        isBefore(retDate, day) ||
+        (minNights > 0 ? isBefore(retDate, minReturn) : isSameDay(retDate, day))
+      ) {
+        const nextReturn = addDays(day, Math.max(7, minNights));
         onSelectReturn(format(nextReturn, "yyyy-MM-dd"));
       }
       setActiveTab("return");
     } else {
+      const minReturn = addDays(depDate, minNights);
       if (isBefore(day, depDate)) {
         onSelectDeparture(formatted);
-        const nextReturn = addDays(day, 7);
+        const nextReturn = addDays(day, Math.max(7, minNights));
         onSelectReturn(format(nextReturn, "yyyy-MM-dd"));
+      } else if (minNights > 0 && isBefore(day, minReturn)) {
+        if (!departureDate) {
+          onSelectDeparture(format(depDate, "yyyy-MM-dd"));
+        }
+        onSelectReturn(format(minReturn, "yyyy-MM-dd"));
       } else {
+        if (!departureDate) {
+          onSelectDeparture(format(depDate, "yyyy-MM-dd"));
+        }
         onSelectReturn(formatted);
       }
     }
@@ -327,7 +351,23 @@ export function CustomFlightCalendar({
 
         <button
           type="button"
-          onClick={onConfirm}
+          onClick={() => {
+            if (tripType === "round-trip" && minNights > 0) {
+              const parsedDep = departureDate ? startOfDay(parseISO(departureDate)) : null;
+              const parsedRet = returnDate ? startOfDay(parseISO(returnDate)) : null;
+              const hasValidPair =
+                Boolean(parsedDep) &&
+                Boolean(parsedRet) &&
+                !Number.isNaN(parsedDep!.getTime()) &&
+                !Number.isNaN(parsedRet!.getTime()) &&
+                differenceInCalendarDays(parsedRet!, parsedDep!) >= minNights;
+              if (!hasValidPair) {
+                onSelectDeparture(format(depDate, "yyyy-MM-dd"));
+                onSelectReturn(format(retDate, "yyyy-MM-dd"));
+              }
+            }
+            onConfirm();
+          }}
           className="h-10 px-5 bg-[var(--ink)] hover:bg-[#303131] text-white text-xs font-bold rounded-full transition-colors cursor-pointer flex items-center gap-1.5"
         >
           <CheckIcon className="w-3.5 h-3.5" />

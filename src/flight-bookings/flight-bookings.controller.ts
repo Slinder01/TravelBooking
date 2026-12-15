@@ -389,6 +389,7 @@ export class FlightBookingsController {
           refundPercentage: booking.policySnapshot?.refundPercentage ?? 0,
         },
         refund: result,
+        refunds: booking.refundAmount ? await this.flightBookingsService.cancellationRefunds(id) : [result],
       };
     }
 

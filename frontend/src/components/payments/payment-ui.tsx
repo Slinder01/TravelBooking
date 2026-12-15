@@ -26,7 +26,14 @@ const TONES = {
 };
 
 export function PaymentStatusTag({ status, className }: { status: PaymentStatus; className?: string }) {
-  const tone = status === "succeeded" ? "confirmed" : status === "failed" ? "alert" : status === "refunded" ? "neutral" : "hold";
+  const tone =
+    status === "succeeded"
+      ? "confirmed"
+      : status === "failed" || status === "refund_failed"
+        ? "alert"
+        : status === "refunded"
+          ? "neutral"
+          : "hold";
   return <Tag tone={tone} className={className}>{PAYMENT_LABELS[status] ?? status}</Tag>;
 }
 

@@ -74,6 +74,9 @@ export class BookingService {
         !requested.length || (dto.rooms && dto.roomId)) {
       throw new BadRequestException('Select distinct rooms for this stay.');
     }
+    if (!Types.ObjectId.isValid(dto.hotelId)) {
+      throw new BadRequestException('Invalid hotel ID.');
+    }
     await this.sweep();
     const hotelId = new Types.ObjectId(dto.hotelId);
     return this.bookingModel.db.transaction(async session => {
@@ -111,8 +114,24 @@ export class BookingService {
         }, { $set: { availableCount: 0 } }, { session });
         if (claim.modifiedCount !== nights) throw new ConflictException('Room no longer available.');
         guests += count;
-        lines.push({ roomId: room._id, roomNumber: room.roomNumber, adults, children, childAges,
-          pricePerNight: room.pricePerNight, totalPrice: room.pricePerNight * nights });
+        const roomTotal = Number(
+          dates
+            .reduce(
+              (sum, day) => sum + (typeof day.price === 'number' ? day.price : room.pricePerNight),
+              0,
+            )
+            .toFixed(2),
+        );
+        const effectiveNightly = Number((roomTotal / nights).toFixed(2));
+        lines.push({
+          roomId: room._id,
+          roomNumber: room.roomNumber,
+          adults,
+          children,
+          childAges,
+          pricePerNight: effectiveNightly,
+          totalPrice: roomTotal,
+        });
       }
       if (!lines.some(r => r.adults > 0)) throw new BadRequestException('At least one adult is required.');
       const cancellationPolicy = (hotel.policies?.cancellationTiers ?? []).map(t => ({
@@ -143,6 +162,7 @@ export class BookingService {
   }
 
   async cancelBooking(bookingId: string, userId: string, recordRefund?: (session: ClientSession) => Promise<void>) {
+    if (!Types.ObjectId.isValid(bookingId)) throw new NotFoundException('Booking not found');
     const booking = await this.release(bookingId, userId, recordRefund);
     if (!booking) throw new ConflictException('Only confirmed reservations before check-in can be cancelled.');
     return booking;

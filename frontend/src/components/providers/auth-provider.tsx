@@ -8,13 +8,18 @@ import {
   useMemo,
   useState,
 } from "react";
-import { fetchCurrentUser, logoutCurrentUser } from "@/lib/auth-client";
+import {
+  clearSessionHint,
+  fetchCurrentUser,
+  logoutCurrentUser,
+} from "@/lib/auth-client";
 import { SessionUser } from "@/types/flights";
 
 interface AuthContextValue {
   user: SessionUser | null;
   isLoading: boolean;
   logout: () => Promise<void>;
+  clearUser: () => void;
   refresh: () => Promise<void>;
 }
 
@@ -51,14 +56,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
+  const clearUser = useCallback(() => {
+    clearSessionHint();
+    setUser(null);
+  }, []);
+
   const value = useMemo(
     () => ({
       user,
       isLoading,
       logout,
+      clearUser,
       refresh,
     }),
-    [user, isLoading, logout, refresh]
+    [user, isLoading, logout, clearUser, refresh]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

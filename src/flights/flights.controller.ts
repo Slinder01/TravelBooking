@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -107,11 +108,19 @@ export class FlightsController {
   })
   findManaged(
     @CurrentUser() currentUser: AuthenticatedUser,
-    @Query('airlineId') airlineId?: string,
-    @Query('status') status?: string,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
+    @Query('airlineId') airlineId?: string | string[],
+    @Query('status') status?: string | string[],
+    @Query('page') page?: string | string[],
+    @Query('limit') limit?: string | string[],
   ) {
+    if (
+      Array.isArray(airlineId) ||
+      Array.isArray(status) ||
+      Array.isArray(page) ||
+      Array.isArray(limit)
+    ) {
+      throw new BadRequestException('Query parameters must be single values');
+    }
     const parsedPage = page !== undefined && page !== '' ? Number(page) : undefined;
     const parsedLimit = limit !== undefined && limit !== '' ? Number(limit) : undefined;
     return this.flightsService.findManagedFlights(
@@ -139,8 +148,11 @@ export class FlightsController {
   @ApiBadRequestResponse({ description: 'Invalid flight ID format' })
   getSeatMap(
     @Param('id') id: string,
-    @Query('cabinClass') cabinClass?: string,
+    @Query('cabinClass') cabinClass?: string | string[],
   ) {
+    if (Array.isArray(cabinClass)) {
+      throw new BadRequestException('Query parameter "cabinClass" must be a single value');
+    }
     return this.flightsService.getSeatMap(id, cabinClass);
   }
 

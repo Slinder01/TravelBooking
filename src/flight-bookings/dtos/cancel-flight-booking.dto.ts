@@ -10,6 +10,6 @@ export class CancelFlightBookingDto {
   @IsOptional()
   @IsString()
   @MaxLength(300)
-  @Transform(({ value }) => value?.trim())
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   reason?: string;
 }

@@ -71,7 +71,8 @@ async function fetchHotelWorkspaceData(hotelId: string) {
 
 export function useHotelModeratorDashboard(
   initialHotels: HotelItem[],
-  assignedHotelId?: string
+  assignedHotelId?: string,
+  currentUserRole?: string
 ) {
   const { formatPrice } = useCurrency();
   const tierIdSeq = useRef(3);
@@ -193,7 +194,7 @@ export function useHotelModeratorDashboard(
   );
 
   useEffect(() => {
-    if (initialHotels.length > 0) return;
+    if (initialHotels.length > 0 || currentUserRole !== "ADMINISTRATOR") return;
     let active = true;
     listHotelsClient()
       .then((list) => {
@@ -209,7 +210,7 @@ export function useHotelModeratorDashboard(
     return () => {
       active = false;
     };
-  }, [initialHotels.length, assignedHotelId, selectedHotelId]);
+  }, [initialHotels.length, assignedHotelId, selectedHotelId, currentUserRole]);
 
   useEffect(() => {
     if (!selectedHotelId) return;
@@ -455,15 +456,24 @@ export function useHotelModeratorDashboard(
 
   function handleCreateAvailability(e: FormEvent) {
     e.preventDefault();
-    if (!selectedHotelId || !targetRoomId || !availDate) {
-      toast.error(!availDate ? "Please select a date." : "Please select a room first.");
+    const hasRange = Boolean(availStartDate && availEndDate);
+    const hasPartialRange = Boolean(availStartDate) !== Boolean(availEndDate);
+    if (!selectedHotelId || !targetRoomId) {
+      toast.error("Please select a room first.");
+      return;
+    }
+    if (hasPartialRange) {
+      toast.error("Provide both Range Start and Range End dates.");
+      return;
+    }
+    if (!availDate && !hasRange) {
+      toast.error("Please select a target date or a date range.");
       return;
     }
     void runAction(async () => {
       await createRoomAvailabilityClient(selectedHotelId, targetRoomId, {
-        date: availDate,
-        ...(availStartDate ? { startDate: availStartDate } : {}),
-        ...(availEndDate ? { endDate: availEndDate } : {}),
+        ...(availDate ? { date: availDate } : {}),
+        ...(hasRange ? { startDate: availStartDate, endDate: availEndDate } : {}),
         availableCount: isBlocked ? 0 : Number(availCount),
         price: Number(availPrice),
         isBlocked,
@@ -477,18 +487,30 @@ export function useHotelModeratorDashboard(
     }, "Could not save availability entry.");
   }
 
-  function handleSaveAvailabilityEdit(e: FormEvent) {
+  function handleSaveAvailabilityEdit(
+    e: FormEvent,
+    overrides?: { price?: number; isBlocked?: boolean }
+  ) {
     e.preventDefault();
     if (!selectedHotelId || !editingAvailRecord) return;
+    if (Boolean(editAvailStartDate) !== Boolean(editAvailEndDate)) {
+      toast.error("Provide both Start Date and End Date to update a range.");
+      return;
+    }
+    const nextBlocked = overrides?.isBlocked;
+    const nextCount = nextBlocked ? 0 : Number(editAvailCount);
     void runAction(async () => {
       await updateRoomAvailabilityClient(
         selectedHotelId,
         String(editingAvailRecord.roomId),
         editingAvailRecord._id,
         {
-          ...(editAvailStartDate ? { startDate: editAvailStartDate } : {}),
-          ...(editAvailEndDate ? { endDate: editAvailEndDate } : {}),
-          availableCount: Number(editAvailCount),
+          ...(editAvailStartDate && editAvailEndDate
+            ? { startDate: editAvailStartDate, endDate: editAvailEndDate }
+            : {}),
+          availableCount: nextCount,
+          ...(nextBlocked !== undefined ? { isBlocked: nextBlocked } : {}),
+          ...(overrides?.price !== undefined ? { price: Number(overrides.price) } : {}),
         }
       );
       toast.success("Availability updated");
@@ -569,14 +591,16 @@ export function useHotelModeratorDashboard(
 
   const propertyOptions = useMemo(
     () => [
-      { value: "", label: "Create new property", sublabel: "Start a blank hotel listing" },
+      ...(currentUserRole === "ADMINISTRATOR"
+        ? [{ value: "", label: "Create new property", sublabel: "Start a blank hotel listing" }]
+        : []),
       ...hotels.map((h) => ({
         value: h._id,
         label: h.name,
         sublabel: [h.city, h.country].filter(Boolean).join(", ") || "Property",
       })),
     ],
-    [hotels]
+    [hotels, currentUserRole]
   );
 
   const roomOptions = useMemo(

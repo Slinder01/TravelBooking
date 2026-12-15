@@ -1,4 +1,3 @@
-import { cacheLife, cacheTag } from "next/cache";
 import type { Itinerary, ItinerarySummaryItem, Paginated } from "@/types/itineraries";
 import { BACKEND_URL, privateGet, type ServerResult } from "./backend-server";
 
@@ -39,14 +38,13 @@ export async function searchPublicItineraries(params: PublicSearchParams): Promi
 }
 
 /**
- * Public itinerary detail is the same for every visitor, so it is cached and
- * revalidated periodically (ISR-style). Network failures throw so they are never cached.
+ * Public itinerary detail is fetched dynamically without caching so privacy changes,
+ * deletions, owner deactivations, and moderation actions take effect immediately.
  */
 export async function fetchPublicItinerary(id: string): Promise<Itinerary | null> {
-  "use cache";
-  cacheLife("minutes");
-  cacheTag(`public-itinerary-${id}`);
-  const res = await fetch(`${BACKEND_URL}/api/itineraries/public/${encodeURIComponent(id)}`);
+  const res = await fetch(`${BACKEND_URL}/api/itineraries/public/${encodeURIComponent(id)}`, {
+    cache: "no-store",
+  });
   if (res.status === 404 || res.status === 400) return null;
   if (!res.ok) throw new Error(`Public itinerary request failed with status ${res.status}`);
   return (await res.json()) as Itinerary;

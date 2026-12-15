@@ -81,8 +81,15 @@ export class ItineraryTravelSearchService {
           minRating: q.minRating,
           sortBy: q.sortBy,
         };
-        const hotels = await this.hotels.searchHotels(searchParams);
-        return { stay, searchParams, count: hotels.length, hotels };
+        try {
+          const hotels = await this.hotels.searchHotels(searchParams);
+          return { stay, searchParams, count: hotels.length, hotels };
+        } catch (err) {
+          if (err instanceof HttpException) {
+            return { stay, searchParams, count: 0, hotels: [], message: err.message };
+          }
+          throw err;
+        }
       }),
     );
 

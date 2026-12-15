@@ -30,23 +30,40 @@ export function FlightDetailClient({
   initialInfants = 0,
   initialCabinClass,
 }: FlightDetailClientProps) {
-  const [selectedCabinClass, setSelectedCabinClass] = useState<CabinClass>(
-    initialCabinClass || flight.cheapestCabin || flight.cabins[0]?.cabinClass || "ECONOMY"
-  );
+  const resolveInitialCabin = (): CabinClass => {
+    if (
+      initialCabinClass &&
+      flight.cabins.some((c) => c.cabinClass === initialCabinClass)
+    ) {
+      return initialCabinClass;
+    }
+    if (
+      flight.cheapestCabin &&
+      flight.cabins.some((c) => c.cabinClass === flight.cheapestCabin)
+    ) {
+      return flight.cheapestCabin;
+    }
+    return flight.cabins[0]?.cabinClass || "ECONOMY";
+  };
+
+  const [selectedCabinClass, setSelectedCabinClass] = useState<CabinClass>(resolveInitialCabin);
   const [adults, setAdults] = useState<number>(initialAdults);
   const [childrenCount, setChildrenCount] = useState<number>(initialChildren);
   const [infants, setInfants] = useState<number>(initialInfants);
   const passengers = adults + childrenCount;
+
+  const activeCabin =
+    flight.cabins.find((c) => c.cabinClass === selectedCabinClass) || flight.cabins[0];
+  const resolvedCabinClass = activeCabin?.cabinClass || selectedCabinClass;
+
   const { isHolding, handleHold } = useFlightDetailHold(
     flight,
-    selectedCabinClass,
+    resolvedCabinClass,
     passengers,
     adults,
     childrenCount,
     infants
   );
-
-  const activeCabin = flight.cabins.find((c) => c.cabinClass === selectedCabinClass) || flight.cabins[0];
   const isScheduled = flight.status === "Scheduled";
   const availableSeats = activeCabin?.availableSeats ?? 0;
   const canBook = isScheduled && availableSeats >= passengers;
@@ -131,7 +148,7 @@ export function FlightDetailClient({
                 <CabinTierCard
                   cabin={cabin}
                   label={CABIN_LABELS[cabin.cabinClass] || cabin.cabinClass}
-                  isSelected={cabin.cabinClass === selectedCabinClass}
+                  isSelected={cabin.cabinClass === resolvedCabinClass}
                   onSelect={() => setSelectedCabinClass(cabin.cabinClass)}
                 />
                 <CabinCardAvailability availableSeats={cabin.availableSeats} freeBags={cabin.freeBaggageBags} />
@@ -147,8 +164,8 @@ export function FlightDetailClient({
       </section>
 
       <FlightReserveBar
-        cabinClass={selectedCabinClass}
-        cabinLabel={CABIN_LABELS[selectedCabinClass]}
+        cabinClass={resolvedCabinClass}
+        cabinLabel={CABIN_LABELS[resolvedCabinClass]}
         adults={adults}
         childrenCount={childrenCount}
         infants={infants}

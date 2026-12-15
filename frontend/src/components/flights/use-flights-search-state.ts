@@ -82,7 +82,10 @@ export function useFlightSearchFilterState(currentPoolFlights: Flight[], cabinCl
   const [sortOption, setSortOption] = useState<FlightSortOption>("cheapest");
   const [isFilterDrawerOpen, setIsFilterDrawerOpen] = useState(false);
 
-  const priceBounds = useMemo(() => computePriceBounds(currentPoolFlights), [currentPoolFlights]);
+  const priceBounds = useMemo(
+    () => computePriceBounds(currentPoolFlights),
+    [currentPoolFlights]
+  );
   const effectiveMaxPrice =
     filters.maxPrice !== null ? Math.min(Math.max(filters.maxPrice, priceBounds.min), priceBounds.max) : priceBounds.max;
   const effectiveMinPrice =
@@ -92,8 +95,14 @@ export function useFlightSearchFilterState(currentPoolFlights: Flight[], cabinCl
     () => filterFlights(currentPoolFlights, filters, effectiveMinPrice, effectiveMaxPrice),
     [currentPoolFlights, filters, effectiveMinPrice, effectiveMaxPrice]
   );
-  const sortedFlights = useMemo(() => sortFlights(filteredFlights, sortOption), [filteredFlights, sortOption]);
-  const sortMeta = useMemo(() => computeSortMeta(filteredFlights), [filteredFlights]);
+  const sortedFlights = useMemo(
+    () => sortFlights(filteredFlights, sortOption, filters.selectedCabins),
+    [filteredFlights, sortOption, filters.selectedCabins]
+  );
+  const sortMeta = useMemo(
+    () => computeSortMeta(filteredFlights, filters.selectedCabins),
+    [filteredFlights, filters.selectedCabins]
+  );
 
   const handleResetFilters = () =>
     setFilters({

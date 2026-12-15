@@ -29,12 +29,24 @@ export class ReviewService {
   ) {}
 
   async createReview(bookingId: string, userId: string, dto: CreateReviewDto): Promise<Review> {
+    if (!Types.ObjectId.isValid(bookingId)) {
+      throw new NotFoundException('Booking not found');
+    }
+
     const booking = await this.bookingModel.findOne({ _id: bookingId, userId }).exec();
     if (!booking) {
       throw new NotFoundException('Booking not found');
     }
 
-    if (booking.status.toUpperCase() !== 'COMPLETED' || new Date() < new Date(booking.checkOutDate)) {
+    const normalizedStatus = booking.status.toUpperCase();
+    const checkOutDate = new Date(booking.checkOutDate);
+    const isCompletedOrCheckedOut =
+      normalizedStatus === 'COMPLETED' ||
+      (normalizedStatus === 'CONFIRMED' &&
+        !Number.isNaN(checkOutDate.getTime()) &&
+        new Date() >= checkOutDate);
+
+    if (!isCompletedOrCheckedOut) {
       throw new BadRequestException('You can only review a completed stay');
     }
 
@@ -64,6 +76,10 @@ export class ReviewService {
   }
 
   async updateReview(reviewId: string, userId: string, dto: CreateReviewDto): Promise<Review> {
+    if (!Types.ObjectId.isValid(reviewId)) {
+      throw new NotFoundException('Review not found');
+    }
+
     const review = await this.reviewModel.findById(reviewId).exec();
     if (!review) {
       throw new NotFoundException('Review not found');
@@ -81,6 +97,10 @@ export class ReviewService {
   }
 
   async deleteReview(reviewId: string, userId: string): Promise<{ message: string }> {
+    if (!Types.ObjectId.isValid(reviewId)) {
+      throw new NotFoundException('Review not found');
+    }
+
     const review = await this.reviewModel.findById(reviewId).exec();
     if (!review) {
       throw new NotFoundException('Review not found');
@@ -96,6 +116,10 @@ export class ReviewService {
   }
 
   async adminDeleteReview(reviewId: string): Promise<{ message: string }> {
+    if (!Types.ObjectId.isValid(reviewId)) {
+      throw new NotFoundException('Review not found');
+    }
+
     const review = await this.reviewModel.findById(reviewId).exec();
     if (!review) throw new NotFoundException('Review not found');
     await this.reviewModel.deleteOne({ _id: reviewId }).exec();
@@ -114,6 +138,10 @@ export class ReviewService {
   }
 
   async getHotelReviews(hotelId: string): Promise<Review[]> {
+    if (!Types.ObjectId.isValid(hotelId)) {
+      throw new NotFoundException('Hotel not found');
+    }
+
     return (this.reviewModel.find({ hotelId, isHidden: { $ne: true } })
       .populate('userId', 'name')
       .sort({ createdAt: -1 })

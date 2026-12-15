@@ -25,3 +25,4 @@ export class RoomAvailability {
 }
 
 export const RoomAvailabilitySchema = SchemaFactory.createForClass(RoomAvailability);
+RoomAvailabilitySchema.index({ roomId: 1, date: 1 });

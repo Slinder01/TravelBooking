@@ -6,6 +6,7 @@ import { AirlineLogo } from "@/components/airlines/airline-logo";
 import { AirplaneIcon, CheckIcon, MoonStarsIcon, SunIcon, SunriseIcon } from "@/components/ui/icons";
 import { CabinClass, Flight } from "@/types/flights";
 import { cn } from "@/lib/utils";
+import { getEffectiveFlightPrice } from "@/lib/flights-search-utils";
 import { useCurrency } from "@/components/providers/currency-provider";
 
 export interface FilterState {
@@ -480,6 +481,7 @@ function PriceFilterSection({
           <input
             id={`${minSliderId}-input`}
             type="number"
+            step="any"
             min={convertFromEgp(priceBounds.min)}
             max={convertFromEgp(activeMaxPrice)}
             value={minDraft ?? String(convertFromEgp(activeMinPrice))}
@@ -519,6 +521,7 @@ function PriceFilterSection({
           <input
             id={`${maxSliderId}-input`}
             type="number"
+            step="any"
             min={convertFromEgp(activeMinPrice)}
             max={convertFromEgp(priceBounds.max)}
             value={maxDraft ?? String(convertFromEgp(activeMaxPrice))}
@@ -780,7 +783,7 @@ export function FlightFilterGroups({
     const map = new Map<string, AirlineMeta>();
     for (const flight of flights) {
       const key = flight.airlineName;
-      const price = flight.cheapestPrice || 0;
+      const price = getEffectiveFlightPrice(flight, filters.selectedCabins);
       const existing = map.get(key);
       if (!existing) {
         map.set(key, {
@@ -799,7 +802,7 @@ export function FlightFilterGroups({
       }
     }
     return Array.from(map.values()).sort((a, b) => a.minPrice - b.minPrice);
-  }, [flights]);
+  }, [flights, filters.selectedCabins]);
 
   const cabinMeta = useMemo(() => {
     const stats: Record<CabinClass, { minPrice: number | null; count: number }> = {
@@ -837,12 +840,11 @@ export function FlightFilterGroups({
     const counts = new Array<number>(bucketCount).fill(0);
 
     for (const flight of flights) {
-      const price = flight.cheapestPrice || priceBounds.min;
-      const idx = Math.min(
-        bucketCount - 1,
-        Math.max(0, Math.floor(((price - priceBounds.min) / span) * bucketCount))
-      );
-      counts[idx] += 1;
+      for (const cabin of flight.cabins) {
+        if (cabin.availableSeats <= 0 || (filters.selectedCabins.length && !filters.selectedCabins.includes(cabin.cabinClass))) continue;
+        const idx = Math.floor(((cabin.price - priceBounds.min) / span) * bucketCount);
+        counts[Math.min(bucketCount - 1, Math.max(0, idx))] += 1;
+      }
     }
 
     const maxCount = Math.max(...counts, 1);
@@ -852,7 +854,7 @@ export function FlightFilterGroups({
       count,
       heightPct: count === 0 ? 18 : Math.round(38 + (count / maxCount) * 62),
     }));
-  }, [flights, priceBounds]);
+  }, [flights, priceBounds, filters.selectedCabins]);
 
   const selectedAirlinesSet = useMemo(() => new Set(filters.selectedAirlines), [filters.selectedAirlines]);
   const selectedCabinsSet = useMemo(() => new Set(filters.selectedCabins), [filters.selectedCabins]);

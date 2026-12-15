@@ -1,8 +1,9 @@
 import { IsBoolean, IsDateString, IsNumber, IsOptional, Min } from 'class-validator';
 
 export class CreateRoomAvailabilityDto {
+  @IsOptional()
   @IsDateString()
-  date: string;
+  date?: string;
 
   @IsOptional()
   @IsDateString()
@@ -16,9 +17,10 @@ export class CreateRoomAvailabilityDto {
   @Min(0)
   availableCount: number;
 
+  @IsOptional()
   @IsNumber()
   @Min(0)
-  price: number;
+  price?: number;
 
   @IsOptional()
   @IsBoolean()

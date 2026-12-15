@@ -33,7 +33,7 @@ export function BaggagePolicyCard({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmedExtraPrice = extraBagPriceStr.trim();
-    let parsedExtraBagPrice: number | undefined;
+    let parsedExtraBagPrice: number | null = null;
     if (trimmedExtraPrice !== "") {
       const numericExtraPrice = Number(trimmedExtraPrice);
       if (!Number.isFinite(numericExtraPrice) || numericExtraPrice <= 0) {
@@ -47,7 +47,7 @@ export function BaggagePolicyCard({
       cabinBagAllowanceKg: parseSafeNumber(cabinStr, 7),
       checkedBagAllowanceKg: parseSafeNumber(checkedStr, 23),
       excessBagFeePerKg: parseSafeNumber(excessStr, 20),
-      ...(parsedExtraBagPrice !== undefined ? { extraBagPrice: parsedExtraBagPrice } : {}),
+      extraBagPrice: parsedExtraBagPrice,
       maxExtraBagsPerPassenger: parseSafeNumber(maxExtraBagsStr, 2),
     };
     const res = await updateBaggagePolicy(airlineId, updatedPolicy);

@@ -41,7 +41,7 @@ export class User {
   @Prop()
   phone?: string;
 
-  @Prop({ default: 'USD' })
+  @Prop({ default: 'EGP' })
   preferredCurrency: string;
   
   @Prop({ default: 0 })

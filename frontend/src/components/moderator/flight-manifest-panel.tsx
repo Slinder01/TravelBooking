@@ -46,18 +46,18 @@ export function FlightManifestPanel({
   initialFlightId,
   airlineName,
 }: FlightManifestPanelProps) {
-  const [selectedFlightId, setSelectedFlightId] = useState<string>(
-    initialFlightId || flights[0]?._id || ""
-  );
+  const resolvedInitialId =
+    initialFlightId && flights.some((f) => f._id === initialFlightId)
+      ? initialFlightId
+      : flights[0]?._id || "";
+  const [selectedFlightId, setSelectedFlightId] = useState<string>(resolvedInitialId);
   const [manifest, setManifest] = useState<FlightManifestResponse | null>(null);
   const [bookings, setBookings] = useState<FlightBookingRecord[]>([]);
   const [bookingStatusFilter, setBookingStatusFilter] =
     useState<BookingStatusFilter>("ALL");
   const [bookingsPage, setBookingsPage] = useState(1);
   const [manifestPage, setManifestPage] = useState(1);
-  const [isLoading, setIsLoading] = useState(
-    () => Boolean(initialFlightId || flights[0]?._id)
-  );
+  const [isLoading, setIsLoading] = useState(() => Boolean(resolvedInitialId));
   const [isDownloading, setIsDownloading] = useState(false);
   const [isJsonModalOpen, setIsJsonModalOpen] = useState(false);
 

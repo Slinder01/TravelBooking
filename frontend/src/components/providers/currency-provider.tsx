@@ -6,9 +6,11 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
+import { useAuth } from "@/components/providers/auth-provider";
 import {
   DEFAULT_RATES,
   type FxRatesMap,
@@ -20,17 +22,25 @@ import { formatCurrency } from "@/lib/utils";
 const CURRENCY_COOKIE = "voya_currency";
 const listeners = new Set<() => void>();
 
-function readCurrencyCookie(): SupportedCurrency {
-  if (typeof document === "undefined") return "EGP";
+function normalizeCurrency(raw?: string | null): SupportedCurrency | null {
+  const val = raw?.trim().toUpperCase();
+  if (val === "USD" || val === "EUR" || val === "EGP") {
+    return val;
+  }
+  return null;
+}
+
+function readRawCurrencyCookie(): SupportedCurrency | null {
+  if (typeof document === "undefined") return null;
   const prefix = `${CURRENCY_COOKIE}=`;
   const match = document.cookie
     .split("; ")
     .find((row) => row.startsWith(prefix));
-  const val = match?.slice(prefix.length).trim().toUpperCase();
-  if (val === "USD" || val === "EUR" || val === "EGP") {
-    return val;
-  }
-  return "EGP";
+  return normalizeCurrency(match?.slice(prefix.length));
+}
+
+function readCurrencyCookie(): SupportedCurrency {
+  return readRawCurrencyCookie() ?? "EGP";
 }
 
 function subscribeCurrencyCookie(callback: () => void): () => void {
@@ -61,6 +71,7 @@ interface CurrencyContextValue {
 const CurrencyContext = createContext<CurrencyContextValue | null>(null);
 
 export function CurrencyProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
   const currency = useSyncExternalStore<SupportedCurrency>(
     subscribeCurrencyCookie,
     readCurrencyCookie,
@@ -68,6 +79,35 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
   );
   const [rates, setRates] = useState<FxRatesMap>(DEFAULT_RATES);
   const [rateSource, setRateSource] = useState<string>("fallback");
+  const userOverrodeRef = useRef(false);
+  const wasAuthenticatedRef = useRef(false);
+  const lastSyncedRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!user) {
+      if (wasAuthenticatedRef.current) {
+        wasAuthenticatedRef.current = false;
+        userOverrodeRef.current = false;
+      }
+      lastSyncedRef.current = null;
+      return;
+    }
+
+    wasAuthenticatedRef.current = true;
+    const preferred = normalizeCurrency(user.preferredCurrency);
+    if (!preferred) return;
+
+    const syncKey = `${user.id}:${preferred}`;
+    if (lastSyncedRef.current === syncKey) return;
+
+    const cookieVal = readRawCurrencyCookie();
+    if (!cookieVal || !userOverrodeRef.current) {
+      lastSyncedRef.current = syncKey;
+      if (cookieVal !== preferred) {
+        writeCurrencyCookie(preferred);
+      }
+    }
+  }, [user]);
 
   useEffect(() => {
     let active = true;
@@ -89,6 +129,7 @@ export function CurrencyProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setCurrency = useCallback((next: SupportedCurrency) => {
+    userOverrodeRef.current = true;
     writeCurrencyCookie(next);
   }, []);
 

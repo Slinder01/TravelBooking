@@ -1,3 +1,4 @@
+import { fetchWithSession } from "@/lib/session-refresh";
 import type { SessionUser } from "@/types/flights";
 
 export async function accountRequest<T = Record<string, unknown>>(
@@ -5,9 +6,8 @@ export async function accountRequest<T = Record<string, unknown>>(
   method = "GET",
   body?: unknown
 ): Promise<T> {
-  const response = await fetch(path, {
+  const response = await fetchWithSession(path, {
     method,
-    credentials: "include",
     headers: {
       Accept: "application/json",
       ...(body ? { "Content-Type": "application/json" } : {}),
@@ -29,4 +29,16 @@ export async function accountRequest<T = Record<string, unknown>>(
 
 export function fetchMyProfile(): Promise<SessionUser> {
   return accountRequest<SessionUser>("/api/users/me");
+}
+
+export function updateAccountProfile(updates: {
+  name?: string;
+  phone?: string;
+  preferredCurrency?: string;
+}): Promise<{ message?: string; user?: SessionUser }> {
+  return accountRequest<{ message?: string; user?: SessionUser }>(
+    "/api/users/me",
+    "PATCH",
+    updates
+  );
 }

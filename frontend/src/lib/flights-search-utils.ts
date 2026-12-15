@@ -1,12 +1,40 @@
 import { FlightSortOption } from "@/components/flights/flight-sort-tabs";
 import { FilterState } from "@/components/flights/flight-filter-groups";
-import { Airport, Flight } from "@/types/flights";
+import { Airport, CabinClass, Flight } from "@/types/flights";
 import { formatMinutes } from "@/lib/utils";
 
-export function computePriceBounds(flights: Flight[]): { min: number; max: number } {
+export function getEffectiveFlightPrice(
+  flight: Flight,
+  selectedCabins?: CabinClass[]
+): number {
+  if (selectedCabins && selectedCabins.length > 0) {
+    const selectedSet = new Set(selectedCabins);
+    const matchingAvailable = flight.cabins.filter(
+      (c) => selectedSet.has(c.cabinClass) && c.availableSeats > 0 && c.price > 0
+    );
+    if (matchingAvailable.length > 0) {
+      return Math.min(...matchingAvailable.map((c) => c.price));
+    }
+    const matchingAny = flight.cabins.filter(
+      (c) => selectedSet.has(c.cabinClass) && c.price > 0
+    );
+    if (matchingAny.length > 0) {
+      return Math.min(...matchingAny.map((c) => c.price));
+    }
+  }
+  return flight.cheapestPrice || 0;
+}
+
+export function computePriceBounds(
+  flights: Flight[],
+  selectedCabins?: CabinClass[]
+): { min: number; max: number } {
   if (flights.length === 0) return { min: 100, max: 3000 };
-  const prices = flights.map((f) => f.cheapestPrice || 250);
-  return { min: Math.min(...prices), max: Math.max(...prices) };
+  const prices = flights.flatMap((flight) => flight.cabins
+    .filter((c) => c.availableSeats > 0 && c.price > 0 &&
+      (!selectedCabins?.length || selectedCabins.includes(c.cabinClass)))
+    .map((c) => c.price));
+  return prices.length ? { min: Math.min(...prices), max: Math.max(...prices) } : { min: 0, max: 0 };
 }
 
 function matchesDepartureSlot(
@@ -31,11 +59,6 @@ export function filterFlights(
   const selectedCabinsSet = new Set(filters.selectedCabins);
 
   return flights.filter((flight) => {
-    if (flight.cheapestPrice !== undefined) {
-      if (flight.cheapestPrice < effectiveMinPrice) return false;
-      if (flight.cheapestPrice > effectiveMaxPrice) return false;
-    }
-
     if (selectedAirlinesSet.size > 0) {
       const matchesAirline =
         selectedAirlinesSet.has(flight.airlineName) ||
@@ -43,25 +66,33 @@ export function filterFlights(
       if (!matchesAirline) return false;
     }
 
-    if (selectedCabinsSet.size > 0) {
-      const hasMatchingCabin = flight.cabins.some(
-        (c) => selectedCabinsSet.has(c.cabinClass) && c.availableSeats > 0
-      );
-      if (!hasMatchingCabin) return false;
-    }
-
     if (filters.timeOfDay.length > 0) {
       if (!matchesDepartureSlot(flight.departureTimeLocal, filters.timeOfDay)) return false;
     }
 
     return true;
+  }).flatMap((flight) => {
+    const cabins = flight.cabins.filter((c) =>
+      c.availableSeats > 0 && (!selectedCabinsSet.size || selectedCabinsSet.has(c.cabinClass)) &&
+      c.price >= effectiveMinPrice && c.price <= effectiveMaxPrice);
+    if (!cabins.length) return [];
+    const cheapest = cabins.reduce((a, b) => a.price <= b.price ? a : b);
+    return [{ ...flight, cabins, cheapestCabin: cheapest.cabinClass, cheapestPrice: cheapest.price }];
   });
 }
 
-export function sortFlights(flights: Flight[], sortOption: FlightSortOption): Flight[] {
+export function sortFlights(
+  flights: Flight[],
+  sortOption: FlightSortOption,
+  selectedCabins?: CabinClass[]
+): Flight[] {
   const list = [...flights];
   if (sortOption === "cheapest") {
-    list.sort((a, b) => (a.cheapestPrice || 0) - (b.cheapestPrice || 0));
+    list.sort(
+      (a, b) =>
+        getEffectiveFlightPrice(a, selectedCabins) -
+        getEffectiveFlightPrice(b, selectedCabins)
+    );
   } else if (sortOption === "fastest") {
     list.sort((a, b) => (a.durationMinutes || 0) - (b.durationMinutes || 0));
   } else {
@@ -70,9 +101,11 @@ export function sortFlights(flights: Flight[], sortOption: FlightSortOption): Fl
   return list;
 }
 
-export function computeSortMeta(filteredFlights: Flight[]) {
+export function computeSortMeta(filteredFlights: Flight[], selectedCabins?: CabinClass[]) {
   if (filteredFlights.length === 0) return {};
-  const prices = filteredFlights.map((f) => f.cheapestPrice || 0).filter((p) => p > 0);
+  const prices = filteredFlights
+    .map((f) => getEffectiveFlightPrice(f, selectedCabins))
+    .filter((p) => p > 0);
   const durations = filteredFlights.map((f) => f.durationMinutes || 0).filter((d) => d > 0);
   const times = filteredFlights.map((f) => f.departureTimeLocal).sort();
 

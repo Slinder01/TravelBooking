@@ -53,7 +53,10 @@ function HotelStayList({
   const { formatPrice } = useCurrency();
   return (
     <ul className="mt-4 space-y-4">
-      {stays.map(({ stay, hotels: list }) => {
+      {stays.map((entry) => {
+        const { stay, hotels: list } = entry;
+        const message =
+          "message" in entry && typeof entry.message === "string" ? entry.message : undefined;
         const checkIn = stay.checkIn.slice(0, 10);
         const checkOut = stay.checkOut.slice(0, 10);
         return (
@@ -68,7 +71,7 @@ function HotelStayList({
             </p>
             {list.length === 0 ? (
               <p className="mt-1.5 text-xs text-[var(--muted)]">
-                No stays listed in {stay.city} yet.
+                {message ?? `No stays listed in ${stay.city} yet.`}
               </p>
             ) : (
               <ul className="mt-2.5 space-y-2.5">

@@ -37,7 +37,7 @@ export function MyPostsSignedOut() {
       </p>
 
       <Link
-        href="/login"
+        href="/login?returnTo=%2Fjournal%2Fmy-posts"
         className="inline-flex items-center mt-8 bg-[var(--ink)] text-white rounded-full h-12 px-8"
       >
         Sign In

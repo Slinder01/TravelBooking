@@ -24,6 +24,8 @@ const BASE_ROTATION_Z = -0.065;
 
 const SUN_COLOR_COOL = new THREE.Color(0xfffcf7);
 const SUN_COLOR_WARM = new THREE.Color(0xfff2de);
+// Known Draco-compressed size of /models/a350-voya.glb when Brotli/chunked omits Content-Length
+const KNOWN_A350_GLB_BYTES = 437_652;
 
 /**
  * Multi-harmonic irrational-frequency aerodynamic turbulence signal (non-repeating organic chop).
@@ -42,6 +44,7 @@ export interface HeroStageEngineOptions {
   canvas: HTMLCanvasElement;
   pointerRef: React.RefObject<{ x: number; y: number }>;
   scrollRef: React.RefObject<number>;
+  onProgress?: (percent: number) => void;
   onReady: () => void;
   onContextLostFallback: () => void;
 }
@@ -59,6 +62,7 @@ export function mountHeroAtmosphericStage({
   canvas,
   pointerRef,
   scrollRef,
+  onProgress,
   onReady,
   onContextLostFallback,
 }: HeroStageEngineOptions): () => void {
@@ -67,6 +71,16 @@ export function mountHeroAtmosphericStage({
   let isTabActive = !document.hidden;
   let isLoopActive = false;
   let isModelLoaded = false;
+  let lastReportedProgress = 0;
+
+  const emitProgress = (percent: number) => {
+    if (isDisposed || !onProgress) return;
+    const clamped = Math.max(lastReportedProgress, Math.min(100, Math.round(percent)));
+    if (clamped !== lastReportedProgress) {
+      lastReportedProgress = clamped;
+      onProgress(clamped);
+    }
+  };
 
   const isMobileViewport = () =>
     window.innerWidth < 768 || window.matchMedia("(pointer: coarse)").matches;
@@ -181,6 +195,8 @@ export function mountHeroAtmosphericStage({
     renderer.render(scene, camera);
   };
 
+  emitProgress(12);
+
   const dracoLoader = new DRACOLoader();
   dracoLoader.setDecoderPath("/draco/");
 
@@ -188,12 +204,13 @@ export function mountHeroAtmosphericStage({
   loader.setDRACOLoader(dracoLoader);
   loader.load(
     "/models/a350-voya.glb",
-    (gltf) => {
+    async (gltf) => {
       dracoLoader.dispose();
       if (isDisposed) {
         disposeObject3D(gltf.scene);
         return;
       }
+      emitProgress(84);
       preparedRig = prepareAircraftModel(
         gltf.scene,
         fanRotors,
@@ -203,14 +220,39 @@ export function mountHeroAtmosphericStage({
         nubisClouds.weather
       );
       aircraftRoot.add(gltf.scene);
+      emitProgress(92);
+
+      // Warm up WebGL2 shaders asynchronously while the loading curtain is still up
+      try {
+        await Promise.all([
+          renderer.compileAsync(bgScene, camera),
+          renderer.compileAsync(scene, camera),
+        ]);
+      } catch {
+        // Fallback smoothly if driver lacks KHR_parallel_shader_compile
+      }
+      if (isDisposed) return;
+
+      emitProgress(98);
       isModelLoaded = true;
       renderUnifiedFrame(0);
+      emitProgress(100);
       onReady();
     },
-    undefined,
+    (xhr) => {
+      if (isDisposed) return;
+      const ratio =
+        xhr.lengthComputable && xhr.total > 0
+          ? Math.min(1, xhr.loaded / xhr.total)
+          : Math.min(0.95, xhr.loaded / KNOWN_A350_GLB_BYTES);
+      emitProgress(12 + Math.round(ratio * 66));
+    },
     (error) => {
       dracoLoader.dispose();
       console.error("Failed to load commercial aircraft 3D model:", error);
+      if (!isDisposed) {
+        onContextLostFallback();
+      }
     }
   );
 

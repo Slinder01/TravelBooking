@@ -74,7 +74,7 @@ function HotelHeader({
       </div>
 
       <div className="flex flex-wrap items-center sm:items-end gap-4">
-        {averageRating !== null && (
+        {averageRating !== null && averageRating > 0 && reviewCount > 0 && (
           <div className="text-left sm:text-right space-y-1 tabular-nums">
             <div className="inline-flex items-center gap-1.5 text-lg font-bold text-[var(--ink)]">
               <StarIcon className="w-4 h-4 text-[var(--ink)]" />
@@ -93,11 +93,11 @@ function HotelHeader({
 
 function HotelOverviewCard({ hotel }: { hotel: HotelItem }) {
   const checkInTime =
-    (hotel as { checkInTime?: string }).checkInTime ?? hotel.policies?.checkInTime;
+    hotel.policies?.checkInTime ?? hotel.checkInTime;
   const checkOutTime =
-    (hotel as { checkOutTime?: string }).checkOutTime ?? hotel.policies?.checkOutTime;
+    hotel.policies?.checkOutTime ?? hotel.checkOutTime;
   const hasAmenities = Boolean(hotel.amenities && hotel.amenities.length > 0);
-  if (!hotel.description && !hasAmenities && !checkInTime) return null;
+  if (!hotel.description && !hasAmenities && !checkInTime && !checkOutTime) return null;
 
   return (
     <div className="border border-[var(--rule)] bg-white p-6 rounded-none rounded-br-[25px] space-y-5">
@@ -167,7 +167,7 @@ async function HotelDetailLoader({
   const roomsToDisplay = selectRoomsToDisplay(
     hotel,
     availableRooms,
-    Boolean(checkIn || checkOut)
+    hasFullDateRange
   );
   const galleryImages = resolveHotelImages(hotel.images, hotel.city);
 
@@ -195,7 +195,7 @@ async function HotelDetailLoader({
 
       <div className="space-y-4">
         <h2 className="text-2xl font-bold tracking-tight text-[var(--ink)]">
-          {checkIn || checkOut ? "Available Rooms" : "Rooms"}
+          {hasFullDateRange ? "Available Rooms" : "Rooms"}
         </h2>
 
         {roomsToDisplay.length === 0 ? (

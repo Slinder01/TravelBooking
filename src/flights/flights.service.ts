@@ -9,6 +9,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { ModuleRef } from '@nestjs/core';
 import { Model, Types, isValidObjectId } from 'mongoose';
 import {
   CabinClass,
@@ -62,7 +63,31 @@ export class FlightsService {
     @Optional()
     private readonly notificationsService?: NotificationsService,
     @Optional() private readonly settlement?: FlightSettlementService,
+    @Optional() private readonly moduleRef?: ModuleRef,
   ) {}
+
+  private async sweepExpiredHoldsIfAvailable(): Promise<void> {
+    if (!this.moduleRef) return;
+    try {
+      const modulePath = '../flight-bookings/flight-bookings.service';
+      const mod = (
+        typeof require === 'function'
+          ? require(modulePath)
+          : await import(modulePath)
+      ) as {
+        FlightBookingsService?: new (...args: never[]) => {
+          releaseExpiredHolds?: () => Promise<number>;
+        };
+      };
+      if (!mod?.FlightBookingsService) return;
+      const bookingsService = this.moduleRef.get(mod.FlightBookingsService, {
+        strict: false,
+      });
+      await bookingsService?.releaseExpiredHolds?.();
+    } catch {
+      // Optional cross-module sweep; ignore when FlightBookingsService is absent in isolated tests.
+    }
+  }
 
   async create(
     dto: CreateFlightDto,
@@ -210,6 +235,8 @@ export class FlightsService {
       throw new NotFoundException('Airport not found');
     }
 
+    await this.sweepExpiredHoldsIfAvailable();
+
     await this.syncDepartedFlights();
 
     const passengerCounts = resolvePassengerCounts({
@@ -316,6 +343,7 @@ export class FlightsService {
     }
 
     await this.syncDepartedFlights();
+    await this.sweepExpiredHoldsIfAvailable();
 
     const flight = await this.flightModel
       .findById(id)
@@ -1340,9 +1368,25 @@ export class FlightsService {
       throw new BadRequestException(`Invalid flight ID format: '${id}'`);
     }
 
+    await this.sweepExpiredHoldsIfAvailable();
+
     const flight = await this.flightModel.findById(id).lean().exec();
     if (!flight) {
       throw new NotFoundException(`Flight with ID '${id}' not found`);
+    }
+
+    if (flight.status !== FlightStatus.SCHEDULED) {
+      throw new BadRequestException(
+        `Seat map is unavailable for flight '${flight.flightNumber}' with status '${flight.status}'`,
+      );
+    }
+    if (
+      flight.departureTimeUtc &&
+      new Date(flight.departureTimeUtc).getTime() <= Date.now()
+    ) {
+      throw new BadRequestException(
+        `Seat map is unavailable because flight '${flight.flightNumber}' has already departed`,
+      );
     }
 
     const cabins = flight.cabins ?? [];

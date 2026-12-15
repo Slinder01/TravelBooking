@@ -23,6 +23,7 @@ export function useAdminDashboard(userRole?: string) {
   const [tab, setTab] = useState<AdminTab>("accounts");
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
   const [totalAccounts, setTotalAccounts] = useState(0);
+  const [unfilteredTotalAccounts, setUnfilteredTotalAccounts] = useState<number | null>(null);
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [role, setRole] = useState("");
@@ -78,8 +79,12 @@ export function useAdminDashboard(userRole?: string) {
     const result = await adminRequest<{ items?: AdminAccount[]; total?: number }>(
       buildAccountsQuery(page, debouncedSearch, role, status)
     );
+    const nextTotal = result.total || 0;
     setAccounts(result.items || []);
-    setTotalAccounts(result.total || 0);
+    setTotalAccounts(nextTotal);
+    if (!debouncedSearch && !role && !status) {
+      setUnfilteredTotalAccounts(nextTotal);
+    }
   }, [page, debouncedSearch, role, status]);
 
   useEffect(() => {
@@ -90,13 +95,17 @@ export function useAdminDashboard(userRole?: string) {
       adminRequest("/api/hotels"),
       adminRequest<{ totals: { hotel: number; flight: number } }>("/api/admin/bookings?page=1&limit=10"),
       adminRequest<{ items: Record<string, unknown>[]; total: number }>("/api/admin/audit-logs?page=1&limit=10"),
+      adminRequest<{ total?: number }>("/api/admin/accounts?page=1&limit=1"),
     ])
-      .then(([a, h, b, l]) => {
+      .then(([a, h, b, l, acctCount]) => {
         if (!active) return;
         setAirlines(extractProviderList<AdminProvider>(a));
         setHotels(extractProviderList<AdminProvider>(h));
         setBookingTotals(b.totals);
         setLogs(l);
+        if (typeof acctCount.total === "number") {
+          setUnfilteredTotalAccounts(acctCount.total);
+        }
       })
       .catch(() => {});
     return () => {
@@ -114,8 +123,12 @@ export function useAdminDashboard(userRole?: string) {
           buildAccountsQuery(page, debouncedSearch, role, status)
         );
         if (!active) return;
+        const nextTotal = res.total || 0;
         setAccounts(res.items || []);
-        setTotalAccounts(res.total || 0);
+        setTotalAccounts(nextTotal);
+        if (!debouncedSearch && !role && !status) {
+          setUnfilteredTotalAccounts(nextTotal);
+        }
         return;
       }
       if (tab === "bookings") {
@@ -232,6 +245,13 @@ export function useAdminDashboard(userRole?: string) {
       setModeratorEmail("");
       setTempPassword("");
       setProviderId("");
+      adminRequest<{ total?: number }>("/api/admin/accounts?page=1&limit=1")
+        .then((res) => {
+          if (typeof res.total === "number") {
+            setUnfilteredTotalAccounts(res.total);
+          }
+        })
+        .catch(() => {});
     }, "Moderator account created. They will change the temporary password at first sign-in.");
   }
 
@@ -264,12 +284,12 @@ export function useAdminDashboard(userRole?: string) {
 
   const kpis = useMemo(
     () => [
-      { label: "Total Accounts", value: totalAccounts },
+      { label: "Total Accounts", value: unfilteredTotalAccounts ?? totalAccounts },
       { label: "Flight Reservations", value: bookingTotals.flight },
       { label: "Hotel Reservations", value: bookingTotals.hotel },
       { label: "Audit Events", value: logs?.total ?? 0 },
     ],
-    [totalAccounts, bookingTotals.flight, bookingTotals.hotel, logs?.total]
+    [unfilteredTotalAccounts, totalAccounts, bookingTotals.flight, bookingTotals.hotel, logs?.total]
   );
 
   return {

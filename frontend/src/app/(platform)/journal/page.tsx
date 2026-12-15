@@ -67,7 +67,7 @@ async function JournalResults({ searchParams }: PageProps) {
 
   return (
     <div className="space-y-8">
-      <JournalSearchBar q={q} tag={tag} />
+      <JournalSearchBar key={`${q}|${tag}`} q={q} tag={tag} />
       <JournalFilterSummary total={results.total} q={q} tag={tag} />
 
       {results.data.length === 0 ? (

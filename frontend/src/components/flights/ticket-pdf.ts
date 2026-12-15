@@ -759,7 +759,6 @@ function drawBaggageGrid(
 
   const extraKg = baggage.extraBaggageKg ?? 0;
   const extraBags = baggage.extraBagsCount ?? 0;
-  const totalCheckedKg = baggage.checkedBagAllowanceKg + extraKg;
 
   const tiles = [
     {
@@ -770,17 +769,16 @@ function drawBaggageGrid(
     },
     {
       label: "CHECKED BAGGAGE",
-      value: `${totalCheckedKg} kg`,
-      sub:
-        extraKg > 0
-          ? `${baggage.checkedBagAllowanceKg} kg base + ${extraKg} kg extra`
-          : "Included per traveler",
+      value: `${baggage.checkedBagAllowanceKg} kg`,
+      sub: "Included per traveler",
       accent: false,
     },
     {
       label: "EXTRA BAGGAGE",
       value:
-        extraBags > 0
+        extraBags > 0 && extraKg > 0
+          ? `+${extraBags} ${extraBags === 1 ? "bag" : "bags"}, +${extraKg} kg`
+          : extraBags > 0
           ? `+${extraBags} ${extraBags === 1 ? "bag" : "bags"}`
           : extraKg > 0
           ? `+${extraKg} kg`

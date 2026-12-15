@@ -281,9 +281,11 @@ export function HotelModeratorProfileTab({
               Public listing details displayed to travelers on Voya Hotels.
             </p>
           </div>
-          {selectedHotel?.averageRating !== undefined && (
+          {selectedHotel && (
             <span className="text-xs font-semibold text-[var(--ink)] tabular-nums">
-              {selectedHotel.averageRating.toFixed(1)} rating · {selectedHotel.reviewCount ?? 0} reviews
+              {(selectedHotel.reviewCount ?? 0) > 0 && (selectedHotel.averageRating ?? 0) > 0
+                ? `${selectedHotel.averageRating!.toFixed(1)} rating · ${selectedHotel.reviewCount} reviews`
+                : "No rating yet"}
             </span>
           )}
         </div>

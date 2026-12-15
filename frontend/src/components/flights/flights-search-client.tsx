@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, ViewTransition } from "react";
+import { useEffect, useMemo, useState, ViewTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { FlightSearchBar } from "@/components/flights/flight-search-bar";
@@ -64,11 +64,14 @@ export function FlightsSearchClient({
   airports,
 }: FlightsSearchClientProps) {
   const router = useRouter();
+  const [editingSearch, setEditingSearch] = useState(false);
   const [activeLeg, setActiveLeg] = useState<"outbound" | "return">("outbound");
 
   const hasReturnLeg = tripType === "round-trip";
+  const dates = [departureDate, hasReturnLeg && returnDate].filter(Boolean).map((date) =>
+    new Date(String(date)).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })
+  ).join(" – ");
   const effectiveLeg = hasReturnLeg ? activeLeg : "outbound";
-  const currentPoolFlights = effectiveLeg === "return" ? returnFlights : outboundFlights;
   const activeRouteWeather = effectiveLeg === "return" ? returnWeather : outboundWeather;
 
   const { activeHold, setActiveHold, selectedOutbound, setSelectedOutbound, isHoldingId, handleHoldSeats } =
@@ -81,6 +84,21 @@ export function FlightsSearchClient({
       infants,
       setActiveLeg
     );
+
+  const compatibleReturnFlights = useMemo(() => {
+    const outboundArrivalUtc = selectedOutbound?.flight.arrivalTimeUtc;
+    if (!outboundArrivalUtc) return returnFlights;
+    const outboundArrivalMs = new Date(outboundArrivalUtc).getTime();
+    if (Number.isNaN(outboundArrivalMs)) return returnFlights;
+    return returnFlights.filter((ret) => {
+      if (!ret.departureTimeUtc) return true;
+      const retDepartureMs = new Date(ret.departureTimeUtc).getTime();
+      return Number.isNaN(retDepartureMs) || retDepartureMs > outboundArrivalMs;
+    });
+  }, [returnFlights, selectedOutbound]);
+
+  const currentPoolFlights =
+    effectiveLeg === "return" ? compatibleReturnFlights : outboundFlights;
 
   const {
     filters,
@@ -119,6 +137,7 @@ export function FlightsSearchClient({
   }, [origin, destination, departureDate, returnDate, tripType, passengers, adults, childrenCount, infants, cabinClassParam]);
 
   const handleSearchSubmit = (newParams: FlightSearchParams) => {
+    setEditingSearch(false);
     setSelectedOutbound(null);
     saveLastFlightSearch(newParams);
     const qs = buildFlightSearchQueryString(newParams);
@@ -127,9 +146,15 @@ export function FlightsSearchClient({
 
   return (
     <div className="flex-1 flex flex-col">
-      <section className="relative z-30 bg-white border-b border-[var(--rule)] py-4 sm:py-6 px-4 sm:px-12 lg:px-[60px]">
+      <section className="relative z-30 bg-white border-b border-[var(--rule)] py-3 lg:py-4 px-4 sm:px-12 lg:px-[60px]">
+        <button type="button" aria-expanded={editingSearch} aria-controls="flight-search-editor"
+          onClick={() => setEditingSearch(!editingSearch)}
+          className="flex w-full items-center justify-between gap-3 py-2 text-sm font-semibold lg:hidden">
+          <span>{dates}</span>
+          <span className="shrink-0 underline underline-offset-4">{editingSearch ? "Close" : "Edit search"}</span>
+        </button>
         <ViewTransition name="voya-search-console" share="vt-morph" default="none">
-          <div className="max-w-[1440px] mx-auto">
+          <div id="flight-search-editor" className={`max-w-[1440px] mx-auto ${editingSearch ? "mt-3 lg:mt-0" : "hidden lg:block"}`}>
             <FlightSearchBar
               key={searchKey}
               airports={airports}
@@ -142,13 +167,13 @@ export function FlightsSearchClient({
         </ViewTransition>
       </section>
 
-      <main className="relative z-10 flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-12 lg:px-[60px] pt-6 sm:pt-8 pb-28 sm:pb-20 tabular-nums">
+      <main className="relative z-10 flex-1 max-w-[1440px] w-full mx-auto px-4 sm:px-12 lg:px-[60px] pt-3 lg:pt-4 pb-28 sm:pb-20 tabular-nums">
         <FlightsHeadlineRow
           legOrigin={effectiveLeg === "return" ? destination : origin}
           legDestination={effectiveLeg === "return" ? origin : destination}
           flightCount={sortedFlights.length}
           outboundCount={outboundFlights.length}
-          returnCount={returnFlights.length}
+          returnCount={compatibleReturnFlights.length}
           adults={adults}
           childrenCount={childrenCount}
           infants={infants}
@@ -173,7 +198,7 @@ export function FlightsSearchClient({
             <FlightFilterSidebar flights={currentPoolFlights} filters={filters} onFilterChange={setFilters} onReset={handleResetFilters} priceBounds={priceBounds} />
           </aside>
 
-          <section className="lg:col-span-9 space-y-6 lg:min-h-[920px]">
+          <section className="lg:col-span-9 space-y-4 lg:min-h-[920px]">
             <FlightsMobileFilterRail
               activeFilterCount={activeFilterCount}
               filters={filters}

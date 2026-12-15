@@ -25,7 +25,12 @@ function getRoomKey(room: HotelRoom, index: number): string {
 }
 
 function getRoomTitle(room: HotelRoom, index: number): string {
-  return room.name || room.roomType || `Room ${index + 1}`;
+  return (
+    room.name ||
+    (room.roomNumber && room.type
+      ? `Room ${room.roomNumber} — ${room.type}`
+      : room.type || room.roomType || `Room ${room.roomNumber ?? index + 1}`)
+  );
 }
 
 function getRoomMaxOccupancy(room: HotelRoom): number {
@@ -168,7 +173,11 @@ export function HotelBookingPanel({
 
   const totalPrice = useMemo(() => {
     return selectedRooms.reduce(
-      (sum, { room }) => sum + Number(room.pricePerNight || 0) * nights,
+      (sum, { room }) =>
+        sum +
+        (typeof room.totalPrice === "number" && Number.isFinite(room.totalPrice)
+          ? room.totalPrice
+          : Number(room.pricePerNight || 0) * nights),
       0
     );
   }, [selectedRooms, nights]);

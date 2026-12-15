@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ArrowUpRightIcon } from "@/components/ui/icons";
+import { useCurrency } from "@/components/providers/currency-provider";
 import type { HotelBookingRecord } from "@/types/bookings";
 import { BookingHistory, type BookingTabFilter } from "./booking-history";
 
@@ -12,6 +13,7 @@ function classify(booking: HotelBookingRecord): Exclude<BookingTabFilter, "ALL">
 }
 
 export function HotelHistory({ bookings }: { bookings: HotelBookingRecord[] }) {
+  const { formatPrice } = useCurrency();
   return (
     <BookingHistory items={bookings} classify={classify}>
       {(page) => page.length === 0 ? (
@@ -43,7 +45,7 @@ export function HotelHistory({ bookings }: { bookings: HotelBookingRecord[] }) {
                   <p className="text-sm text-[var(--muted)]">
                     {booking.rooms?.length || 1} {booking.rooms?.length === 1 || !booking.rooms?.length ? "room" : "rooms"}
                     {booking.guests && ` · ${booking.guests} ${booking.guests === 1 ? "guest" : "guests"}`}
-                    {booking.totalPrice != null && ` · ${booking.totalPrice.toLocaleString("en-GB")} ${booking.currency ?? "EGP"}`}
+                    {booking.totalPrice != null && ` · ${formatPrice(booking.totalPrice, booking.currency ?? "EGP")}`}
                   </p>
                 </div>
 

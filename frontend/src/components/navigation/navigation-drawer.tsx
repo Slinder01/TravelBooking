@@ -11,6 +11,7 @@ import { SlidingTabIndicator, TACTILE_BUTTON } from "@/components/ui/micro-inter
 import { FlightsReturnLink } from "@/components/flights/flights-back-link";
 import { useAuth } from "@/components/providers/auth-provider";
 import { useCurrency } from "@/components/providers/currency-provider";
+import { updateAccountProfile } from "@/lib/account-api";
 import { SUPPORTED_CURRENCIES } from "@/lib/currency-config";
 import { PlatformRole, SessionUser } from "@/types/flights";
 import { cn } from "@/lib/utils";
@@ -262,7 +263,12 @@ export function NavigationDrawer({
                       <button
                         key={code}
                         type="button"
-                        onClick={() => setCurrency(code)}
+                        onClick={() => {
+                          setCurrency(code);
+                          if (activeUser) {
+                            void updateAccountProfile({ preferredCurrency: code }).catch(() => {});
+                          }
+                        }}
                         aria-pressed={selected}
                         className={cn(
                           "relative px-3 py-1 rounded-full text-xs font-semibold cursor-pointer",

@@ -1,4 +1,5 @@
 import "server-only";
+import { cookies } from "next/headers";
 import {
   AvailableRoomsResponse,
   HotelItem,
@@ -60,6 +61,27 @@ function normalizeHotelArray(payload: unknown): HotelItem[] {
     if (Array.isArray(record.results)) return record.results as HotelItem[];
   }
   return [];
+}
+
+export async function fetchAllHotelsServer(): Promise<HotelItem[]> {
+  try {
+    const cookieHeader = (await cookies()).toString();
+    const url = `${BACKEND_BASE_URL}/api/hotels`;
+    const response = await fetch(url, {
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        ...(cookieHeader ? { Cookie: cookieHeader } : {}),
+      },
+    });
+    if (!response.ok) {
+      return [];
+    }
+    const data: unknown = await response.json();
+    return normalizeHotelArray(data);
+  } catch {
+    return [];
+  }
 }
 
 export async function fetchHotelsForSearch(

@@ -27,7 +27,11 @@ export interface RefundRecord {
   status: RefundStatus;
   policyApplied?: Record<string, unknown> & {
     reason?: string;
-    tiers?: Array<{ hoursBefore: number; refundPercent: number }>;
+    tiers?: Array<{
+      hoursBefore: number;
+      refundPercent?: number;
+      refundPercentage?: number;
+    }>;
     freeCancellationHours?: number;
     refundPercentage?: number;
   };
@@ -45,8 +49,15 @@ export interface FlightPolicies {
     cabinBagAllowanceKg?: number;
     checkedBagAllowanceKg?: number;
     excessBagFeePerKg?: number;
+    extraBagPrice?: number | null;
     freeCancellationHours?: number;
     refundPercentage?: number;
+    tiers?: Array<{
+      hoursBefore: number;
+      daysBefore?: number;
+      refundPercentage?: number;
+      refundPercent?: number;
+    }>;
   };
   freeCancellationHours?: number;
   refundPercentage?: number;

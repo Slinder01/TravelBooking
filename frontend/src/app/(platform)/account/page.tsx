@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   AccountLoadingSkeleton,
@@ -33,13 +33,14 @@ function resolveCurrencyChoice(raw?: string): SupportedCurrency {
 function AccountContent() {
   const router = useRouter();
   const params = useSearchParams();
-  const { user, isLoading, refresh, logout } = useAuth();
+  const { user, isLoading, refresh, clearUser } = useAuth();
   const { currency: activeCurrency, setCurrency: setGlobalCurrency } = useCurrency();
 
   const [profile, setProfile] = useState<SessionUser | null>(null);
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [preferredCurrency, setPreferredCurrency] = useState<SupportedCurrency>(activeCurrency);
+  const prevActiveCurrencyRef = useRef<SupportedCurrency>(activeCurrency);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [showDeactivateModal, setShowDeactivateModal] = useState(false);
@@ -50,6 +51,13 @@ function AccountContent() {
 
   const passwordRequired =
     params.get("password") === "required" || Boolean(user?.mustChangePassword);
+
+  useEffect(() => {
+    if (prevActiveCurrencyRef.current !== activeCurrency) {
+      prevActiveCurrencyRef.current = activeCurrency;
+      setPreferredCurrency(activeCurrency);
+    }
+  }, [activeCurrency]);
 
   useEffect(() => {
     if (!user) return;
@@ -112,7 +120,7 @@ function AccountContent() {
         currentPassword,
         newPassword,
       });
-      await logout();
+      clearUser();
       router.replace("/login");
       router.refresh();
     }, "Password updated. Sign in again with your new password.");
@@ -167,7 +175,7 @@ function AccountContent() {
     setShowDeactivateModal(false);
     await run(async () => {
       await accountRequest("/api/users/me", "DELETE");
-      await logout();
+      clearUser();
       router.replace("/");
       router.refresh();
     }, "Your account has been deactivated.");
@@ -232,7 +240,7 @@ function AccountContent() {
             />
           </div>
 
-          {!passwordRequired && (
+          {!passwordRequired && user.role === "REGISTERED_USER" && (
             <section className="border border-[var(--rule)] bg-white p-7 sm:p-8 rounded-none rounded-br-[28px] flex flex-col sm:flex-row sm:items-center justify-between gap-6">
               <div className="space-y-1.5 max-w-2xl">
                 <h2 className="text-xl font-bold text-[var(--ink)]">Deactivate account</h2>
@@ -254,12 +262,14 @@ function AccountContent() {
         </div>
       </main>
 
-      <DeactivateAccountModal
-        open={showDeactivateModal}
-        busy={busy}
-        onClose={() => setShowDeactivateModal(false)}
-        onConfirm={confirmDeactivate}
-      />
+      {user.role === "REGISTERED_USER" && (
+        <DeactivateAccountModal
+          open={showDeactivateModal}
+          busy={busy}
+          onClose={() => setShowDeactivateModal(false)}
+          onConfirm={confirmDeactivate}
+        />
+      )}
     </PageTransition>
   );
 }

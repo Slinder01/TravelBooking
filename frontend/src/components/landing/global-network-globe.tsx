@@ -15,6 +15,7 @@ import {
   GatewayDossierCard,
   GatewayTabRail,
 } from "./global-network-globe-overlays";
+import { VoyaLoadingScreen } from "@/components/ui/voya-loading-screen";
 
 function formatLocalAirportTime(timezone: string): string {
   try {
@@ -165,6 +166,12 @@ export function GlobalNetworkGlobe() {
             data-lenis-prevent-touch
             className="lg:col-span-7 xl:col-span-8 relative w-full max-w-[360px] sm:max-w-none mx-auto h-[350px] sm:h-[520px] lg:h-[580px] select-none touch-none bg-[radial-gradient(ellipse_62%_60%_at_50%_50%,rgba(143,190,235,0.28)_0%,rgba(205,227,248,0.12)_48%,rgba(255,255,255,0)_74%)]"
           >
+            <VoyaLoadingScreen
+              variant="inline"
+              tone="sky"
+              isReady={globeReady}
+              label="Mapping global routes"
+            />
             <canvas
               ref={canvasRef}
               aria-label="Interactive 3D Earth showing Voya supported destinations"

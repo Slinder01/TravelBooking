@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsEnum, IsInt, IsNumber, Min } from 'class-validator';
+import { IsEnum, IsInt, IsNumber, Max, Min } from 'class-validator';
 import { CabinClass } from '../schemas/flight.schema';
 
 export class CabinInventoryDto {
@@ -14,9 +14,10 @@ export class CabinInventoryDto {
   @ApiProperty({ example: 150, description: 'Total seat capacity in this cabin' })
   @IsInt()
   @Min(1)
+  @Max(600)
   seatCount: number;
 
-  @ApiProperty({ example: 250.0, description: 'Base price per passenger in USD' })
+  @ApiProperty({ example: 250.0, description: 'Base price per passenger in EGP' })
   @IsNumber()
   @Min(0.01)
   price: number;

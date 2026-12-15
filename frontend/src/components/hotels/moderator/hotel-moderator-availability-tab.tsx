@@ -1,6 +1,6 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import {
   HotelSelectDropdown,
   type VoyaSelectOption,
@@ -44,7 +44,10 @@ interface HotelModeratorAvailabilityTabProps {
   setEditAvailStartDate: (v: string) => void;
   editAvailEndDate: string;
   setEditAvailEndDate: (v: string) => void;
-  onSaveAvailabilityEdit: (e: FormEvent) => void;
+  onSaveAvailabilityEdit: (
+    e: FormEvent,
+    overrides?: { price?: number; isBlocked?: boolean }
+  ) => void;
   onStartEditAvailability: (rec: RoomAvailabilityRecord) => void;
   filteredCount: number;
   pagedAvailability: RoomAvailabilityRecord[];
@@ -121,12 +124,15 @@ function AvailabilityCreateForm({
         </div>
 
         <div>
-          <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">Target Date *</span>
+          <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
+            Target Date {availStartDate && availEndDate ? "(or use range)" : "*"}
+          </span>
           <EditorialDatePicker
             value={availDate}
             onChange={setAvailDate}
             label="Target Date"
             placeholder="Choose date"
+            clearable
           />
         </div>
 
@@ -231,11 +237,30 @@ function AvailabilityEditForm({
   editAvailEndDate: string;
   setEditAvailEndDate: (v: string) => void;
   onClose: () => void;
-  onSubmit: (e: FormEvent) => void;
+  onSubmit: (
+    e: FormEvent,
+    overrides?: { price?: number; isBlocked?: boolean }
+  ) => void;
 }) {
+  const [editPrice, setEditPrice] = useState<number>(
+    record.price ?? room?.pricePerNight ?? 0
+  );
+  const [editIsBlocked, setEditIsBlocked] = useState<boolean>(
+    Boolean(record.isBlocked)
+  );
+
+  function handleToggleBlocked(nextBlocked: boolean) {
+    setEditIsBlocked(nextBlocked);
+    if (!nextBlocked && editAvailCount === 0) {
+      setEditAvailCount(1);
+    }
+  }
+
   return (
     <form
-      onSubmit={onSubmit}
+      onSubmit={(e) =>
+        onSubmit(e, { price: editPrice, isBlocked: editIsBlocked })
+      }
       className="border border-[var(--ink)] bg-[var(--panel-gray)]/35 rounded-none rounded-br-[24px] p-6 space-y-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -258,7 +283,7 @@ function AvailabilityEditForm({
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4 items-end">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
         <label className="block">
           <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
             Available Units
@@ -267,14 +292,28 @@ function AvailabilityEditForm({
             type="number"
             min={0}
             required
-            value={editAvailCount}
+            disabled={editIsBlocked}
+            value={editIsBlocked ? 0 : editAvailCount}
             onChange={(e) => setEditAvailCount(parseGuardedNumber(e.target.value, 0))}
+            className="w-full h-11 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-3.5 text-sm tabular-nums outline-none disabled:bg-[var(--panel-gray)] disabled:text-[var(--muted)]"
+          />
+        </label>
+        <label className="block">
+          <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
+            Nightly Rate (EGP)
+          </span>
+          <input
+            type="number"
+            min={0}
+            required
+            value={editPrice}
+            onChange={(e) => setEditPrice(parseGuardedNumber(e.target.value, 0))}
             className="w-full h-11 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-3.5 text-sm tabular-nums outline-none"
           />
         </label>
         <div>
           <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
-            Start Date (optional)
+            Range Start (optional)
           </span>
           <EditorialDatePicker
             value={editAvailStartDate}
@@ -285,7 +324,7 @@ function AvailabilityEditForm({
         </div>
         <div>
           <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
-            End Date (optional)
+            Range End (optional)
           </span>
           <EditorialDatePicker
             value={editAvailEndDate}
@@ -295,6 +334,15 @@ function AvailabilityEditForm({
             clearable
           />
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
+        <EditorialCheckbox checked={editIsBlocked} onChange={handleToggleBlocked}>
+          <span className="text-sm font-medium text-[var(--ink)]">
+            Block date for maintenance
+          </span>
+        </EditorialCheckbox>
+
         <button
           type="submit"
           disabled={loading}
@@ -531,6 +579,7 @@ export function HotelModeratorAvailabilityTab(props: HotelModeratorAvailabilityT
 
       {props.editingAvailRecord && (
         <AvailabilityEditForm
+          key={props.editingAvailRecord._id}
           loading={props.loading}
           record={props.editingAvailRecord}
           room={editingRoom}

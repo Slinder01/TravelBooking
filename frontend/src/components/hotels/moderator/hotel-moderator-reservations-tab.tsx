@@ -88,10 +88,19 @@ export function HotelModeratorReservationsTab({
             <tbody className="divide-y divide-[var(--rule)]">
               {filteredReservations.map((res) => {
                 const rm = res.roomId ? roomById.get(String(res.roomId)) : undefined;
-                const roomLabel = rm
-                  ? `Room ${rm.roomNumber ?? ""} · ${rm.type ?? rm.roomType ?? rm.name ?? ""}`
-                  : res.rooms?.length
-                    ? res.rooms.map((item) => `Room ${item.roomNumber ?? ""}`).join(", ")
+                const roomLabel = res.rooms?.length
+                  ? res.rooms
+                      .map((item) => {
+                        const matched = item.roomId
+                          ? roomById.get(String(item.roomId))
+                          : undefined;
+                        const num = item.roomNumber ?? matched?.roomNumber ?? "";
+                        const type = matched?.type ?? matched?.roomType ?? matched?.name;
+                        return type ? `Room ${num} · ${type}` : `Room ${num}`.trim();
+                      })
+                      .join(", ")
+                  : rm
+                    ? `Room ${rm.roomNumber ?? ""} · ${rm.type ?? rm.roomType ?? rm.name ?? ""}`
                     : "Assigned room";
                 const nights =
                   res.checkInDate && res.checkOutDate

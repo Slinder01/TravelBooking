@@ -316,17 +316,30 @@ function PolicyDetails({
     const snap = policies.policySnapshot ?? {};
     const hours = policies.freeCancellationHours ?? snap.freeCancellationHours;
     const percent = policies.refundPercentage ?? snap.refundPercentage;
-    const rows = [
-      hours !== undefined && ["Free cancellation", `Up to ${hours} hours before departure`],
-      percent !== undefined && ["Later cancellations", `${percent}% of the fare is refunded`],
+    const flightTiers = Array.isArray(snap.tiers) && snap.tiers.length > 0
+      ? [...snap.tiers].sort((a, b) => b.hoursBefore - a.hoursBefore)
+      : [];
+    const cancellationRows: [string, string][] =
+      flightTiers.length > 0
+        ? flightTiers.map((t) => [
+            `Cancel ${t.hoursBefore}+ hours before departure`,
+            `${t.refundPercentage ?? t.refundPercent ?? 0}% refunded`,
+          ])
+        : ([
+            hours !== undefined && ["Free cancellation", `Up to ${hours} hours before departure`],
+            percent !== undefined && ["Later cancellations", `${percent}% of the fare is refunded`],
+          ].filter(Boolean) as [string, string][]);
+    const baggageRows = [
       snap.cabinBagAllowanceKg !== undefined && ["Cabin baggage", `${snap.cabinBagAllowanceKg} kg`],
       snap.checkedBagAllowanceKg !== undefined && ["Checked baggage", `${snap.checkedBagAllowanceKg} kg`],
-      snap.excessBagFeePerKg !== undefined && [
-        "Excess baggage",
-        `${formatPaymentAmount(snap.excessBagFeePerKg, currency)} per kg`,
-      ],
+      snap.extraBagPrice != null
+        ? ["Extra checked bag", `${formatPaymentAmount(snap.extraBagPrice, currency)} per bag`]
+        : snap.excessBagFeePerKg !== undefined && [
+            "Excess baggage",
+            `${formatPaymentAmount(snap.excessBagFeePerKg, currency)} per kg`,
+          ],
     ].filter(Boolean) as [string, string][];
-    return <PolicyTable rows={rows} />;
+    return <PolicyTable rows={[...cancellationRows, ...baggageRows]} />;
   }
 
   const tiers = [...(policies.cancellationPolicy ?? [])].sort((a, b) => b.hoursBefore - a.hoursBefore);

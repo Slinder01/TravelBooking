@@ -8,8 +8,10 @@ import {
   Patch,
   Delete,
   ConflictException,
+  Res,
   UseGuards,
 } from '@nestjs/common';
+import type { Response } from 'express';
 import {
   ApiBadRequestResponse,
   ApiCookieAuth,
@@ -58,6 +60,8 @@ export class UsersController {
       preferredCurrency: user.preferredCurrency,
       mustChangePassword: user.mustChangePassword,
       emailVerified: user.emailVerified !== false,
+      airlineId: user.airlineId?.toString(),
+      hotelId: user.hotelId?.toString(),
       createdAt: user.createdAt,
     };
   }
@@ -91,6 +95,8 @@ export class UsersController {
         phone: user.phone,
         preferredCurrency: user.preferredCurrency,
         emailVerified: user.emailVerified !== false,
+        airlineId: user.airlineId?.toString(),
+        hotelId: user.hotelId?.toString(),
       },
     };
   }
@@ -100,7 +106,10 @@ export class UsersController {
   @ApiOperation({ summary: 'Deactivate the current account (ACC-12)' })
   @ApiOkResponse({ description: 'Account deactivated and personal profile data anonymized' })
   @ApiConflictResponse({ description: 'Account has an upcoming confirmed hotel or flight booking' })
-  async deleteMyAccount(@CurrentUser() currentUser: AuthenticatedUser) {
+  async deleteMyAccount(
+    @CurrentUser() currentUser: AuthenticatedUser,
+    @Res({ passthrough: true }) response: Response,
+  ) {
     const [hasHotelBooking, hasFlightBooking] = await Promise.all([
       this.bookingService.hasUpcomingConfirmedBooking(currentUser.id),
       this.flightBookingsService.hasUpcomingConfirmedBooking(currentUser.id),
@@ -108,6 +117,19 @@ export class UsersController {
     if (hasHotelBooking || hasFlightBooking) {
       throw new ConflictException('Cancel upcoming confirmed bookings before deactivating your account');
     }
-    return this.usersService.deactivateAccount(currentUser.id);
+    const result = await this.usersService.deactivateAccount(currentUser.id);
+    this.clearAuthCookies(response);
+    return result;
+  }
+
+  private clearAuthCookies(response: Response) {
+    const sharedOptions = {
+      httpOnly: true,
+      secure: process.env.NODE_ENV !== 'development',
+      sameSite: 'lax' as const,
+    };
+
+    response.clearCookie('access_token', { ...sharedOptions, path: '/' });
+    response.clearCookie('refresh_token', { ...sharedOptions, path: '/api/auth' });
   }
 }

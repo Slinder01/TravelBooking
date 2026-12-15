@@ -229,6 +229,19 @@ export function ChangeFlightDialog({
   const [selectedReturnId, setSelectedReturnId] = useState<string>(
     returnLeg?._id ?? ""
   );
+  const [syncedOpenKey, setSyncedOpenKey] = useState<string>("");
+  const currentOpenKey = isOpen
+    ? `${booking._id}:${outbound?._id ?? ""}:${returnLeg?._id ?? ""}:${initialOutboundDate}:${initialReturnDate}`
+    : "";
+  if (isOpen && syncedOpenKey !== currentOpenKey) {
+    setSyncedOpenKey(currentOpenKey);
+    setDate(initialOutboundDate);
+    setReturnDate(initialReturnDate);
+    setSelectedOutboundId(isRoundTrip ? (outbound?._id ?? "") : "");
+    setSelectedReturnId(returnLeg?._id ?? "");
+  } else if (!isOpen && syncedOpenKey !== "") {
+    setSyncedOpenKey("");
+  }
 
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCancellingPending, setIsCancellingPending] = useState(false);
@@ -500,6 +513,10 @@ export function ChangeFlightDialog({
   const handlePaymentSucceeded = async (paymentId: string) => {
     setIsSettlingPayment(true);
     setActionError(null);
+    const getFlightRefId = (ref: FlightBookingRecord["flightId"] | FlightBookingRecord["returnFlightId"]) =>
+      typeof ref === "object" && ref !== null ? ref._id : (ref ?? "");
+    const previousOutboundId = getFlightRefId(booking.flightId);
+    const previousReturnId = getFlightRefId(booking.returnFlightId);
     try {
       for (let attempt = 0; attempt < 8; attempt += 1) {
         const pay = await fetchFlightPayment(paymentId);
@@ -521,11 +538,23 @@ export function ChangeFlightDialog({
         await new Promise((resolve) => setTimeout(resolve, 1000));
       }
       const latest = await fetchFlightBookingById(booking._id);
+      const latestOutboundId = getFlightRefId(latest.flightId);
+      const latestReturnId = getFlightRefId(latest.returnFlightId);
+      const flightActuallyChanged =
+        latestOutboundId !== previousOutboundId ||
+        latestReturnId !== previousReturnId;
       if (!latest.pendingChange) {
-        toast.success("Your flight has been updated.");
         setPaymentSession(null);
         await onChanged(latest);
-        onClose();
+        if (flightActuallyChanged) {
+          toast.success("Your flight has been updated.");
+          onClose();
+        } else {
+          const msg =
+            "The pending flight change expired or could not be finalized. Your original flight remains confirmed.";
+          setActionError(msg);
+          toast.error(msg);
+        }
         return;
       }
       toast.info(

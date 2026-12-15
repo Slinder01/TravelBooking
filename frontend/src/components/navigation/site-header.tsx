@@ -8,6 +8,7 @@ import { MenuIcon } from "@/components/ui/icons";
 import { NavigationDrawer } from "@/components/navigation/navigation-drawer";
 import { NotificationsPopover } from "@/components/navigation/notifications-popover";
 import { FlightsReturnLink } from "@/components/flights/flights-back-link";
+import { NavLinkPendingUnderline } from "@/components/navigation/nav-link-pending";
 import { useAuth } from "@/components/providers/auth-provider";
 import { TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import { cn } from "@/lib/utils";
@@ -40,47 +41,51 @@ export function SiteHeader() {
           >
             <FlightsReturnLink
               className={cn(
-                "transition-colors underline-offset-4",
+                "relative transition-colors underline-offset-4",
                 pathname.startsWith("/flights")
                   ? "text-[var(--ink)] font-semibold underline"
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
               )}
             >
               Flights
+              <NavLinkPendingUnderline />
             </FlightsReturnLink>
             <Link
               href="/hotels"
               className={cn(
-                "transition-colors underline-offset-4",
+                "relative transition-colors underline-offset-4",
                 pathname.startsWith("/hotels")
                   ? "text-[var(--ink)] font-semibold underline"
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
               )}
             >
               Hotels
+              <NavLinkPendingUnderline />
             </Link>
             <Link
               href="/itineraries"
               className={cn(
-                "transition-colors underline-offset-4",
+                "relative transition-colors underline-offset-4",
                 pathname.startsWith("/itineraries")
                   ? "text-[var(--ink)] font-semibold underline"
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
               )}
             >
               Itineraries
+              <NavLinkPendingUnderline />
             </Link>
             <Link
               href="/journal"
               aria-current={pathname === "/journal" ? "page" : undefined}
               className={cn(
-                "transition-colors underline-offset-4",
+                "relative transition-colors underline-offset-4",
                 pathname.startsWith("/journal")
                   ? "text-[var(--ink)] font-semibold underline"
                   : "text-[var(--muted)] hover:text-[var(--ink)]"
               )}
             >
               Journal
+              <NavLinkPendingUnderline />
             </Link>
           </nav>
 

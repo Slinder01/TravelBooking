@@ -2,7 +2,7 @@ import Link from "next/link";
 import { HotelModeratorDashboard } from "@/components/hotels/hotel-moderator-dashboard";
 import { ShieldCheckIcon } from "@/components/ui/icons";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
-import { fetchHotelsForSearch } from "@/lib/hotels-server";
+import { fetchAllHotelsServer } from "@/lib/hotels-server";
 import { fetchSessionUserServer } from "@/lib/moderator-airline-server";
 
 async function ModeratorLoader() {
@@ -37,7 +37,15 @@ async function ModeratorLoader() {
     );
   }
 
-  const hotels = await fetchHotelsForSearch();
+  const allHotels = await fetchAllHotelsServer();
+  const hotels =
+    sessionUser.role === "ADMINISTRATOR"
+      ? allHotels
+      : allHotels.filter(
+          (h) =>
+            (sessionUser.hotelId && h._id === sessionUser.hotelId) ||
+            (h.moderatorId && String(h.moderatorId) === sessionUser.id)
+        );
   return (
     <HotelModeratorDashboard
       initialHotels={hotels}

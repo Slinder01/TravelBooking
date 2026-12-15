@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ShieldCheckIcon } from "@/components/ui/icons";
 import { EditorialConfirmDialog, TACTILE_BUTTON } from "@/components/ui/micro-interactions";
+import { useCurrency } from "@/components/providers/currency-provider";
 import { cancelHotelBookingAction } from "@/lib/bookings-server";
 import { cn } from "@/lib/utils";
 
@@ -24,9 +25,10 @@ export function BookingCancelButton({
   policy?: { hoursBefore: number; refundPercent: number }[];
 }) {
   const router = useRouter();
+  const { formatPrice } = useCurrency();
   const [error, setError] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [refundEstimate, setRefundEstimate] = useState<{ amount: string; percent: number } | null>(null);
+  const [refundEstimate, setRefundEstimate] = useState<{ rawAmount: number; percent: number } | null>(null);
   const [isPending, startTransition] = useTransition();
 
   if (status.toLowerCase() !== "confirmed") {
@@ -50,7 +52,7 @@ export function BookingCancelButton({
       total === undefined
         ? null
         : {
-            amount: `${currency ?? "EGP"} ${((total * refundPercent) / 100).toFixed(2)}`,
+            rawAmount: (total * refundPercent) / 100,
             percent: refundPercent,
           }
     );
@@ -115,7 +117,7 @@ export function BookingCancelButton({
           <div className="p-4 bg-[var(--panel-gray)] text-xs space-y-1 text-[var(--muted)] tabular-nums">
             <div className="font-semibold text-[var(--ink)]">Estimated Refund</div>
             <div>
-              {refundEstimate.amount} ({refundEstimate.percent}% under property cancellation terms)
+              {formatPrice(refundEstimate.rawAmount, currency ?? "EGP")} ({refundEstimate.percent}% under property cancellation terms)
             </div>
           </div>
         )}

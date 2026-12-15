@@ -162,6 +162,27 @@ export function SeatMapPicker({
       .then((map) => {
         if (!cancelled) {
           setSeatMaps((prev) => ({ ...prev, [activeLeg]: map }));
+          const occupiedSeats = new Set<string>();
+          map.rows.forEach((row) => {
+            row.seats.forEach((cell) => {
+              if (cell.occupied) occupiedSeats.add(cell.seatNumber);
+            });
+          });
+          const ownedSet =
+            activeLeg === "outbound" ? initialOwnedOutbound : initialOwnedReturn;
+          const setDraftForLeg =
+            activeLeg === "outbound" ? setDraftOutbound : setDraftReturn;
+          setDraftForLeg((prev) => {
+            let changed = false;
+            const next: Record<number, string | null> = { ...prev };
+            Object.entries(prev).forEach(([idxStr, seat]) => {
+              if (seat && occupiedSeats.has(seat) && !ownedSet.has(seat)) {
+                next[Number(idxStr)] = null;
+                changed = true;
+              }
+            });
+            return changed ? next : prev;
+          });
           setLoadError(null);
           setLoadedKey(requestKey);
         }
@@ -178,7 +199,7 @@ export function SeatMapPicker({
     return () => {
       cancelled = true;
     };
-  }, [activeLeg, activeFlightId, activeCabinClass, requestKey]);
+  }, [activeLeg, activeFlightId, activeCabinClass, requestKey, initialOwnedOutbound, initialOwnedReturn]);
 
   const isLoadingActiveLeg = Boolean(activeFlightId) && loadedKey !== requestKey;
   const triggerReloadSeatMap = () => {

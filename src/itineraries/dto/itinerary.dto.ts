@@ -18,6 +18,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
 } from 'class-validator';
 import { BUDGET_CATEGORIES } from '../schemas/itinerary.schema';
 import { CabinClass } from '../../flights/schemas/flight.schema';
@@ -93,7 +94,31 @@ export class ActivityDto {
   @ApiPropertyOptional() @IsOptional() @Matches(/^([01]\d|2[0-3]):[0-5]\d$/) startTime?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() location?: string;
 }
-export class UpdateActivityDto extends PartialType(ActivityDto) {}
+export class UpdateActivityDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  title?: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsString()
+  description?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined && value !== '')
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  startTime?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @IsString()
+  location?: string | null;
+}
 
 export class BudgetDto {
   @ApiProperty({ enum: BUDGET_CATEGORIES }) @IsEnum(BUDGET_CATEGORIES as any) category: string;

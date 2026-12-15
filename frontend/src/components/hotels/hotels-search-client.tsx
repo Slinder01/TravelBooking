@@ -53,11 +53,32 @@ function getInitialSearchState(initialFilters: HotelSearchParams) {
     checkOut: initialFilters.checkOut ?? "",
     guests: initialFilters.guests ?? 2,
     rooms: initialFilters.rooms ?? 1,
-    minPrice: initialFilters.minPrice !== undefined ? String(initialFilters.minPrice) : "",
-    maxPrice: initialFilters.maxPrice !== undefined ? String(initialFilters.maxPrice) : "",
     minRating: initialFilters.minRating !== undefined ? String(initialFilters.minRating) : "",
     sortBy: (initialFilters.sortBy as HotelSortBy) ?? "rating_desc",
   };
+}
+
+function egpToDisplayInput(
+  egp: number | undefined,
+  currency: string,
+  rate: number
+): string {
+  if (egp === undefined || !Number.isFinite(egp)) return "";
+  if (currency === "EGP" || !rate || rate <= 0) return String(Math.round(egp));
+  return String(Math.round(egp * rate * 100) / 100);
+}
+
+function displayInputToEgpString(
+  raw: string,
+  currency: string,
+  rate: number
+): string {
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  const val = Number(trimmed);
+  if (!Number.isFinite(val) || val < 0) return "";
+  if (currency === "EGP" || !rate || rate <= 0) return String(Math.round(val));
+  return String(Math.round(val / rate));
 }
 
 export function HotelsSearchClient({
@@ -66,7 +87,8 @@ export function HotelsSearchClient({
 }: HotelsSearchClientProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { currency } = useCurrency();
+  const { currency, rates } = useCurrency();
+  const activeRate = rates[currency] ?? 1;
   const init = getInitialSearchState(initialFilters);
 
   const [destination, setDestination] = useState(init.destination);
@@ -74,13 +96,25 @@ export function HotelsSearchClient({
   const [checkOut, setCheckOut] = useState(init.checkOut);
   const [guests, setGuests] = useState<number>(init.guests);
   const [rooms, setRooms] = useState<number>(init.rooms);
-  const [minPrice, setMinPrice] = useState(init.minPrice);
-  const [maxPrice, setMaxPrice] = useState(init.maxPrice);
+  const [priceDraft, setPriceDraft] = useState<{
+    currency: string;
+    min?: string;
+    max?: string;
+  }>({ currency });
   const [minRating, setMinRating] = useState(init.minRating);
   const [sortBy, setSortBy] = useState<HotelSortBy>(init.sortBy);
   const [activePopover, setActivePopover] = useState<ActivePopover>(null);
   const [isPending, startTransition] = useTransition();
   const searchBarRef = useRef<HTMLFormElement>(null);
+
+  const minPrice =
+    priceDraft.currency === currency && priceDraft.min !== undefined
+      ? priceDraft.min
+      : egpToDisplayInput(initialFilters.minPrice, currency, activeRate);
+  const maxPrice =
+    priceDraft.currency === currency && priceDraft.max !== undefined
+      ? priceDraft.max
+      : egpToDisplayInput(initialFilters.maxPrice, currency, activeRate);
 
   useEffect(() => {
     if (!activePopover) return;
@@ -97,17 +131,32 @@ export function HotelsSearchClient({
 
   function applyQuery(overrides: Partial<Record<string, string>>) {
     const params = new URLSearchParams(searchParams.toString());
+    const trimmedCheckIn = (overrides.checkIn ?? checkIn).trim();
+    const trimmedCheckOut = (overrides.checkOut ?? checkOut).trim();
+    const hasValidDatePair =
+      Boolean(trimmedCheckIn && trimmedCheckOut) &&
+      getStayNights(trimmedCheckIn, trimmedCheckOut) >= 1;
+
+    const minPriceEgp =
+      overrides.minPrice !== undefined
+        ? overrides.minPrice
+        : displayInputToEgpString(minPrice, currency, activeRate);
+    const maxPriceEgp =
+      overrides.maxPrice !== undefined
+        ? overrides.maxPrice
+        : displayInputToEgpString(maxPrice, currency, activeRate);
+
     const entries: Record<string, string> = {
       destination: destination.trim(),
-      checkIn: checkIn.trim(),
-      checkOut: checkOut.trim(),
       guests: String(guests),
       rooms: String(rooms),
-      minPrice: minPrice.trim(),
-      maxPrice: maxPrice.trim(),
+      minPrice: minPriceEgp,
+      maxPrice: maxPriceEgp,
       minRating: minRating.trim(),
       sortBy,
       ...overrides,
+      checkIn: hasValidDatePair ? trimmedCheckIn : "",
+      checkOut: hasValidDatePair ? trimmedCheckOut : "",
     };
 
     // Always drop legacy `city` alias once user submits/clears `destination`
@@ -134,8 +183,7 @@ export function HotelsSearchClient({
     setCheckOut("");
     setGuests(2);
     setRooms(1);
-    setMinPrice("");
-    setMaxPrice("");
+    setPriceDraft({ currency });
     setMinRating("");
     setSortBy("rating_desc");
     setActivePopover(null);
@@ -192,8 +240,20 @@ export function HotelsSearchClient({
             minRating={minRating}
             hasActiveFilters={hasActiveFilters}
             isPending={isPending}
-            onMinPriceChange={setMinPrice}
-            onMaxPriceChange={setMaxPrice}
+            onMinPriceChange={(val) =>
+              setPriceDraft((prev) => ({
+                ...(prev.currency === currency ? prev : {}),
+                currency,
+                min: val,
+              }))
+            }
+            onMaxPriceChange={(val) =>
+              setPriceDraft((prev) => ({
+                ...(prev.currency === currency ? prev : {}),
+                currency,
+                max: val,
+              }))
+            }
             onMinRatingChange={(next) => {
               setMinRating(next);
               applyQuery({ minRating: next });

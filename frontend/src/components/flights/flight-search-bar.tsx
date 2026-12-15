@@ -17,7 +17,7 @@ import {
 } from "@/components/flights/flight-search-bays";
 import { OFFICIAL_AIRPORTS, resolveAirportImageUrl } from "@/lib/airports-data";
 import { CABIN_LABELS } from "@/lib/flights";
-import { formatTravelerSummary, getDefaultFlightDates } from "@/lib/flight-search-persistence";
+import { addIsoDays, formatTravelerSummary, getDefaultFlightDates } from "@/lib/flight-search-persistence";
 import { filterAirportsByQuery, resolvePreviewAirport } from "@/lib/flights-search-utils";
 import { Airport, CabinClass, FlightSearchParams } from "@/types/flights";
 import { cn } from "@/lib/utils";
@@ -169,7 +169,10 @@ function useFlightSearchState({
     setActivePopover(null);
     const defaults = getDefaultFlightDates(1, 7);
     const effectiveDep = departureDate || defaults.departureDate;
-    const effectiveRet = returnDate || defaults.returnDate;
+    const effectiveRet =
+      returnDate && returnDate >= effectiveDep
+        ? returnDate
+        : addIsoDays(effectiveDep, 7);
     onSearch?.({
       origin,
       destination,
@@ -317,6 +320,12 @@ export function FlightSearchBar(props: FlightSearchBarProps) {
           tripType={tripType}
           onSelect={(type) => {
             setTripType(type);
+            if (type === "round-trip") {
+              const effectiveDep = departureDate || getDefaultFlightDates(1, 7).departureDate;
+              if (!returnDate || returnDate < effectiveDep) {
+                setReturnDate(addIsoDays(effectiveDep, 7));
+              }
+            }
             if (activePopover === "dates") setActivePopover(null);
           }}
         />
@@ -446,7 +455,13 @@ export function FlightSearchBar(props: FlightSearchBarProps) {
           isDatesOpen={activePopover === "dates"}
           onToggleDates={() => setActivePopover(activePopover === "dates" ? null : "dates")}
           onOpenReturnDates={() => {
-            if (tripType === "one-way") setTripType("round-trip");
+            if (tripType === "one-way") {
+              setTripType("round-trip");
+              const effectiveDep = departureDate || getDefaultFlightDates(1, 7).departureDate;
+              if (!returnDate || returnDate < effectiveDep) {
+                setReturnDate(addIsoDays(effectiveDep, 7));
+              }
+            }
             setActivePopover(activePopover === "dates" ? null : "dates");
           }}
           onSelectDeparture={setDepartureDate}

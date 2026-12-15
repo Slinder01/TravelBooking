@@ -1,6 +1,7 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { privateGet, type ServerResult } from "@/lib/backend-server";
 import {
   BookingActionResult,
   CreateHotelBookingInput,
@@ -99,24 +100,11 @@ export async function fetchUserHotelBookingsServer(): Promise<
 
 export async function fetchHotelBookingByIdServer(
   id: string
-): Promise<HotelBookingRecord | null> {
-  if (!id) return null;
-  try {
-    const cookieHeader = await buildCookieHeader();
-    const response = await fetch(
-      `${BACKEND_BASE_URL}/api/hotel-bookings/${encodeURIComponent(id)}`,
-      {
-        cache: "no-store",
-        headers: cookieHeader ? { Cookie: cookieHeader } : {},
-      }
-    );
-    if (!response.ok) {
-      return null;
-    }
-    return (await response.json()) as HotelBookingRecord;
-  } catch {
-    return null;
-  }
+): Promise<ServerResult<HotelBookingRecord>> {
+  if (!id) return { ok: false, status: 404, message: "Booking not found" };
+  return privateGet<HotelBookingRecord>(
+    `/api/hotel-bookings/${encodeURIComponent(id)}`
+  );
 }
 
 export async function createHotelBookingsBatchAction(

@@ -27,9 +27,11 @@ function resolveItineraryCover(itinerary: ItinerarySummaryItem): string {
   const days = (itinerary.days ?? []) as Partial<ItineraryDay>[];
   for (const day of days) {
     for (const act of day.activities ?? []) {
-      const firstUrl = act.images?.[0]?.url;
-      if (firstUrl && (firstUrl.startsWith("https://") || firstUrl.startsWith("http://") || firstUrl.startsWith("/"))) {
-        return firstUrl;
+      for (const img of act.images ?? []) {
+        const firstUrl = img?.url?.trim();
+        if (firstUrl && (firstUrl.startsWith("https://") || firstUrl.startsWith("http://") || firstUrl.startsWith("/"))) {
+          return firstUrl;
+        }
       }
     }
   }
@@ -58,7 +60,8 @@ export function ItineraryCard({
   href: string;
   showVisibility?: boolean;
 }) {
-  const route = itinerary.days?.length ? cityGroups(itinerary.days).map((g) => g.city).join(" · ") : null;
+  const validDays = (itinerary.days ?? []).filter((d) => typeof d?.city === "string" && d.city.trim().length > 0);
+  const route = validDays.length ? cityGroups(validDays).map((g) => g.city).join(" · ") : null;
   const coverUrl = resolveItineraryCover(itinerary);
 
   return (

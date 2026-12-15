@@ -17,11 +17,15 @@ export class UpdateBaggagePolicyDto {
   @Min(0)
   excessBagFeePerKg: number;
 
-  @ApiPropertyOptional({ example: 200, description: 'Positive flat fee per extra checked bag in EGP' })
+  @ApiPropertyOptional({
+    example: 200,
+    nullable: true,
+    description: 'Positive flat fee per extra checked bag in EGP (null to revert to per-kg pricing)',
+  })
   @IsOptional()
   @IsNumber()
   @IsPositive()
-  extraBagPrice?: number;
+  extraBagPrice?: number | null;
 
   @ApiPropertyOptional({ example: 2, description: 'Maximum extra checked bags allowed per passenger' })
   @IsOptional()

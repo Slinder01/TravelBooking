@@ -62,6 +62,13 @@ export class FlightSettlementService {
     });
   }
 
+  cancellationRefunds(bookingId: string) {
+    return this.refunds.find({
+      bookingType: 'flight', bookingId: new Types.ObjectId(bookingId),
+      'policyApplied.idempotencyScope': 'flight-cancel-' + bookingId,
+    }).sort({ createdAt: 1, _id: 1 });
+  }
+
   async reconcileAirlineRefunds() {
     if (!this.stripe) return;
     const pending = await this.refunds.find({

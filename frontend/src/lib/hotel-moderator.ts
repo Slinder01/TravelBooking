@@ -26,7 +26,7 @@ export interface CreateRoomPayload {
 }
 
 export interface CreateRoomAvailabilityPayload {
-  date: string;
+  date?: string;
   startDate?: string;
   endDate?: string;
   availableCount: number;
@@ -38,6 +38,8 @@ export interface UpdateRoomAvailabilityPayload {
   startDate?: string;
   endDate?: string;
   availableCount?: number;
+  isBlocked?: boolean;
+  price?: number;
 }
 
 export interface RoomAvailabilityRecord {
@@ -190,8 +192,8 @@ export function createRoomAvailabilityClient(
   hotelId: string,
   roomId: string,
   payload: CreateRoomAvailabilityPayload
-): Promise<RoomAvailabilityRecord> {
-  return apiFetch<RoomAvailabilityRecord>(
+): Promise<RoomAvailabilityRecord | RoomAvailabilityRecord[]> {
+  return apiFetch<RoomAvailabilityRecord | RoomAvailabilityRecord[]>(
     `/api/hotels/${encodeURIComponent(hotelId)}/rooms/${encodeURIComponent(roomId)}/availability`,
     {
       method: "POST",

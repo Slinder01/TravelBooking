@@ -5,12 +5,13 @@ import { FlightsSearchClient } from "@/components/flights/flights-search-client"
 import { fetchAirportsServer } from "@/lib/airports-server";
 import { fetchFlightsForSearch } from "@/lib/flights-server";
 import {
+  addIsoDays,
   getDefaultFlightDates,
   LAST_FLIGHT_SEARCH_COOKIE,
   parseFlightSearchQueryString,
 } from "@/lib/flight-search-persistence";
+import { parseCabinClassParam } from "@/lib/flights";
 import { fetchRouteWeatherServer } from "@/lib/route-weather";
-import { CabinClass } from "@/types/flights";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -52,8 +53,17 @@ function parseFlightSearchRequest(resolved: RawSearchParams, cookieValue?: strin
       ? savedSearch.returnDate
       : undefined;
 
-  const origin = readParam(resolved, "origin") || savedSearch.origin || "CAI";
-  const destination = readParam(resolved, "destination") || savedSearch.destination || "DXB";
+  const explicitOrigin = readParam(resolved, "origin")?.trim().toUpperCase();
+  const explicitDestination = readParam(resolved, "destination")?.trim().toUpperCase();
+  let origin = explicitOrigin || savedSearch.origin || "CAI";
+  let destination = explicitDestination || savedSearch.destination || "DXB";
+  if (origin === destination) {
+    if (!explicitOrigin) {
+      origin = destination === "CAI" ? "DXB" : "CAI";
+    } else if (!explicitDestination) {
+      destination = origin === "DXB" ? "CAI" : "DXB";
+    }
+  }
   const departureDate =
     readParam(resolved, "departureDate") || safeSavedDeparture || defaults.departureDate;
   const tripTypeParam =
@@ -61,7 +71,12 @@ function parseFlightSearchRequest(resolved: RawSearchParams, cookieValue?: strin
     savedSearch.tripType;
   const rawReturnDate = readParam(resolved, "returnDate") || safeSavedReturn || undefined;
   const tripType = tripTypeParam || (rawReturnDate ? "round-trip" : "one-way");
-  const returnDate = tripType === "round-trip" ? rawReturnDate : undefined;
+  const returnDate =
+    tripType === "round-trip"
+      ? rawReturnDate && rawReturnDate >= departureDate
+        ? rawReturnDate
+        : addIsoDays(departureDate, 7)
+      : undefined;
 
   const adultsParam = readParam(resolved, "adults");
   const childrenParam = readParam(resolved, "children");
@@ -92,7 +107,7 @@ function parseFlightSearchRequest(resolved: RawSearchParams, cookieValue?: strin
       : clampInt(passengersParam || savedSearch.passengers, 1, 9, 1);
 
   const cabinClassParam =
-    (readParam(resolved, "cabinClass") as CabinClass) || savedSearch.cabinClass || undefined;
+    parseCabinClassParam(readParam(resolved, "cabinClass")) || savedSearch.cabinClass || undefined;
 
   return {
     origin,

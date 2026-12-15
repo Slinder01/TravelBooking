@@ -11,6 +11,7 @@ import {
 } from "@/types/flights";
 import { DownloadIcon, UsersIcon } from "@/components/ui/icons";
 import { PaginationControls } from "@/components/ui/pagination-controls";
+import { useCurrency } from "@/components/providers/currency-provider";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 10;
@@ -152,11 +153,12 @@ export function FlightManifestSummaryCard({
 }
 
 function BookingStatusDetails({ booking }: { booking: FlightBookingRecord }) {
+  const { formatPrice } = useCurrency();
   if (booking.status === "CANCELLED") {
     return (
       <div className="space-y-0.5">
         <div className="font-semibold text-[var(--status-alert)]">
-          Refund: EGP {(booking.refundAmount ?? 0).toLocaleString()}
+          Refund: {formatPrice(booking.refundAmount ?? 0)}
         </div>
         {booking.cancellationReason && (
           <div className="text-[11px] truncate max-w-[220px]" title={booking.cancellationReason}>
@@ -173,6 +175,7 @@ function BookingStatusDetails({ booking }: { booking: FlightBookingRecord }) {
 }
 
 function FlightBookingLedgerRow({ booking }: { booking: FlightBookingRecord }) {
+  const { formatPrice } = useCurrency();
   const customer = getBookingCustomerLabel(booking);
   const badge = BOOKING_STATUS_BADGES[booking.status] || {
     label: booking.status,
@@ -208,7 +211,7 @@ function FlightBookingLedgerRow({ booking }: { booking: FlightBookingRecord }) {
         {booking.cabinClass} · {paxTotal} pax
       </td>
       <td className="py-2.5 px-3 font-bold text-[var(--ink)]">
-        EGP {(booking.priceBreakdown?.totalPrice ?? 0).toLocaleString()}
+        {formatPrice(booking.priceBreakdown?.totalPrice ?? 0)}
       </td>
       <td className="py-2.5 px-3 text-[var(--muted)]">
         <BookingStatusDetails booking={booking} />

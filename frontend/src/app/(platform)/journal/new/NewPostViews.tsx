@@ -21,7 +21,7 @@ export function NewPostSignedOut() {
       </p>
 
       <Link
-        href="/login"
+        href="/login?returnTo=%2Fjournal%2Fnew"
         className="inline-flex items-center justify-center mt-8 bg-[var(--ink)] text-white rounded-full h-12 px-8 font-semibold"
       >
         Sign In

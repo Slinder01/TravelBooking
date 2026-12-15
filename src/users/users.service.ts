@@ -2,17 +2,21 @@ import {
   BadRequestException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { User, UserDocument } from './schemas/user.schema';
 import { UserRole } from './users-role.enum';
+import { ItinerariesService } from '../itineraries/itineraries.service';
 
 @Injectable()
 export class UsersService {
   constructor(
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
+    @Optional()
+    private readonly itinerariesService?: ItinerariesService,
   ) {}
 
   async findByEmail(email: string) {
@@ -245,6 +249,7 @@ export class UsersService {
     user.name = 'Deleted account';
     user.phone = undefined;
     await user.save();
+    await this.itinerariesService?.setOwnerDeactivated(id, true);
     return { message: 'Account deactivated successfully' };
   }
 

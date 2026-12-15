@@ -89,6 +89,12 @@ export class PriceBreakdown {
   @Prop({ type: Number, required: true, min: 0 })
   baseFarePerPassenger: number;
 
+  @Prop({ type: Number, min: 0 })
+  outboundFarePerPassenger?: number;
+
+  @Prop({ type: Number, min: 0 })
+  returnFarePerPassenger?: number;
+
   @Prop({ type: Number, required: true, min: 1, max: 9 })
   passengerCount: number;
 
@@ -252,6 +258,9 @@ export class FlightBooking {
 
   @Prop({ type: Number, min: 0 })
   refundAmount?: number;
+
+  @Prop({ type: Date, index: true, sparse: true })
+  refundCheckAt?: Date;
 
   @Prop({ trim: true })
   cancellationReason?: string;

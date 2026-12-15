@@ -19,6 +19,15 @@ function formatLocalIsoDate(date: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+export function addIsoDays(isoDate: string, offsetDays: number): string {
+  const parts = isoDate.split("-").map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) {
+    return getDefaultFlightDates(1, 7).returnDate;
+  }
+  const dt = new Date(parts[0], parts[1] - 1, parts[2] + offsetDays);
+  return formatLocalIsoDate(dt);
+}
+
 export function getDefaultFlightDates(
   offsetDays = 1,
   tripLengthDays = 7
@@ -87,12 +96,14 @@ export function buildFlightSearchQueryString(
     tripType,
   });
 
-  if (
-    tripType === "round-trip" &&
-    params.returnDate &&
-    ISO_DATE_RE.test(params.returnDate)
-  ) {
-    query.set("returnDate", params.returnDate);
+  if (tripType === "round-trip") {
+    const validReturn =
+      params.returnDate &&
+      ISO_DATE_RE.test(params.returnDate) &&
+      params.returnDate >= departureDate
+        ? params.returnDate
+        : addIsoDays(departureDate, 7);
+    query.set("returnDate", validReturn);
   }
 
   if (params.cabinClass && VALID_CABINS.has(params.cabinClass)) {

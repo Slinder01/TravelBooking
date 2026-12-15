@@ -1,4 +1,5 @@
 import type { VoyaSelectOption } from "@/components/hotels/hotel-search-popovers";
+import { fetchWithSession } from "@/lib/session-refresh";
 
 export type AdminAccount = {
   id: string;
@@ -165,9 +166,8 @@ export async function adminRequest<T = Record<string, unknown>>(
   method = "GET",
   body?: unknown
 ): Promise<T> {
-  const response = await fetch(path, {
+  const response = await fetchWithSession(path, {
     method,
-    credentials: "include",
     headers: {
       Accept: "application/json",
       ...(body ? { "Content-Type": "application/json" } : {}),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useImperativeHandle, useState } from "react";
+import { useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
   HotelSelectDropdown,
@@ -23,12 +23,21 @@ interface ScheduleFlightDialogProps {
 
 const CABIN_OPTIONS: BackendCabinClass[] = ["Economy", "Premium Economy", "Business", "First"];
 
-const DEFAULT_CABIN: CreateCabinInput = {
+interface DraftCabinRow {
+  rowId: string;
+  cabinClass: BackendCabinClass;
+  seatCount: string;
+  price: string;
+  freeBaggageBags: string;
+  baggageMaxWeightKg: string;
+}
+
+const DEFAULT_CABIN: Omit<DraftCabinRow, "rowId"> = {
   cabinClass: "Economy",
-  seatCount: 150,
-  price: 250,
-  freeBaggageBags: 1,
-  baggageMaxWeightKg: 23,
+  seatCount: "150",
+  price: "250",
+  freeBaggageBags: "1",
+  baggageMaxWeightKg: "23",
 };
 
 function normalizeLocalTime(val: string): string {
@@ -50,7 +59,10 @@ export function ScheduleFlightDialog({
   const [arrIata, setArrIata] = useState(airports[1]?.iataCode || "DXB");
   const [depTime, setDepTime] = useState("");
   const [arrTime, setArrTime] = useState("");
-  const [cabins, setCabins] = useState<CreateCabinInput[]>([{ ...DEFAULT_CABIN }]);
+  const nextRowIdRef = useRef(1);
+  const [cabins, setCabins] = useState<DraftCabinRow[]>([
+    { ...DEFAULT_CABIN, rowId: "cabin-row-0" },
+  ]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [formError, setFormError] = useState("");
 
@@ -86,14 +98,16 @@ export function ScheduleFlightDialog({
     if (cabins.length >= 4) return;
     const existingClasses = new Set(cabins.map((c) => c.cabinClass));
     const nextClass = CABIN_OPTIONS.find((opt) => !existingClasses.has(opt)) || "Premium Economy";
+    const rowId = `cabin-row-${nextRowIdRef.current++}`;
     setCabins((prev) => [
       ...prev,
       {
+        rowId,
         cabinClass: nextClass,
-        seatCount: nextClass === "Business" ? 24 : nextClass === "First" ? 8 : 40,
-        price: nextClass === "Business" ? 800 : nextClass === "First" ? 1800 : 450,
-        freeBaggageBags: nextClass === "Economy" ? 1 : 2,
-        baggageMaxWeightKg: nextClass === "Economy" ? 23 : 32,
+        seatCount: nextClass === "Business" ? "24" : nextClass === "First" ? "8" : "40",
+        price: nextClass === "Business" ? "800" : nextClass === "First" ? "1800" : "450",
+        freeBaggageBags: nextClass === "Economy" ? "1" : "2",
+        baggageMaxWeightKg: nextClass === "Economy" ? "23" : "32",
       },
     ]);
   };
@@ -103,7 +117,7 @@ export function ScheduleFlightDialog({
     setCabins((prev) => prev.filter((_, i) => i !== idx));
   };
 
-  const handleUpdateCabin = (idx: number, patch: Partial<CreateCabinInput>) => {
+  const handleUpdateCabin = (idx: number, patch: Partial<Omit<DraftCabinRow, "rowId">>) => {
     setCabins((prev) => prev.map((c, i) => (i === idx ? { ...c, ...patch } : c)));
   };
 
@@ -125,12 +139,40 @@ export function ScheduleFlightDialog({
     const normArr = normalizeLocalTime(arrTime);
 
     const seenCabins = new Set<string>();
+    const cabinPayload: CreateCabinInput[] = [];
     for (const c of cabins) {
       if (seenCabins.has(c.cabinClass)) {
         setFormError(`Duplicate cabin class '${c.cabinClass}'. Each cabin can only be defined once.`);
         return;
       }
       seenCabins.add(c.cabinClass);
+      const seatCount = Number(c.seatCount);
+      const price = Number(c.price);
+      const freeBaggageBags = Number(c.freeBaggageBags);
+      const baggageMaxWeightKg = Number(c.baggageMaxWeightKg);
+      if (!Number.isInteger(seatCount) || seatCount < 1 || seatCount > 600) {
+        setFormError(`${c.cabinClass}: Seat count must be a whole number between 1 and 600.`);
+        return;
+      }
+      if (!Number.isFinite(price) || price < 1) {
+        setFormError(`${c.cabinClass}: Price must be at least 1 EGP.`);
+        return;
+      }
+      if (!Number.isInteger(freeBaggageBags) || freeBaggageBags < 0) {
+        setFormError(`${c.cabinClass}: Free baggage count must be 0 or more.`);
+        return;
+      }
+      if (!Number.isFinite(baggageMaxWeightKg) || baggageMaxWeightKg < 1) {
+        setFormError(`${c.cabinClass}: Max weight per bag must be at least 1 kg.`);
+        return;
+      }
+      cabinPayload.push({
+        cabinClass: c.cabinClass,
+        seatCount,
+        price,
+        freeBaggageBags,
+        baggageMaxWeightKg,
+      });
     }
 
     setIsSubmitting(true);
@@ -142,7 +184,7 @@ export function ScheduleFlightDialog({
         arrivalAirportIata: arrIata,
         departureTimeLocal: normDep,
         arrivalTimeLocal: normArr,
-        cabins,
+        cabins: cabinPayload,
       });
 
       if (res.success && res.flight) {
@@ -151,7 +193,7 @@ export function ScheduleFlightDialog({
         setFlightNumber("");
         setDepTime("");
         setArrTime("");
-        setCabins([{ ...DEFAULT_CABIN }]);
+        setCabins([{ ...DEFAULT_CABIN, rowId: `cabin-row-${nextRowIdRef.current++}` }]);
         handleClose();
       } else {
         setFormError(res.error || "Failed to schedule flight");
@@ -242,7 +284,7 @@ export function ScheduleFlightDialog({
           </div>
           <div className="space-y-3">
             {cabins.map((c, idx) => (
-              <div key={c.cabinClass} className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-3 bg-[var(--panel-gray)] border border-[var(--rule)] items-end">
+              <div key={c.rowId} className="grid grid-cols-2 sm:grid-cols-6 gap-2 p-3 bg-[var(--panel-gray)] border border-[var(--rule)] items-end">
                 <div className="col-span-2 sm:col-span-2">
                   <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">Tier</span>
                   <HotelSelectDropdown
@@ -254,20 +296,20 @@ export function ScheduleFlightDialog({
                 </div>
                 <label className="block text-[11px] font-bold text-[var(--muted)]">
                   Seats
-                  <input type="number" min={1} max={600} required value={c.seatCount} onChange={(e) => handleUpdateCabin(idx, { seatCount: Number(e.target.value) || 1 })} aria-label="Seat Count" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
+                  <input type="number" min={1} max={600} required value={c.seatCount} onChange={(e) => handleUpdateCabin(idx, { seatCount: e.target.value })} aria-label="Seat Count" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
                 </label>
                 <label className="block text-[11px] font-bold text-[var(--muted)]">
                   EGP
-                  <input type="number" min={1} max={25000} required value={c.price} onChange={(e) => handleUpdateCabin(idx, { price: Number(e.target.value) || 1 })} aria-label="Price in EGP" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
+                  <input type="number" min={1} max={25000} required value={c.price} onChange={(e) => handleUpdateCabin(idx, { price: e.target.value })} aria-label="Price in EGP" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
                 </label>
                 <label className="block text-[11px] font-bold text-[var(--muted)]">
                   Bags
-                  <input type="number" min={0} max={5} required value={c.freeBaggageBags} onChange={(e) => handleUpdateCabin(idx, { freeBaggageBags: Number(e.target.value) || 0 })} aria-label="Free Baggage Bags" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
+                  <input type="number" min={0} max={5} required value={c.freeBaggageBags} onChange={(e) => handleUpdateCabin(idx, { freeBaggageBags: e.target.value })} aria-label="Free Baggage Bags" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
                 </label>
                 <div className="flex items-end gap-2">
                   <label className="flex-1 block text-[11px] font-bold text-[var(--muted)]">
                     Kg/Bag
-                    <input type="number" min={1} max={50} required value={c.baggageMaxWeightKg} onChange={(e) => handleUpdateCabin(idx, { baggageMaxWeightKg: Number(e.target.value) || 1 })} aria-label="Baggage Max Weight Kg" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
+                    <input type="number" min={1} max={50} required value={c.baggageMaxWeightKg} onChange={(e) => handleUpdateCabin(idx, { baggageMaxWeightKg: e.target.value })} aria-label="Baggage Max Weight Kg" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
                   </label>
                   {cabins.length > 1 && (
                     <button type="button" onClick={() => handleRemoveCabin(idx)} aria-label="Remove cabin tier" className="h-11 px-2 text-[var(--status-alert)] hover:opacity-80 cursor-pointer" title="Remove cabin">

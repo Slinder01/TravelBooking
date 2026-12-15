@@ -37,6 +37,16 @@ export function fromBackendCabinClass(raw?: string): CabinClass {
   return "ECONOMY";
 }
 
+export function parseCabinClassParam(raw?: string): CabinClass | undefined {
+  if (!raw) return undefined;
+  const norm = raw.trim().toUpperCase().replace(/[\s-]+/g, "_");
+  if (norm === "ECONOMY") return "ECONOMY";
+  if (norm === "PREMIUM_ECONOMY" || norm === "PREMIUM") return "PREMIUM_ECONOMY";
+  if (norm === "BUSINESS" || norm === "BUSINESS_CLASS") return "BUSINESS";
+  if (norm === "FIRST" || norm === "FIRST_CLASS") return "FIRST";
+  return undefined;
+}
+
 export interface RawBackendCabin {
   cabinClass?: string;
   seatCount?: number;
@@ -66,6 +76,8 @@ export interface RawBackendFlight {
   departureDateLocal?: string;
   departureTimeLocal?: string;
   arrivalTimeLocal?: string;
+  departureTimeUtc?: string;
+  arrivalTimeUtc?: string;
   durationMinutes?: number;
   status?: string;
   availableCabins?: RawBackendCabin[];
@@ -132,6 +144,8 @@ export function mapBackendFlight(raw: RawBackendFlight): Flight {
     arrivalDateLocal,
     departureTimeLocal: formatTime(raw.departureTimeLocal),
     arrivalTimeLocal: formatTime(raw.arrivalTimeLocal),
+    departureTimeUtc: raw.departureTimeUtc,
+    arrivalTimeUtc: raw.arrivalTimeUtc,
     durationMinutes: raw.durationMinutes || 180,
     status: mapStatus(raw.status),
     cabins,
@@ -220,8 +234,16 @@ export function mapBackendFlightDetail(raw: RawFlightDetail): FlightDetail {
     freeBaggageBags: c.freeBaggageBags !== undefined ? c.freeBaggageBags : 1,
   }));
 
-  const cheapestCabin = cabins[0]?.cabinClass || "ECONOMY";
-  const cheapestPrice = cabins.reduce((min, c) => (c.price > 0 && c.price < min ? c.price : min), cabins[0]?.price || 0);
+  const availablePricedCabins = cabins.filter((c) => c.availableSeats > 0 && c.price > 0);
+  const pricedCabins = availablePricedCabins.length > 0
+    ? availablePricedCabins
+    : cabins.filter((c) => c.price > 0);
+  const cheapestEntry = pricedCabins.reduce<CabinInventory | undefined>(
+    (best, c) => (!best || c.price < best.price ? c : best),
+    undefined
+  );
+  const cheapestCabin = cheapestEntry?.cabinClass || cabins[0]?.cabinClass || "ECONOMY";
+  const cheapestPrice = cheapestEntry?.price || cabins[0]?.price || 0;
 
   const mapStatus = (s?: string): Flight["status"] => {
     if (s === "Delayed" || s === "Departed" || s === "Arrived" || s === "Cancelled") {

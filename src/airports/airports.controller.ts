@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -38,7 +39,10 @@ export class AirportsController {
   @ApiOperation({ summary: 'List or search airports for flight route dropdowns (FLT-03, FLT-11)' })
   @ApiQuery({ name: 'search', required: false, description: 'Filter by city, country, airport name, or IATA code' })
   @ApiOkResponse({ description: 'List of matching airports' })
-  findAll(@Query('search') search?: string) {
+  findAll(@Query('search') search?: string | string[]) {
+    if (Array.isArray(search)) {
+      throw new BadRequestException('Query parameter "search" must be a single value');
+    }
     return this.airportsService.findAll(search);
   }
 

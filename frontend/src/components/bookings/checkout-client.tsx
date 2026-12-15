@@ -214,17 +214,14 @@ export function CheckoutClient({ initialBooking }: CheckoutClientProps) {
           ? { extraBagsCount: p.extraBagsCount ?? 0, extraBaggageKg: 0 }
           : { extraBagsCount: 0, extraBaggageKg: p.extraBaggageKg ?? 0 }),
       }));
-      const baggagePayload = usePerBag ? { extraBagsCount } : { extraBaggageKg };
       const updated = isPendingUpdate
         ? await updateFlightBooking(booking._id, {
             passengers: passengerPayload,
-            ...baggagePayload,
             acceptPolicies: true,
           })
         : await submitFlightBooking({
             holdId: booking._id,
             passengers: passengerPayload,
-            ...baggagePayload,
             acceptPolicies: true,
           });
       setBooking((prev) => mergeBookingLegs(prev, updated));
@@ -232,6 +229,7 @@ export function CheckoutClient({ initialBooking }: CheckoutClientProps) {
       toast.success(isPendingUpdate ? "Booking details updated" : "Passenger details saved", {
         description: "Choose your preferred cabin seats or continue directly to payment.",
       });
+      payment.setPaymentData(null);
       payment.setPaymentError(null);
       setStep("SEATS");
     } catch (err: unknown) {
@@ -266,6 +264,24 @@ export function CheckoutClient({ initialBooking }: CheckoutClientProps) {
     }
   };
 
+  const hasUnsavedPassengerEdits = (() => {
+    const saved = booking.passengers ?? [];
+    if (saved.length !== passengers.length) return true;
+    return passengers.some((p, idx) => {
+      const s = saved[idx];
+      if (!s) return true;
+      return (
+        p.firstName.trim() !== (s.firstName ?? "").trim() ||
+        p.lastName.trim() !== (s.lastName ?? "").trim() ||
+        p.passportNumber.trim() !== (s.passportNumber ?? "").trim() ||
+        (p.dateOfBirth ?? "") !== (s.dateOfBirth ?? "") ||
+        (p.nationality ?? "") !== (s.nationality ?? "") ||
+        (p.extraBagsCount ?? 0) !== (s.extraBagsCount ?? 0) ||
+        (p.extraBaggageKg ?? 0) !== (s.extraBaggageKg ?? 0)
+      );
+    });
+  })();
+
   return (
     <div className="max-w-[1440px] mx-auto px-4 sm:px-12 lg:px-[60px] pt-8 pb-20 space-y-8">
       <CheckoutTopBar
@@ -274,7 +290,11 @@ export function CheckoutClient({ initialBooking }: CheckoutClientProps) {
         onSelectPassengersStep={() => step !== "PASSENGERS" && setStep("PASSENGERS")}
         onSelectSeatsStep={() => {
           if ((booking.passengers?.length ?? 0) > 0 && booking.bookingReference) {
-            setStep("SEATS");
+            if (step === "PASSENGERS" && hasUnsavedPassengerEdits) {
+              void handlePassengerSubmit();
+            } else {
+              setStep("SEATS");
+            }
           }
         }}
         onBackToFlights={() =>

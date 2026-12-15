@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -69,8 +70,13 @@ export class AirlinesController {
   @ApiOkResponse({ description: 'List of airlines' })
   findAll(
     @CurrentUser() currentUser?: AuthenticatedUser,
-    @Query('includeInactive') includeInactive?: string,
+    @Query('includeInactive') includeInactive?: string | string[],
   ) {
+    if (Array.isArray(includeInactive)) {
+      throw new BadRequestException(
+        'Query parameter "includeInactive" must be a single value',
+      );
+    }
     const showInactive =
       currentUser?.role === UserRole.ADMINISTRATOR && includeInactive !== 'false';
     return this.airlinesService.findAll(showInactive);

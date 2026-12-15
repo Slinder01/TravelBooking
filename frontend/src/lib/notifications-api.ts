@@ -1,3 +1,5 @@
+import { fetchWithSession } from "@/lib/session-refresh";
+
 export type NotificationKind =
   | "BOOKING_CONFIRMED"
   | "CANCELLATION_REFUND"
@@ -24,9 +26,8 @@ export interface NotificationsFeedResponse {
 }
 
 async function requestNotifications<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, {
+  const res = await fetchWithSession(url, {
     ...init,
-    credentials: "include",
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json",

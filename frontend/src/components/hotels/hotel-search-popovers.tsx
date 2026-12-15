@@ -533,6 +533,7 @@ export function HotelDateRangePopover({
       departureDate={checkIn}
       returnDate={checkOut}
       tripType="round-trip"
+      minNights={1}
       startLabel="Check-in"
       endLabel="Check-out"
       onSelectDeparture={onSelectCheckIn}

@@ -78,6 +78,8 @@ export interface Flight {
   arrivalDateLocal?: string;  // YYYY-MM-DD
   departureTimeLocal: string; // HH:mm
   arrivalTimeLocal: string;   // HH:mm
+  departureTimeUtc?: string;
+  arrivalTimeUtc?: string;
   durationMinutes: number;
   status: 'Scheduled' | 'Delayed' | 'Departed' | 'Arrived' | 'Cancelled';
   cabins: CabinInventory[];
@@ -159,6 +161,8 @@ export interface PopulatedFlightSummary {
   };
   departureAirportIata: string;
   arrivalAirportIata: string;
+  departureAirportId?: { name?: string; city?: string; country?: string } | string;
+  arrivalAirportId?: { name?: string; city?: string; country?: string } | string;
   departureTimeLocal: string;
   arrivalTimeLocal: string;
   departureDateLocal?: string;

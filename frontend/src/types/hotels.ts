@@ -16,6 +16,8 @@ export interface HotelRoom {
   maxOccupancy?: number;
   capacity?: number;
   pricePerNight: number;
+  basePricePerNight?: number;
+  totalPrice?: number;
   currency?: string;
   amenities?: string[];
   images?: string[];
@@ -56,7 +58,9 @@ export interface HotelItem {
   checkInTime?: string;
   checkOutTime?: string;
   policies?: HotelPolicy;
+  moderatorId?: string | null;
   isActive?: boolean;
+  pricePerNight?: number;
   startingPrice?: number;
   minPrice?: number;
   rooms?: HotelRoom[];

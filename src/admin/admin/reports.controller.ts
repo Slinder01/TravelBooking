@@ -138,9 +138,19 @@ export class ReportsController {
     if (type === 'itinerary') {
       await this.itineraries.adminModerate(id, action === 'hide' ? 'HIDE' : 'DELETE');
     } else if (action === 'hide') {
-      const item = await collection.findOneAndUpdate({ _id: targetId }, { $set: { isHidden: true } });
+      const item = await collection.findOneAndUpdate(
+        { _id: targetId },
+        { $set: { isHidden: true } },
+        { returnDocument: 'before' },
+      );
       if (!item) throw new NotFoundException('Content not found');
       if (type === 'review') await this.reviews.recalculate(item.hotelId);
+      else if (type === 'comment' && !item.isHidden && item.post) {
+        await this.content('post').updateOne(
+          { _id: item.post, commentCount: { $gt: 0 } },
+          { $inc: { commentCount: -1 } },
+        );
+      }
     } else if (type === 'review') await this.reviews.adminDeleteReview(id);
     else if (type === 'post') await this.posts.adminRemove(id);
     else await this.comments.adminRemove(id);

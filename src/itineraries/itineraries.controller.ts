@@ -56,7 +56,17 @@ export class ItinerariesController {
   @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Post(':id/days/:dayId/budgets') addBudget(@Param('id') id: string, @Param('dayId') dayId: string, @Body() d: D.BudgetDto, @CurrentUser() u: AuthUser) { return this.svc.addBudget(id, dayId, d, u); }
 
   @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Post(':id/transport-costs') addTransport(@Param('id') id: string, @Body() d: D.TransportCostDto, @CurrentUser() u: AuthUser) { return this.svc.addTransport(id, d, u); }
-  @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Get(':id/budget-summary') summary(@Param('id') id: string, @Query('currency') c: string = 'USD', @CurrentUser() u: AuthUser) { return this.svc.budgetSummary(id, c, u); }
+  @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Get(':id/budget-summary')
+  summary(
+    @Param('id') id: string,
+    @Query('currency') c: string | string[] | undefined,
+    @CurrentUser() u: AuthUser,
+  ) {
+    if (Array.isArray(c)) {
+      throw new BadRequestException('currency must be a single currency code');
+    }
+    return this.svc.budgetSummary(id, c || 'USD', u);
+  }
   @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Post(':id/clone') clone(@Param('id') id: string, @CurrentUser() u: AuthUser) { return this.svc.clone(id, u); }
 
   @ApiCookieAuth('access_token') @UseGuards(JwtAuthGuard) @Get(':id/hotels')

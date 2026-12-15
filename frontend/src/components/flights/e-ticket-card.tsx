@@ -134,8 +134,6 @@ export function ETicketCard(props: ETicketCardProps) {
     }
   }
 
-  const totalChecked = baggageAllowance.checkedBagAllowanceKg + (baggageAllowance.extraBaggageKg || 0);
-
   return (
     <div className={cn("w-full max-w-2xl mx-auto bg-white rounded-none rounded-br-[25px] border border-[var(--rule)] overflow-hidden tabular-nums print:border-none print:max-w-full", className)}>
       <div className="bg-[var(--midnight)] text-white p-5 sm:p-6 flex items-center justify-between gap-3 print:bg-black">
@@ -246,17 +244,36 @@ export function ETicketCard(props: ETicketCardProps) {
         </div>
 
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-3 border-b border-dashed border-[var(--rule)] text-left text-xs">
-          <div><span className="text-[var(--muted)]">Departure Date</span><p className="font-bold text-[var(--ink)] mt-0.5">{departureDate}</p></div>
-          <div><span className="text-[var(--muted)]">Cabin Class</span><p className="font-bold text-[var(--ink)] mt-0.5 capitalize">{cabinClass.toLowerCase()}</p></div>
-          <div><span className="text-[var(--muted)]">Cabin Baggage</span><p className="font-bold text-[var(--ink)] mt-0.5">{baggageAllowance.cabinBagAllowanceKg} kg</p></div>
-          <div><span className="text-[var(--muted)]">Checked Baggage</span><p className="font-bold text-[var(--ink)] mt-0.5">{totalChecked} kg</p></div>
+          <div>
+            <span className="text-[var(--muted)]">{returnFlight ? "Outbound Date" : "Departure Date"}</span>
+            <p className="font-bold text-[var(--ink)] mt-0.5">{departureDate}</p>
+            {returnFlight?.departureDate && (
+              <p className="text-[11px] text-[var(--muted)] mt-0.5">
+                Return: <span className="font-semibold text-[var(--ink)]">{returnFlight.departureDate}</span>
+              </p>
+            )}
+          </div>
+          <div>
+            <span className="text-[var(--muted)]">Cabin Class</span>
+            <p className="font-bold text-[var(--ink)] mt-0.5 capitalize">{cabinClass.toLowerCase()}</p>
+            {returnFlight?.cabinClass &&
+              returnFlight.cabinClass.toLowerCase() !== cabinClass.toLowerCase() && (
+                <p className="text-[11px] text-[var(--muted)] mt-0.5 capitalize">
+                  Return: <span className="font-semibold text-[var(--ink)]">{returnFlight.cabinClass.toLowerCase()}</span>
+                </p>
+              )}
+          </div>
+          <div><span className="text-[var(--muted)]">Cabin Baggage</span><p className="font-bold text-[var(--ink)] mt-0.5">{baggageAllowance.cabinBagAllowanceKg} kg / traveler</p></div>
+          <div><span className="text-[var(--muted)]">Checked Baggage</span><p className="font-bold text-[var(--ink)] mt-0.5">{baggageAllowance.checkedBagAllowanceKg} kg / traveler</p></div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-3">
           <div className="flex items-center gap-2 text-xs text-[var(--ink)] bg-[var(--panel-gray)] px-3 py-1.5 border border-[var(--rule)]">
             <LuggageIcon className="w-4 h-4 text-[var(--muted)]" />
             <span>
-              {(baggageAllowance.extraBagsCount ?? 0) > 0
+              {(baggageAllowance.extraBagsCount ?? 0) > 0 && (baggageAllowance.extraBaggageKg ?? 0) > 0
+                ? `Extra Baggage: +${baggageAllowance.extraBagsCount} ${baggageAllowance.extraBagsCount === 1 ? "bag" : "bags"}, +${baggageAllowance.extraBaggageKg} kg`
+                : (baggageAllowance.extraBagsCount ?? 0) > 0
                 ? `Extra Baggage: +${baggageAllowance.extraBagsCount} ${baggageAllowance.extraBagsCount === 1 ? "bag" : "bags"}`
                 : `Extra Baggage: +${baggageAllowance.extraBaggageKg || 0} kg`}
             </span>

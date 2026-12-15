@@ -1,6 +1,16 @@
-import { IsOptional, IsString, IsNumber, IsInt, Min, Max } from 'class-validator';
+import { IsOptional, IsString, IsNumber, IsInt, IsIn, Min, Max } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
+
+export const HOTEL_SORT_OPTIONS = [
+  'price',
+  'price_asc',
+  'price_desc',
+  'rating',
+  'rating_desc',
+] as const;
+
+export type HotelSortOption = (typeof HOTEL_SORT_OPTIONS)[number];
 
 export class SearchHotelDto {
   @ApiPropertyOptional({ example: 'Cairo' })
@@ -13,9 +23,10 @@ export class SearchHotelDto {
   @IsString()
   city?: string;
 
-  @ApiPropertyOptional({ example: 'rating' })
+  @ApiPropertyOptional({ enum: HOTEL_SORT_OPTIONS, example: 'rating_desc' })
   @IsOptional()
   @IsString()
+  @IsIn(HOTEL_SORT_OPTIONS)
   sortBy?: string;
 
   @ApiPropertyOptional({ example: '2026-12-01' })

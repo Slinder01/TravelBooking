@@ -89,6 +89,7 @@ const SORT_TABS: { id: HotelSortBy; label: string; subtitle: string }[] = [
 
 function getHotelPrice(hotel: HotelItem): number | undefined {
   return (
+    hotel.pricePerNight ??
     hotel.startingPrice ??
     hotel.minPrice ??
     hotel.availableMatchingRooms?.[0]?.pricePerNight ??
@@ -362,6 +363,7 @@ export function HotelFiltersSidebar({
             <input
               type="number"
               min={0}
+              step="any"
               value={minPrice}
               onChange={(e) => onMinPriceChange(e.target.value)}
               placeholder="0"
@@ -373,6 +375,7 @@ export function HotelFiltersSidebar({
             <input
               type="number"
               min={0}
+              step="any"
               value={maxPrice}
               onChange={(e) => onMaxPriceChange(e.target.value)}
               placeholder="Any"
@@ -570,19 +573,21 @@ function HotelResultCard({
             </span>
           </p>
 
-          {typeof hotel.averageRating === "number" && (
-            <div className="flex items-center gap-2 text-sm tabular-nums">
-              <span className="inline-flex items-center gap-1 font-bold text-[var(--ink)]">
-                <StarIcon className="w-3.5 h-3.5 text-[var(--ink)]" />
-                {hotel.averageRating.toFixed(1)} / 5
-              </span>
-              {typeof hotel.reviewCount === "number" && (
-                <span className="text-[var(--muted)]">
-                  ({hotel.reviewCount} {hotel.reviewCount === 1 ? "review" : "reviews"})
+          {typeof hotel.averageRating === "number" &&
+            hotel.averageRating > 0 &&
+            (hotel.reviewCount ?? 0) > 0 && (
+              <div className="flex items-center gap-2 text-sm tabular-nums">
+                <span className="inline-flex items-center gap-1 font-bold text-[var(--ink)]">
+                  <StarIcon className="w-3.5 h-3.5 text-[var(--ink)]" />
+                  {hotel.averageRating.toFixed(1)} / 5
                 </span>
-              )}
-            </div>
-          )}
+                {typeof hotel.reviewCount === "number" && (
+                  <span className="text-[var(--muted)]">
+                    ({hotel.reviewCount} {hotel.reviewCount === 1 ? "review" : "reviews"})
+                  </span>
+                )}
+              </div>
+            )}
 
           {amenities.length > 0 && (
             <div className="flex flex-wrap items-center gap-1.5 pt-1">

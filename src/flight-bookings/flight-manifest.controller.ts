@@ -56,10 +56,13 @@ export class FlightManifestController {
   getFlightBookings(
     @Param('id') id: string,
     @CurrentUser() currentUser: AuthenticatedUser,
-    @Query('status') status?: string,
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
+    @Query('status') status?: string | string[],
+    @Query('page') page?: string | string[],
+    @Query('limit') limit?: string | string[],
   ) {
+    if (Array.isArray(status) || Array.isArray(page) || Array.isArray(limit)) {
+      throw new BadRequestException('Query parameters must be single values');
+    }
     const parsedPage = page !== undefined && page !== '' ? Number(page) : undefined;
     const parsedLimit = limit !== undefined && limit !== '' ? Number(limit) : undefined;
     return this.flightBookingsService.getFlightBookings(
