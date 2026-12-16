@@ -243,7 +243,9 @@ export function SeatMapPicker({
       const holderName = holder
         ? `${holder.firstName} ${holder.lastName}`.trim()
         : `Traveler ${currentHolderIdx + 1}`;
-      toast.info(`Seat ${seatNumber} is currently assigned to ${holderName}.`);
+      toast.info(`Seat ${seatNumber} is currently assigned to ${holderName}.`, {
+        id: "seat-map-status",
+      });
       return;
     }
 
@@ -312,12 +314,12 @@ export function SeatMapPicker({
     setIsSaving(true);
     try {
       const updated = await selectFlightSeats(booking._id, assignments);
-      toast.success("Seat selection saved");
+      toast.success("Seat selection saved", { id: "seat-map-status" });
       await onSaved(updated);
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "Could not save seat selection";
-      toast.error(msg);
+      toast.error(msg, { id: "seat-map-status" });
       if (err instanceof ApiError && err.status === 409) {
         triggerReloadSeatMap();
       }

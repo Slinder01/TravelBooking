@@ -373,10 +373,12 @@ export function BookingDetailClient({ initialBooking, initialETicket }: BookingD
             ? expiredBooking.returnFlightId
             : prev.returnFlightId,
       }));
-      toast.success("Seat hold released");
+      toast.success("Seat hold released", { id: "booking-detail-status" });
       router.refresh();
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to release seat hold");
+      toast.error(err instanceof Error ? err.message : "Failed to release seat hold", {
+        id: "booking-detail-status",
+      });
     } finally {
       setIsReleasing(false);
     }
@@ -401,12 +403,14 @@ export function BookingDetailClient({ initialBooking, initialETicket }: BookingD
             : prev.returnFlightId,
       }));
       setIsCancelOpen(false);
-      toast.success("Reservation cancelled. Policy refund calculated.");
+      toast.success("Reservation cancelled. Policy refund calculated.", {
+        id: "booking-detail-status",
+      });
       router.refresh();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Failed to cancel booking";
       setCancelError(msg);
-      toast.error(msg);
+      toast.error(msg, { id: "booking-detail-status" });
     } finally {
       setIsCancelling(false);
     }

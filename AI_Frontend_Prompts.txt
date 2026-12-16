@@ -1174,3 +1174,186 @@ How the output was used:
 2. Removed hardcoded 2026-11-20 minDate and 2026-12-01/2026-12-08 search defaults across custom-flight-calendar.tsx, flight-search-persistence.ts, flight-search-bar.tsx, flight-search-bays.tsx, app/page.tsx, app/(platform)/flights/page.tsx, and lib/flights.ts, replacing them with getDefaultFlightDates(1, 7) and clamping minSelectableDate to >= local today without calling new Date() during Next.js 16 SSR prerender.
 3. Verified via tsc --noEmit (0 errors), eslint (0 errors, 0 warnings), and live Patchright checks showing canvasOpacity=1, posterOpacity=0, 0 Next.js DevTools issues, 0 console errors, and calendar days Dec 1–7 disabled.
 ================================================
+
+2026-12-16 | Codex | feat/platform-release-and-bonuses
+Prompt: "Alright do these" / "before you continue minimal code edits and no splitting for maintainability"
+How the output was used:
+Aligned fare and cabin filtering and selection, tightened desktop spacing, and added compact mobile search editing. Verified with Chromium, TypeScript and ESLint.
+================================================
+
+2026-12-16 | Codex | feat/platform-release-and-bonuses
+Prompt: Can you improve our [AGENTS.md](AGENTS.md) and make one universal instead of one in the frontend and one in the outer directory
+How the output was used:
+Consolidated project and frontend instructions in the root AGENTS.md, removed the duplicate, and disabled Next.js instruction generation. Verified the development config, file count, frontend types and config lint.
+================================================
+
+2026-12-16 | Codex | feat/platform-release-and-bonuses
+Prompt: Alright go ahead and add these 5 principles to our AGENTS.md so future agents don't make the same mistakes
+How the output was used:
+Added five review principles to the shared root guide and retained the four project references. Verified the checklist and single-guide layout.
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-04, FLT-05, FLT-12, FLT-19, FLT-21, FLT-23, FLT-26, FLT-27, FLT-28, GEN-15, GEN-16
+Prompt:
+Alright make sure to fix all of these bugs valid for our evaluation as well as bonus
+How the output was used:
+1. Fixed CheckoutClient top stepper navigation (H-8) so jumping from Step 1 to 2. Seats with unsaved passenger/baggage edits runs handlePassengerSubmit() before switching steps, keeping the sidebar total and Stripe PaymentIntent in sync.
+2. Fixed numeric inputs in CabinEditorDialog and ScheduleFlightDialog (L-2) to hold string draft state while editing so Backspace clears cleanly instead of snapping to 1 (preventing 800 -> 1800).
+3. Enhanced ETicketCard, BookingDetailClient, and ticket-pdf.ts (M-7, M-6) to render real populated airport city names, round-trip return date and return cabin class, combined extraBagsCount + extraBaggageKg, and a live 15-second clock for pre-departure/pending-change UI gates.
+4. Fixed ChangeFlightDialog (H-6, M-5) to resync date/selection state on reopen and verify flightId/returnFlightId actually changed before showing a success toast after payment polling.
+5. Fixed SeatMapPicker (M-4) to auto-clear newly occupied non-owned draft seats on seat-map reload after a 409 Conflict.
+6. Verified with frontend tsc --noEmit (0 errors), eslint on all 9 changed files (0 errors/warnings), and live Patchright browser verification of ScheduleFlightDialog numeric input behavior.
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-12, FLT-15 (Flight Search Preset Removal & UX Improvements)
+Prompt:
+Is it a bad idea for having the flights already set on cairo and dubai as a preswet? -> Alright do it and see other improvements as well
+How the output was used:
+1. Removed hardcoded CAI -> DXB search defaults from frontend/src/app/page.tsx, frontend/src/lib/flight-search-persistence.ts, frontend/src/components/flights/flight-search-bar.tsx, and frontend/src/app/(platform)/flights/page.tsx; stopped persisting incomplete searches into the last-search cookie/sessionStorage.
+2. Upgraded FlightSearchBar, HubBay, and AirportSplitDropdown with clean empty states ("Origin" / "Where to?"), guided submit validation opening the missing airport picker, auto-advancing from origin to destination selection, Enter-to-select top matching airport, dedicated onClose dismissal on Escape/backdrop/close button, data-lenis-prevent on dialog containers, and disabled swap when both hubs are empty.
+3. Added Upcoming Departures explore mode on /flights (also filtering cleanly for single-hub globe/footer links such as /flights?destination=LHR and /flights?browse=all) via fetchUpcomingFlightsServer() in frontend/src/lib/flights-server.ts.
+4. Enhanced empty route search results in FlightsResultsList with clickable alternate upcoming dates on the same route and a "Browse all upcoming departures" action; updated mobile search summary to display "ORIGIN -> DEST · dates" and kept the search bar open in explore mode; replaced native smooth scrollIntoView with useLenis().scrollTo(..., { offset: -80 }).
+5. Verified with frontend tsc --noEmit (0 errors) and eslint across all 10 changed files (0 errors/warnings).
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-12, FLT-15 (Flights Import Cycle, Filter Truthfulness & Live Verification)
+Prompt:
+ALright make a plan to tackle these improvements -> Yeds go ahead
+How the output was used:
+1. Broke the Graphify-flagged 2-file import cycle between frontend/src/components/flights/flight-filter-groups.tsx and frontend/src/lib/flights-search-utils.ts by moving FilterState into flights-search-utils.ts and re-exporting it as a type from flight-filter-groups.tsx.
+2. Removed the non-functional directOnly filter toggle and StopsFilterSection across flight-filter-groups.tsx, flight-filter-sidebar.tsx, flight-filter-drawer.tsx, flights-mobile-filter-rail.tsx, use-flights-search-state.ts, and flights-search-client.tsx since all platform flights are direct single-leg schedules and filterFlights() never filtered on directOnly.
+3. Replaced remaining hardcoded CAI/DXB payload fallbacks in frontend/src/lib/flights.ts with empty strings and replaced hardcoded TOP_HUBS in frontend/src/components/flights/airport-split-dropdown-views.tsx with dynamic live airport hubs (now surfacing all 9 seeded hubs including RUH and FRA on mobile).
+4. Verified with frontend tsc --noEmit (0 errors), eslint across all 9 changed files (0 errors/warnings), graphify update . (Import Cycles: None detected), and live Patchright desktop (1440x900) and mobile (390x844) browser checks across /, /flights, /flights?destination=LHR, /flights?browse=all, and empty-date route search with live /api/flights/upcoming data.
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: HTL-08, HTL-09, HTL-10 (Hotel Icons, Lightbox Photo Viewer, UI Polish & Seed Verification)
+Prompt:
+Can we add more icons and make the UI better for hotels as well as make sure that the images open for the viewers to see and verify if these room are from the official seed -> Continue the qouta is back and close the current ports and relaunch them for updates instead of letting me do and continue with the patch right verification
+How the output was used:
+1. Sourced 10 verified Solar SVG icons via better-icons MCP server (solar:wi-fi-bold, solar:swimming-pool-bold, solar:leaf-bold, solar:cup-hot-bold, solar:bus-bold, solar:dumbbell-large-bold, solar:snowflake-bold, solar:key-minimalistic-bold, solar:gallery-bold, solar:maximize-square-minimalistic-linear) and added them plus HotelAmenityIcon mapper to frontend/src/components/ui/icons.tsx.
+2. Refactored HotelPhotoGallery into a shared PhotoLightboxModal (with thumbnail strip, keyboard navigation, data-lenis-prevent, and Lenis scroll lock) in frontend/src/components/hotels/hotel-photo-gallery.tsx, added a persistent "View all N photos" button on hotel galleries, and made every room thumbnail in hotel-booking-room-card.tsx / hotel-booking-panel.tsx clickable to open the full-screen photo viewer.
+3. Upgraded HotelOverviewCard in frontend/src/app/(platform)/hotels/[id]/page.tsx with matched Solar amenity icons and real cancellation policy summary (from hotel.policies), unified HotelDateRangeBar into a clean hairline-divided editorial slab matching FlightSearchBar, and added amenity + gallery icons to HotelResultCard in hotels-search-parts.tsx.
+4. Verified all 3 live seeded hotels (H1 Nile Heritage Grand Hotel, H2 Zamalek Boutique Residence, H4 Karnak Riverside Sanctuary) and all 12 rooms (R1-R8, 201-202, 301-302) against our_docs/Context_Resources/project-essentials/1 - Evaluation Seeding Data.xlsx (exact match, all image URLs HTTP 200).
+5. Restarted local servers on ports 3000 & 3001 and verified via frontend tsc --noEmit (0 errors), eslint (0 errors/warnings), graphify update ., and live Patchright desktop (1440x900) and mobile (390x844) browser checks including screenshot review and gallery/room lightbox tests.
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-12, HTL-09, HTL-10 (Date Range Calendar UX Redesign)
+Prompt:
+Some people complain about this not being the best for UX -> Yes do it
+How the output was used:
+1. Redesigned CustomFlightCalendar in frontend/src/components/flights/custom-flight-calendar.tsx to eliminate phantom 7-night pre-selections on empty dates, implement natural 2-click range selection (1st click sets start and clears end, live hover preview with night count, 2nd click sets end, 3rd click cleanly starts a fresh range), render 2 side-by-side months on desktop (1 month on mobile/one-way), hide out-of-month filler numbers, mark Today with a subtle terracotta indicator dot, replace Reset-to-7-nights with true Clear dates, and fix singular/plural "1 night" vs "N nights" grammar.
+2. Widened desktop popovers for dual-month range mode in frontend/src/components/flights/date-picker-popover.tsx and frontend/src/components/hotels/hotel-search-popovers.tsx and tuned vertical density/flip height so 6-week months and footer actions fit cleanly.
+3. Verified with frontend tsc --noEmit (0 errors), eslint (0 errors/warnings), graphify update ., and live Patchright desktop (1440x900) and mobile (390x844) checks including cross-month Dec 29 -> Jan 2 selection and visual screenshot inspection.
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: BLG-08, Frontend Kinetic Micro-Interactions
+Prompt:
+Alright now for animations button clicks the like button etc, we have to make them feel kinetic let us start with the like button and tell me the optimal approach for this -> yes do it
+How the output was used:
+1. Added reusable GPU-composited kinetic primitives in frontend/src/components/ui/micro-interactions.tsx: KINETIC_EASE, KINETIC_TAP_SPRING, KineticBurst (click-only terracotta halo ring + 6 radial micro-sparks that never fire on mount), and RollingCount (directional vertical rolling digit counter using AnimatePresence mode="popLayout" with initial={false}).
+2. Upgraded LikeToggleButton in frontend/src/app/(platform)/journal/DiscussionParts.tsx to remove optimistic opacity dimming (keeping aria-busy and handler double-click guard at 100% opacity), add tactile whileTap spring compression, pointer-gated hover styling, imperative click-triggered asymmetric heart animation via useAnimate (springy overshoot + micro-tilt on Like, quiet 140ms ease-out settle on Unlike), KineticBurst on Like, and RollingCount for likeCount.
+3. Verified with frontend tsc --noEmit (0 errors), eslint on both changed files (0 errors/warnings), and graphify update ..
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: BLG-08, Frontend Kinetic Micro-Interactions
+Prompt:
+Not quite my tempo we need small hearts coming out and it feels still generic
+How the output was used:
+Upgraded KineticBurst in frontend/src/components/ui/micro-interactions.tsx with variant="hearts" emitting 5 staggered floating Solar HeartIcon micro-hearts (9-13px, rising arcs up to -44px with varied rotation and Voya terracotta/coral tones) above an expanding shockwave ring, and added whole-button physical recoil plus a double-pulse heartbeat lift (scale 0.70 -> 1.44 -> 0.88 -> 1.12 -> 1, y lift, -16deg tilt recovery) on LikeToggleButton in frontend/src/app/(platform)/journal/DiscussionParts.tsx. Verified with frontend tsc --noEmit (0 errors) and eslint (0 errors/warnings).
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Kinetic Button Language (Flights, Hotels, Journal, Itineraries)
+Prompt:
+Yes we have to have unique animation for every button now since you got that correctly see what other buttons needs reanimating -> Yes do it
+How the output was used:
+1. Extended frontend/src/components/ui/micro-interactions.tsx with KineticBurst variants ("bookmarks", "stars", "hearts", "sparks"), KineticTakeoffArrow (dual-arrow conveyor inside a clipped frame for primary travel CTAs), CopyButton ("Mechanical Stamp" icon flip-out + CheckIcon stamp + emerald shockwave ring + rolling label), and StarRatingPicker ("Domino Star Wave" with 38ms stagger across stars 1..N, mini Solar star burst on the chosen star, and rolling rating label).
+2. Upgraded FavouriteButton (frontend/src/components/ui/favourite-button.tsx) with "Ribbon Drop & Gleam" (removed optimistic opacity dimming, bookmark drops in from above with stretch, terracotta bookmark/sparkle burst, vertical Save <-> Saved label roll).
+3. Upgraded Select Room (frontend/src/components/hotels/hotel-booking-room-card.tsx) with "Key-Lock Snap" (pill punch, rotating CheckIcon lock, white shockwave ring).
+4. Upgraded CloneButton (frontend/src/components/itineraries/clone-button.tsx) with "Duplicate Lift" (CopyIcon hover peel, spring press, animated spinner morph).
+5. Wired KineticTakeoffArrow + spring tap recoil onto primary CTAs in flight-search-bar.tsx, flight-card-sections.tsx, hotel-date-range-bar.tsx, and hotel-booking-panel.tsx.
+6. Verified with frontend tsc --noEmit (0 errors), eslint across all 8 changed files (0 errors/warnings), graphify update ., and live Patchright interaction check on /hotels/6b1df292c45225ad4da25695.
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: FLT-11, FLT-15 (Default All-Cabins Search & Reload Filter Sync)
+Prompt:
+Is it normal when reloading the filters are always set for the cabin class as economy? -> Yes do it
+How the output was used:
+1. Updated frontend/src/components/flights/travelers-popover.tsx and frontend/src/components/flights/flight-search-bar.tsx so cabinClass defaults to undefined ("All cabins") instead of silently injecting "ECONOMY" into every search URL and cookie, while letting travelers explicitly pick any cabin tier or switch back to "All cabins".
+2. Updated frontend/src/components/flights/flights-search-client.tsx to synchronize the URL query string (via window.history.replaceState) and voya_last_flight_search cookie with filters.selectedCabins so unchecking Economy or resetting filters persists cleanly across page reloads.
+3. Verified with frontend tsc --noEmit (0 errors), eslint across all 4 changed files (0 errors/warnings), and graphify update ..
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Toggle Click Physics & Sonner Toast Deduplication
+Prompt:
+The select room button doesn't feel the best see what other buttonsm might have a similar issue + when clicking and unclicking the button many times the notification stack on top of each other
+How the output was used:
+1. Fixed conflicting outer-button scale animations (imperative useAnimate fighting whileTap) and toggle width jumps on Select Room (frontend/src/components/hotels/hotel-booking-room-card.tsx: fixed min-w-[146px], persistent PlusIcon <-> CheckIcon morph, vertical label roll, single whileTap physics), FavouriteButton (frontend/src/components/ui/favourite-button.tsx: removed outer animateButton conflict, added stable min-w), and LikeToggleButton (frontend/src/app/(platform)/journal/DiscussionParts.tsx: removed outer animateButton conflict, added stable min-w-[122px]).
+2. Added deterministic Sonner toast IDs across repeated-click and toggle actions so rapid clicking/unclicking updates a single toast in place instead of stacking duplicates: favourite-button.tsx & favourites-client.tsx (`favourite-${itemType}`), micro-interactions.tsx (`copy-${variant}`), flight-search-bar.tsx (`flight-search-validation`), use-flights-search-state.ts / flights-search-client.tsx / flight-detail-subcomponents.tsx / flight-bookings-api.ts (`flight-hold-status`), clone-button.tsx (`clone-itinerary-${itineraryId}`), and StoryInteractions.tsx (`story-like-status`).
+3. Verified with frontend tsc --noEmit (0 errors), eslint across all 12 changed files (0 errors/warnings), graphify update ., and live Patchright checks on desktop & mobile (confirming 0px width delta on Select Room across rapid toggles and toastCount === 1 after 4 rapid clicks).
+================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Frontend Sonner Toast Stacking & Global Deduplication Fix
+Prompt:
+For other notification they are still stacking on top of each other so figure out what is causing that
+How the output was used:
+1. Identified the root cause in frontend/src/app/globals.css: [data-sonner-toast].voya-toast overrode Sonner's position: absolute with position: relative (specificity 0,2,0 > 0,1,0), causing flow layout + Sonner's translateY(--offset) to collide toasts directly on top of each other; also hijacked ::after (Sonner's expanded hover bridge) with overflow: hidden, and skipped behind-toast opacity hiding because unstyled: true sets data-styled="false".
+2. Fixed globals.css by removing position: relative and overflow: hidden, scoping width to var(--width) (with mobile calc(100% - var(--mobile-offset-left) * 2)), moving the 2px drain progress bar to :not([data-swiping="true"]):not([data-removed="true"])::before, and restoring [data-expanded="false"][data-front="false"] > * { opacity: 0 }.
+3. Updated frontend/src/components/ui/voya-toaster.tsx with expand and visibleToasts={3} plus a useSonner() global duplicate guard that automatically dismisses older duplicate active toasts with identical (type, title, description) across all 173 call sites.
+4. Added explicit stable toast IDs in change-flight-dialog.tsx (`change-flight-status`), seat-map-picker.tsx (`seat-map-status`), and booking-detail-client.tsx (`booking-detail-status`).
+5. Verified with frontend tsc --noEmit (0 errors), eslint (0 errors/warnings), graphify update ., and live Patchright checks on desktop & 390x844 mobile confirming exact 10px vertical gap, 0px overlap, and visual screenshot review.
+================================================

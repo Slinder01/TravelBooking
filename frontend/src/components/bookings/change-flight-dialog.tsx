@@ -452,7 +452,8 @@ export function ChangeFlightDialog({
         toast.success(
           res.mode === "refunded" && res.refundAmount
             ? `Flight updated. Refund of ${formatPrice(res.refundAmount)} initiated.`
-            : "Your flight has been updated."
+            : "Your flight has been updated.",
+          { id: "change-flight-status" }
         );
         setPaymentSession(null);
         await onChanged(res.booking);
@@ -476,14 +477,15 @@ export function ChangeFlightDialog({
         });
         await onChanged(res.booking);
         toast.info(
-          "New seats held for 10 minutes. Complete fare difference payment to confirm."
+          "New seats held for 10 minutes. Complete fare difference payment to confirm.",
+          { id: "change-flight-status" }
         );
       }
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "Could not change flight";
       setActionError(msg);
-      toast.error(msg);
+      toast.error(msg, { id: "change-flight-status" });
     } finally {
       setIsSubmitting(false);
     }
@@ -495,7 +497,9 @@ export function ChangeFlightDialog({
       setActionError(null);
       const res = await cancelPendingFlightChange(booking._id);
       setPaymentSession(null);
-      toast.success("Pending flight change cancelled. Original flight kept.");
+      toast.success("Pending flight change cancelled. Original flight kept.", {
+        id: "change-flight-status",
+      });
       await onChanged(res.booking);
       await loadOptions(date, isRoundTrip ? returnDate : undefined);
     } catch (err: unknown) {
@@ -504,7 +508,7 @@ export function ChangeFlightDialog({
           ? err.message
           : "Could not cancel pending flight change";
       setActionError(msg);
-      toast.error(msg);
+      toast.error(msg, { id: "change-flight-status" });
     } finally {
       setIsCancellingPending(false);
     }
@@ -522,7 +526,9 @@ export function ChangeFlightDialog({
         const pay = await fetchFlightPayment(paymentId);
         if (pay.status === "succeeded") {
           const refreshed = await fetchFlightBookingById(booking._id);
-          toast.success("Fare difference paid. Your flight has been updated.");
+          toast.success("Fare difference paid. Your flight has been updated.", {
+            id: "change-flight-status",
+          });
           setPaymentSession(null);
           await onChanged(refreshed);
           onClose();
@@ -547,7 +553,9 @@ export function ChangeFlightDialog({
         setPaymentSession(null);
         await onChanged(latest);
         if (flightActuallyChanged) {
-          toast.success("Your flight has been updated.");
+          toast.success("Your flight has been updated.", {
+            id: "change-flight-status",
+          });
           onClose();
         } else {
           const msg =
@@ -558,7 +566,8 @@ export function ChangeFlightDialog({
         return;
       }
       toast.info(
-        "Payment authorized and processing. Refresh this page shortly to see your updated e-ticket."
+        "Payment authorized and processing. Refresh this page shortly to see your updated e-ticket.",
+        { id: "change-flight-status" }
       );
     } catch (err: unknown) {
       const msg =
@@ -566,7 +575,7 @@ export function ChangeFlightDialog({
           ? err.message
           : "Unable to verify payment settlement";
       setActionError(msg);
-      toast.error(msg);
+      toast.error(msg, { id: "change-flight-status" });
     } finally {
       setIsSettlingPayment(false);
     }
@@ -588,12 +597,14 @@ export function ChangeFlightDialog({
         targetOutboundLabel: prev?.targetOutboundLabel,
         targetReturnLabel: prev?.targetReturnLabel,
       }));
-      toast.success("Payment session refreshed");
+      toast.success("Payment session refreshed", {
+        id: "change-flight-status",
+      });
     } catch (err: unknown) {
       const msg =
         err instanceof Error ? err.message : "Could not refresh payment session";
       setActionError(msg);
-      toast.error(msg);
+      toast.error(msg, { id: "change-flight-status" });
     }
   };
 

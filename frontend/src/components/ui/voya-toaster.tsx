@@ -1,7 +1,7 @@
 "use client";
 
-import type { CSSProperties } from "react";
-import { Toaster } from "sonner";
+import { useEffect, type CSSProperties } from "react";
+import { Toaster, toast, useSonner } from "sonner";
 import {
   CheckIcon,
   CloseIcon,
@@ -12,11 +12,32 @@ import {
 } from "@/components/ui/icons";
 
 export function VoyaToaster() {
+  const { toasts } = useSonner();
+
+  // Globally prevent duplicate toasts when repeated clicks fire un-keyed toast() calls
+  useEffect(() => {
+    if (toasts.length <= 1) return;
+    const seen = new Set<string>();
+    for (const item of toasts) {
+      if (item.delete) continue;
+      const titleText = typeof item.title === "string" ? item.title : "";
+      const descText = typeof item.description === "string" ? item.description : "";
+      if (!titleText) continue;
+      const signature = `${item.type ?? "default"}::${titleText}::${descText}`;
+      if (seen.has(signature)) {
+        toast.dismiss(item.id);
+      } else {
+        seen.add(signature);
+      }
+    }
+  }, [toasts]);
+
   return (
     <Toaster
       position="bottom-right"
+      expand
       gap={10}
-      visibleToasts={4}
+      visibleToasts={3}
       closeButton
       duration={4200}
       offset={{ bottom: 24, right: 24 }}
