@@ -97,9 +97,9 @@ export function FlightManifestPanel({
         `manifest-${selectedFlight.flightNumber}.csv`
       );
       if (res.success) {
-        toast.success("Passenger manifest CSV downloaded");
+        toast.success("Passenger manifest CSV downloaded", { id: "airline-manifest-action" });
       } else {
-        toast.error(res.error || "Failed to download CSV");
+        toast.error(res.error || "Failed to download CSV", { id: "airline-manifest-action" });
       }
     } finally {
       setIsDownloading(false);
@@ -110,18 +110,12 @@ export function FlightManifestPanel({
     setIsJsonModalOpen(true);
   };
 
-  const handleCopyJson = () => {
-    if (!manifest) return;
-    navigator.clipboard.writeText(JSON.stringify(manifest, null, 2));
-    toast.success("Manifest JSON copied to clipboard");
-  };
-
   if (flights.length === 0) {
     return (
       <div className="rounded-none rounded-br-[25px] border border-[var(--rule)] bg-white p-12 text-center space-y-3">
         <AirplaneIcon className="w-10 h-10 text-[var(--muted)] mx-auto" />
-        <h2 className="text-base font-bold text-[var(--ink)]">No Flights Scheduled</h2>
-        <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
+        <h2 className="text-lg font-bold text-[var(--ink)]">No Flights Scheduled</h2>
+        <p className="text-sm text-[var(--muted)] max-w-sm mx-auto">
           Schedule flights for {airlineName} to view bookings, passenger manifests, and export passenger records.
         </p>
       </div>
@@ -139,16 +133,16 @@ export function FlightManifestPanel({
 
   return (
     <div className="rounded-none rounded-br-[25px] border border-[var(--rule)] bg-white p-6 sm:p-8 space-y-8">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--rule)] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[var(--rule)] pb-5">
         <div>
-          <h2 className="text-base font-bold text-[var(--ink)]">
+          <h2 className="text-xl font-bold tracking-tight text-[var(--ink)]">
             Flight Bookings &amp; Passenger Manifests
           </h2>
-          <p className="text-xs text-[var(--muted)]">
-            Review confirmed and cancelled bookings, inspect passenger manifests, and export records.
+          <p className="text-sm text-[var(--muted)] mt-0.5">
+            Review confirmed and cancelled reservations, seat availability by cabin, and passenger rosters.
           </p>
         </div>
-        <div className="w-full sm:w-[290px] shrink-0">
+        <div className="w-full sm:w-[300px] shrink-0">
           <HotelSelectDropdown
             ariaLabel="Select Flight"
             value={selectedFlightId}
@@ -196,7 +190,6 @@ export function FlightManifestPanel({
         onClose={() => setIsJsonModalOpen(false)}
         flightNumber={selectedFlight?.flightNumber}
         manifest={manifest}
-        onCopyJson={handleCopyJson}
       />
     </div>
   );
