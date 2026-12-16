@@ -120,17 +120,20 @@ const SEED_FLIGHT_NUMBERS = [
   'EK911',
 ];
 
-async function seedAirlineLogos(airlines) {
+async function seedAirlineLogos(airlines, forceReset = false) {
   for (const iataCode of ['MS', 'EK', 'LH']) {
     const logoUrl = '/images/airlines/' + iataCode + '.svg';
-    const result = await airlines.updateOne({
-      iataCode,
-      $or: [
-        { logoUrl: null },
-        { logoUrl: /^\s*$/ },
-        { logoUrl: /^https?:\/\/(?:[\w-]+\.)*example\.(?:com|org|net)(?:[/:?#]|$)/i },
-      ],
-    }, { $set: { logoUrl } });
+    const filter = forceReset
+      ? { iataCode }
+      : {
+          iataCode,
+          $or: [
+            { logoUrl: null },
+            { logoUrl: /^\s*$/ },
+            { logoUrl: /^https?:\/\/(?:[\w-]+\.)*example\.(?:com|org|net)(?:[/:?#]|$)/i },
+          ],
+        };
+    const result = await airlines.updateOne(filter, { $set: { logoUrl } });
     console.log(iataCode, result.modifiedCount ? 'set ' + logoUrl : 'logo unchanged');
   }
 }
@@ -154,7 +157,7 @@ async function main() {
   const usersCol = db.collection('users');
   const airlinesCol = db.collection('airlines');
   if (args.includes('--logos-only')) {
-    await seedAirlineLogos(airlinesCol);
+    await seedAirlineLogos(airlinesCol, shouldReset);
     await mongoose.disconnect();
     return;
   }
@@ -230,7 +233,7 @@ async function main() {
     }, { upsert: true });
   }
 
-  await seedAirlineLogos(airlinesCol);
+  await seedAirlineLogos(airlinesCol, shouldReset);
 
   const airportList = await airportsCol.find({}).toArray();
   const airportsByIata = Object.fromEntries(airportList.map((a) => [a.iataCode, a]));
