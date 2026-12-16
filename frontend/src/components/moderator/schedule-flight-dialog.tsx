@@ -6,6 +6,7 @@ import {
   HotelSelectDropdown,
   type VoyaSelectOption,
 } from "@/components/hotels/hotel-search-popovers";
+import { EditorialNumberInput } from "@/components/ui/editorial-number-input";
 import { EditorialDateTimePicker } from "@/components/ui/editorial-time-picker";
 import { EditorialModal } from "@/components/ui/micro-interactions";
 import { Airport, BackendCabinClass, CreateCabinInput, FlightDetail } from "@/types/flights";
@@ -294,23 +295,63 @@ export function ScheduleFlightDialog({
                     onChange={(val) => handleUpdateCabin(idx, { cabinClass: val as BackendCabinClass })}
                   />
                 </div>
-                <label className="block text-[11px] font-bold text-[var(--muted)]">
-                  Seats
-                  <input type="number" min={1} max={600} required value={c.seatCount} onChange={(e) => handleUpdateCabin(idx, { seatCount: e.target.value })} aria-label="Seat Count" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
-                </label>
-                <label className="block text-[11px] font-bold text-[var(--muted)]">
-                  EGP
-                  <input type="number" min={1} max={25000} required value={c.price} onChange={(e) => handleUpdateCabin(idx, { price: e.target.value })} aria-label="Price in EGP" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
-                </label>
-                <label className="block text-[11px] font-bold text-[var(--muted)]">
-                  Bags
-                  <input type="number" min={0} max={5} required value={c.freeBaggageBags} onChange={(e) => handleUpdateCabin(idx, { freeBaggageBags: e.target.value })} aria-label="Free Baggage Bags" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
-                </label>
+                <div>
+                  <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">Seats</span>
+                  <EditorialNumberInput
+                    controls="stepper"
+                    min={1}
+                    max={600}
+                    step={1}
+                    shiftStep={10}
+                    required
+                    value={c.seatCount}
+                    onChange={(val) => handleUpdateCabin(idx, { seatCount: val })}
+                    ariaLabel="Seat Count"
+                  />
+                </div>
+                <div>
+                  <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">Price (EGP)</span>
+                  <EditorialNumberInput
+                    controls="none"
+                    prefix="EGP"
+                    min={1}
+                    max={25000}
+                    step={10}
+                    shiftStep={100}
+                    required
+                    value={c.price}
+                    onChange={(val) => handleUpdateCabin(idx, { price: val })}
+                    ariaLabel="Price in EGP"
+                  />
+                </div>
+                <div>
+                  <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">Bags</span>
+                  <EditorialNumberInput
+                    controls="stepper"
+                    min={0}
+                    max={5}
+                    step={1}
+                    required
+                    value={c.freeBaggageBags}
+                    onChange={(val) => handleUpdateCabin(idx, { freeBaggageBags: val })}
+                    ariaLabel="Free Baggage Bags"
+                  />
+                </div>
                 <div className="flex items-end gap-2">
-                  <label className="flex-1 block text-[11px] font-bold text-[var(--muted)]">
-                    Kg/Bag
-                    <input type="number" min={1} max={50} required value={c.baggageMaxWeightKg} onChange={(e) => handleUpdateCabin(idx, { baggageMaxWeightKg: e.target.value })} aria-label="Baggage Max Weight Kg" className="mt-1 w-full h-11 px-2.5 text-xs bg-white border border-[var(--rule)] rounded-none text-[var(--ink)] font-semibold tabular-nums" />
-                  </label>
+                  <div className="flex-1 min-w-0">
+                    <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">Kg/Bag</span>
+                    <EditorialNumberInput
+                      controls="stepper"
+                      suffix="kg"
+                      min={1}
+                      max={50}
+                      step={1}
+                      required
+                      value={c.baggageMaxWeightKg}
+                      onChange={(val) => handleUpdateCabin(idx, { baggageMaxWeightKg: val })}
+                      ariaLabel="Baggage Max Weight Kg"
+                    />
+                  </div>
                   {cabins.length > 1 && (
                     <button type="button" onClick={() => handleRemoveCabin(idx)} aria-label="Remove cabin tier" className="h-11 px-2 text-[var(--status-alert)] hover:opacity-80 cursor-pointer" title="Remove cabin">
                       <CloseIcon className="w-3.5 h-3.5" />

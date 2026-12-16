@@ -2,6 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { AirlineLogo } from "@/components/airlines/airline-logo";
+import { EditorialNumberInput } from "@/components/ui/editorial-number-input";
+import { EditorialSlider } from "@/components/ui/editorial-slider";
 import { CheckIcon, MoonStarsIcon, SunIcon, SunriseIcon } from "@/components/ui/icons";
 import { CabinClass, Flight } from "@/types/flights";
 import { cn } from "@/lib/utils";
@@ -285,6 +287,7 @@ function PriceFilterSection({
   fareBuckets,
   onMinPriceChange,
   onMaxPriceChange,
+  onPriceRangeChange,
   sectionBorderClass,
   minSliderId,
   maxSliderId,
@@ -295,6 +298,7 @@ function PriceFilterSection({
   fareBuckets: { lowerPrice: number; upperPrice: number; heightPct: number; count: number }[];
   onMinPriceChange: (val: number | null) => void;
   onMaxPriceChange: (val: number | null) => void;
+  onPriceRangeChange: (minVal: number | null, maxVal: number | null) => void;
   sectionBorderClass: string;
   minSliderId: string;
   maxSliderId: string;
@@ -306,9 +310,6 @@ function PriceFilterSection({
   if (priceBounds.max <= priceBounds.min) return null;
 
   const rate = rates[currency] ?? 1;
-  const span = priceBounds.max - priceBounds.min;
-  const minPct = Math.min(100, Math.max(0, ((activeMinPrice - priceBounds.min) / span) * 100));
-  const maxPct = Math.min(100, Math.max(0, ((activeMaxPrice - priceBounds.min) / span) * 100));
   const isMinConstrained = activeMinPrice > priceBounds.min;
   const isMaxConstrained = activeMaxPrice < priceBounds.max;
   const isConstrained = isMinConstrained || isMaxConstrained;
@@ -383,28 +384,54 @@ function PriceFilterSection({
         })}
       </div>
 
+      {/* Dual-Thumb Precision Fare Range Slider aligned directly under histogram */}
+      <EditorialSlider
+        id={minSliderId}
+        mode="range"
+        min={priceBounds.min}
+        max={priceBounds.max}
+        step={1}
+        shiftStep={50}
+        value={[activeMinPrice, activeMaxPrice]}
+        constrained={isConstrained}
+        formatValue={formatPrice}
+        ariaLabels={["Minimum fare", "Maximum fare"]}
+        onChange={([nextMin, nextMax]) => {
+          onPriceRangeChange(
+            nextMin <= priceBounds.min ? null : nextMin,
+            nextMax >= priceBounds.max ? null : nextMax
+          );
+        }}
+        className="mb-3"
+      />
+
       {/* Min / Max Numeric Inputs */}
-      <div className="grid grid-cols-2 gap-2 mb-3">
+      <div className="grid grid-cols-2 gap-2">
         <div>
           <label
             htmlFor={`${minSliderId}-input`}
             className="block text-[10px] font-semibold text-[var(--muted)] mb-1"
           >
-            Min fare ({currency})
+            Min fare
           </label>
-          <input
+          <EditorialNumberInput
             id={`${minSliderId}-input`}
-            type="number"
-            step="any"
+            size="sm"
+            tone="panel"
+            controls="none"
+            prefix={currency}
+            allowDecimal
+            step={10}
+            shiftStep={100}
             min={convertFromEgp(priceBounds.min)}
             max={convertFromEgp(activeMaxPrice)}
+            ariaLabel={`Minimum fare in ${currency}`}
             value={minDraft ?? String(convertFromEgp(activeMinPrice))}
-            onFocus={(e) => setMinDraft(e.target.value)}
-            onChange={(e) => {
-              setMinDraft(e.target.value);
-              const raw = e.target.value.trim();
-              if (raw === "") return;
-              const parsed = Number(raw);
+            onChange={(raw) => {
+              setMinDraft(raw);
+              const trimmed = raw.trim();
+              if (trimmed === "") return;
+              const parsed = Number(trimmed);
               if (Number.isFinite(parsed)) {
                 const egpVal = Math.round(parsed / rate);
                 if (egpVal >= priceBounds.min && egpVal <= activeMaxPrice) {
@@ -412,17 +439,10 @@ function PriceFilterSection({
                 }
               }
             }}
-            onBlur={(e) => {
-              commitMinDraft(e.target.value);
+            onBlur={() => {
+              if (minDraft !== null) commitMinDraft(minDraft);
               setMinDraft(null);
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                commitMinDraft(e.currentTarget.value);
-                setMinDraft(null);
-              }
-            }}
-            className="w-full h-9 px-2.5 text-xs font-semibold tabular-nums bg-[var(--panel-gray)]/70 border border-[var(--rule)] focus:border-[var(--ink)] focus:outline-none text-[var(--ink)] rounded-none"
           />
         </div>
         <div>
@@ -430,21 +450,26 @@ function PriceFilterSection({
             htmlFor={`${maxSliderId}-input`}
             className="block text-[10px] font-semibold text-[var(--muted)] mb-1"
           >
-            Max fare ({currency})
+            Max fare
           </label>
-          <input
+          <EditorialNumberInput
             id={`${maxSliderId}-input`}
-            type="number"
-            step="any"
+            size="sm"
+            tone="panel"
+            controls="none"
+            prefix={currency}
+            allowDecimal
+            step={10}
+            shiftStep={100}
             min={convertFromEgp(activeMinPrice)}
             max={convertFromEgp(priceBounds.max)}
+            ariaLabel={`Maximum fare in ${currency}`}
             value={maxDraft ?? String(convertFromEgp(activeMaxPrice))}
-            onFocus={(e) => setMaxDraft(e.target.value)}
-            onChange={(e) => {
-              setMaxDraft(e.target.value);
-              const raw = e.target.value.trim();
-              if (raw === "") return;
-              const parsed = Number(raw);
+            onChange={(raw) => {
+              setMaxDraft(raw);
+              const trimmed = raw.trim();
+              if (trimmed === "") return;
+              const parsed = Number(trimmed);
               if (Number.isFinite(parsed)) {
                 const egpVal = Math.round(parsed / rate);
                 if (egpVal >= activeMinPrice && egpVal <= priceBounds.max) {
@@ -452,114 +477,11 @@ function PriceFilterSection({
                 }
               }
             }}
-            onBlur={(e) => {
-              commitMaxDraft(e.target.value);
+            onBlur={() => {
+              if (maxDraft !== null) commitMaxDraft(maxDraft);
               setMaxDraft(null);
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                commitMaxDraft(e.currentTarget.value);
-                setMaxDraft(null);
-              }
-            }}
-            className="w-full h-9 px-2.5 text-xs font-semibold tabular-nums bg-[var(--panel-gray)]/70 border border-[var(--rule)] focus:border-[var(--ink)] focus:outline-none text-[var(--ink)] rounded-none"
           />
-        </div>
-      </div>
-
-      {/* Minimum Fare Precision Slider */}
-      <div className="space-y-1 mb-2.5">
-        <div className="flex items-center justify-between text-[11px]">
-          <label htmlFor={minSliderId} className="font-semibold text-[var(--muted)]">
-            Minimum fare
-          </label>
-          <span className={cn("font-bold tabular-nums", isMinConstrained ? "text-[var(--terracotta)]" : "text-[var(--ink)]")}>
-            {formatPrice(activeMinPrice)}
-          </span>
-        </div>
-        <div className="relative h-5 flex items-center">
-          <div className="w-full h-[3px] bg-[var(--rule)] relative overflow-hidden">
-            <div
-              style={{ left: `${minPct}%`, width: `${Math.max(0, maxPct - minPct)}%` }}
-              className={cn(
-                "absolute top-0 bottom-0 transition-colors duration-200",
-                isConstrained ? "bg-[var(--terracotta)]" : "bg-[var(--ink)]"
-              )}
-            />
-          </div>
-
-          <input
-            id={minSliderId}
-            type="range"
-            min={priceBounds.min}
-            max={priceBounds.max}
-            step={1}
-            value={activeMinPrice}
-            onChange={(e) => {
-              const next = Math.min(Number(e.target.value), activeMaxPrice);
-              onMinPriceChange(next <= priceBounds.min ? null : next);
-            }}
-            className="peer absolute inset-0 w-full h-full opacity-0 cursor-pointer m-0 z-10"
-          />
-
-          <div
-            aria-hidden="true"
-            style={{ left: `calc(${minPct}% - 9px)` }}
-            className={cn(
-              "pointer-events-none absolute top-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full border-2 border-white ring-1 ring-[var(--ink)]/25 flex items-center justify-center transition-[transform,background-color,box-shadow] duration-150 peer-hover:scale-110 peer-active:scale-125 peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--ink)] peer-focus-visible:ring-offset-2",
-              isMinConstrained ? "bg-[var(--terracotta)]" : "bg-[var(--ink)]"
-            )}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-white block" />
-          </div>
-        </div>
-      </div>
-
-      {/* Maximum Fare Precision Slider */}
-      <div className="space-y-1">
-        <div className="flex items-center justify-between text-[11px]">
-          <label htmlFor={maxSliderId} className="font-semibold text-[var(--muted)]">
-            Maximum fare
-          </label>
-          <span className={cn("font-bold tabular-nums", isMaxConstrained ? "text-[var(--terracotta)]" : "text-[var(--ink)]")}>
-            {formatPrice(activeMaxPrice)}
-          </span>
-        </div>
-        <div className="relative h-5 flex items-center">
-          <div className="w-full h-[3px] bg-[var(--rule)] relative overflow-hidden">
-            <div
-              style={{ left: `${minPct}%`, width: `${Math.max(0, maxPct - minPct)}%` }}
-              className={cn(
-                "absolute top-0 bottom-0 transition-colors duration-200",
-                isConstrained ? "bg-[var(--terracotta)]" : "bg-[var(--ink)]"
-              )}
-            />
-          </div>
-
-          <input
-            id={maxSliderId}
-            type="range"
-            min={priceBounds.min}
-            max={priceBounds.max}
-            step={1}
-            value={activeMaxPrice}
-            onChange={(e) => {
-              const next = Math.max(Number(e.target.value), activeMinPrice);
-              onMaxPriceChange(next >= priceBounds.max ? null : next);
-            }}
-            className="peer absolute inset-0 w-full h-full opacity-0 cursor-pointer m-0 z-10"
-          />
-
-          <div
-            aria-hidden="true"
-            style={{ left: `calc(${maxPct}% - 9px)` }}
-            className={cn(
-              "pointer-events-none absolute top-1/2 -translate-y-1/2 w-[18px] h-[18px] rounded-full border-2 border-white ring-1 ring-[var(--ink)]/25 flex items-center justify-center transition-[transform,background-color,box-shadow] duration-150 peer-hover:scale-110 peer-active:scale-125 peer-focus-visible:ring-2 peer-focus-visible:ring-[var(--ink)] peer-focus-visible:ring-offset-2",
-              isMaxConstrained ? "bg-[var(--terracotta)]" : "bg-[var(--ink)]"
-            )}
-          >
-            <span className="w-1.5 h-1.5 rounded-full bg-white block" />
-          </div>
         </div>
       </div>
 
@@ -835,6 +757,9 @@ export function FlightFilterGroups({
         fareBuckets={fareBuckets}
         onMinPriceChange={(minPrice) => onFilterChange({ ...filters, minPrice })}
         onMaxPriceChange={(maxPrice) => onFilterChange({ ...filters, maxPrice })}
+        onPriceRangeChange={(minPrice, maxPrice) =>
+          onFilterChange({ ...filters, minPrice, maxPrice })
+        }
         sectionBorderClass={sectionBorderClass}
         minSliderId={minSliderId}
         maxSliderId={maxSliderId}

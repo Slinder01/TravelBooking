@@ -2,6 +2,7 @@
 
 import { FormEvent, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
+import { EditorialNumberInput } from "@/components/ui/editorial-number-input";
 import { ArrowUpRightIcon, MapPinIcon, RestartIcon, SearchIcon } from "@/components/ui/icons";
 import { TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import { HotelSelectDropdown, type VoyaSelectOption } from "@/components/hotels/hotel-search-popovers";
@@ -138,25 +139,27 @@ export function ItinerariesSearchBar({
           value={city}
           onChange={(e) => setCity(e.target.value)}
         />
-        <input
-          className="h-11 border border-[var(--rule)] focus:border-[var(--ink)] focus:outline-none bg-white px-4 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] rounded-none tabular-nums transition-colors"
-          type="number"
+        <EditorialNumberInput
+          controls="stepper"
           min={1}
-          max={maxDays || 60}
-          placeholder="Min days"
-          aria-label="Minimum days"
+          max={maxDays ? Number(maxDays) : 60}
+          step={1}
+          suffix="days"
+          placeholder="Min"
+          ariaLabel="Minimum days"
           value={minDays}
-          onChange={(e) => setMinDays(e.target.value)}
+          onChange={setMinDays}
         />
-        <input
-          className="h-11 border border-[var(--rule)] focus:border-[var(--ink)] focus:outline-none bg-white px-4 text-sm text-[var(--ink)] placeholder:text-[var(--muted)] rounded-none tabular-nums transition-colors"
-          type="number"
-          min={minDays || 1}
+        <EditorialNumberInput
+          controls="stepper"
+          min={minDays ? Number(minDays) : 1}
           max={60}
-          placeholder="Max days"
-          aria-label="Maximum days"
+          step={1}
+          suffix="days"
+          placeholder="Max"
+          ariaLabel="Maximum days"
           value={maxDays}
-          onChange={(e) => setMaxDays(e.target.value)}
+          onChange={setMaxDays}
         />
       </div>
     </form>

@@ -8,6 +8,7 @@ import {
 import { useCurrency } from "@/components/providers/currency-provider";
 import { EditorialCheckbox } from "@/components/ui/editorial-checkbox";
 import { EditorialDatePicker } from "@/components/ui/editorial-date-picker";
+import { EditorialNumberInput } from "@/components/ui/editorial-number-input";
 import { SlidingTabIndicator, TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import type { RoomAvailabilityRecord } from "@/lib/hotel-moderator";
 import type { HotelRoom } from "@/types/hotels";
@@ -163,34 +164,38 @@ function AvailabilityCreateForm({
           />
         </div>
 
-        <label className="block">
+        <div>
           <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
             Available Units *
           </span>
-          <input
-            type="number"
+          <EditorialNumberInput
+            controls="stepper"
             min={0}
+            max={200}
             required
             disabled={isBlocked}
             value={isBlocked ? 0 : availCount}
-            onChange={(e) => setAvailCount(parseGuardedNumber(e.target.value, 0))}
-            className="w-full h-11 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-3.5 text-sm tabular-nums outline-none disabled:bg-[var(--panel-gray)] disabled:text-[var(--muted)]"
+            onChange={(val) => setAvailCount(parseGuardedNumber(val, 0))}
+            ariaLabel="Available units"
           />
-        </label>
+        </div>
 
-        <label className="block">
+        <div>
           <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
             Nightly Rate (EGP) *
           </span>
-          <input
-            type="number"
+          <EditorialNumberInput
+            controls="none"
+            prefix="EGP"
             min={0}
+            step={50}
+            shiftStep={250}
             required
             value={availPrice}
-            onChange={(e) => setAvailPrice(parseGuardedNumber(e.target.value, 0))}
-            className="w-full h-11 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-3.5 text-sm tabular-nums outline-none"
+            onChange={(val) => setAvailPrice(parseGuardedNumber(val, 0))}
+            ariaLabel="Nightly rate in EGP"
           />
-        </label>
+        </div>
 
         <div className="sm:col-span-2 flex items-end pb-2">
           <EditorialCheckbox checked={isBlocked} onChange={setIsBlocked}>
@@ -284,33 +289,37 @@ function AvailabilityEditForm({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end">
-        <label className="block">
+        <div>
           <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
             Available Units
           </span>
-          <input
-            type="number"
+          <EditorialNumberInput
+            controls="stepper"
             min={0}
+            max={200}
             required
             disabled={editIsBlocked}
             value={editIsBlocked ? 0 : editAvailCount}
-            onChange={(e) => setEditAvailCount(parseGuardedNumber(e.target.value, 0))}
-            className="w-full h-11 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-3.5 text-sm tabular-nums outline-none disabled:bg-[var(--panel-gray)] disabled:text-[var(--muted)]"
+            onChange={(val) => setEditAvailCount(parseGuardedNumber(val, 0))}
+            ariaLabel="Available units"
           />
-        </label>
-        <label className="block">
+        </div>
+        <div>
           <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
             Nightly Rate (EGP)
           </span>
-          <input
-            type="number"
+          <EditorialNumberInput
+            controls="none"
+            prefix="EGP"
             min={0}
+            step={50}
+            shiftStep={250}
             required
             value={editPrice}
-            onChange={(e) => setEditPrice(parseGuardedNumber(e.target.value, 0))}
-            className="w-full h-11 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-3.5 text-sm tabular-nums outline-none"
+            onChange={(val) => setEditPrice(parseGuardedNumber(val, 0))}
+            ariaLabel="Nightly rate in EGP"
           />
-        </label>
+        </div>
         <div>
           <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
             Range Start (optional)

@@ -1,6 +1,7 @@
 "use client";
 
 import type { Dispatch, FormEvent, SetStateAction } from "react";
+import { EditorialNumberInput } from "@/components/ui/editorial-number-input";
 import { CloseIcon, PlusIcon } from "@/components/ui/icons";
 import { TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import type { HotelItem } from "@/types/hotels";
@@ -160,45 +161,52 @@ function CancellationPolicyForm({
             key={tier.id}
             className="grid grid-cols-[1fr_1fr_auto] items-end gap-2.5 border border-[var(--rule)] p-3 bg-[var(--panel-gray)]/35"
           >
-            <label className="block">
+            <div>
               <span className="block text-[11px] font-semibold text-[var(--muted)] mb-1">
                 Days before
               </span>
-              <input
-                type="number"
+              <EditorialNumberInput
+                size="sm"
+                controls="stepper"
+                suffix="days"
                 min={0}
+                max={365}
                 value={tier.daysBeforeCheckIn}
-                onChange={(e) => {
-                  const val = parseGuardedNumber(e.target.value, 0);
+                onChange={(raw) => {
+                  const val = parseGuardedNumber(raw, 0);
                   setTiers((prev) =>
                     prev.map((t) =>
                       t.id === tier.id ? { ...t, daysBeforeCheckIn: val } : t
                     )
                   );
                 }}
-                className="w-full h-9 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-2.5 text-sm tabular-nums outline-none"
+                ariaLabel="Days before check-in"
               />
-            </label>
-            <label className="block">
+            </div>
+            <div>
               <span className="block text-[11px] font-semibold text-[var(--muted)] mb-1">
                 Refund %
               </span>
-              <input
-                type="number"
+              <EditorialNumberInput
+                size="sm"
+                controls="stepper"
+                suffix="%"
                 min={0}
                 max={100}
+                step={5}
+                shiftStep={10}
                 value={tier.refundPercentage}
-                onChange={(e) => {
-                  const val = parseGuardedNumber(e.target.value, 0);
+                onChange={(raw) => {
+                  const val = parseGuardedNumber(raw, 0);
                   setTiers((prev) =>
                     prev.map((t) =>
                       t.id === tier.id ? { ...t, refundPercentage: val } : t
                     )
                   );
                 }}
-                className="w-full h-9 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-2.5 text-sm tabular-nums outline-none"
+                ariaLabel="Refund percentage"
               />
-            </label>
+            </div>
             <button
               type="button"
               disabled={tiers.length <= 1}

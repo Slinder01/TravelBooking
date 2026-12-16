@@ -1,6 +1,7 @@
 "use client";
 
 import type { FormEvent } from "react";
+import { EditorialNumberInput } from "@/components/ui/editorial-number-input";
 import { BedIcon, CheckIcon, PlusIcon, RestartIcon, UsersIcon } from "@/components/ui/icons";
 import { TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import { useCurrency } from "@/components/providers/currency-provider";
@@ -106,44 +107,49 @@ export function HotelModeratorRoomsTab({
               className="w-full h-11 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-3.5 text-sm outline-none"
             />
           </label>
-          <label className="block">
+          <div>
             <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">Beds *</span>
-            <input
-              type="number"
+            <EditorialNumberInput
+              controls="stepper"
               min={1}
+              max={20}
               required
               value={beds}
-              onChange={(e) => setBeds(parseGuardedNumber(e.target.value, 1))}
-              className="w-full h-11 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-3.5 text-sm tabular-nums outline-none"
+              onChange={(val) => setBeds(parseGuardedNumber(val, 1))}
+              ariaLabel="Beds"
             />
-          </label>
-          <label className="block">
+          </div>
+          <div>
             <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
               Max Guests *
             </span>
-            <input
-              type="number"
+            <EditorialNumberInput
+              controls="stepper"
               min={1}
+              max={20}
               required
               value={maxOccupancy}
-              onChange={(e) => setMaxOccupancy(parseGuardedNumber(e.target.value, 1))}
-              className="w-full h-11 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-3.5 text-sm tabular-nums outline-none"
+              onChange={(val) => setMaxOccupancy(parseGuardedNumber(val, 1))}
+              ariaLabel="Max guests"
             />
-          </label>
-          <label className="block">
+          </div>
+          <div>
             <span className="block text-xs font-semibold text-[var(--ink)] mb-1.5">
               Base Rate (EGP / night) *
             </span>
-            <input
-              type="number"
+            <EditorialNumberInput
+              controls="none"
+              prefix="EGP"
+              suffix="/ night"
               min={1}
-              step="1"
+              step={50}
+              shiftStep={250}
               required
               value={pricePerNight}
-              onChange={(e) => setPricePerNight(parseGuardedNumber(e.target.value, 1))}
-              className="w-full h-11 border border-[var(--rule)] focus:border-[var(--ink)] bg-white px-3.5 text-sm tabular-nums outline-none"
+              onChange={(val) => setPricePerNight(parseGuardedNumber(val, 1))}
+              ariaLabel="Base rate in EGP per night"
             />
-          </label>
+          </div>
         </div>
 
         <div className="pt-1">

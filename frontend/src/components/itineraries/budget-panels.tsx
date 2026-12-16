@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { HotelSelectDropdown } from "@/components/hotels/hotel-search-popovers";
 import { useCurrency } from "@/components/providers/currency-provider";
+import { EditorialNumberInput } from "@/components/ui/editorial-number-input";
 import { ArrowRightIcon, CloseIcon, PlusIcon } from "@/components/ui/icons";
 import { itinerariesApi } from "@/lib/itineraries-api";
 import { formatMoney } from "@/lib/itinerary-format";
@@ -348,19 +349,23 @@ function TransportForm({
         </div>
       </div>
       <div className="grid grid-cols-[1fr_100px] gap-2">
-        <label className={labelClass}>
-          Amount
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            inputMode="decimal"
-            className={cn(inputClass, "mt-1.5 h-11 tabular-nums")}
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            required
-          />
-        </label>
+        <div>
+          <span className={labelClass}>Amount</span>
+          <div className="mt-1.5">
+            <EditorialNumberInput
+              controls="none"
+              allowDecimal
+              min={0}
+              step={1}
+              shiftStep={50}
+              value={amount}
+              onChange={setAmount}
+              placeholder="0.00"
+              ariaLabel="Transport cost amount"
+              required
+            />
+          </div>
+        </div>
         <CurrencyInput value={currency} onChange={setCurrency} />
       </div>
       <div className="flex gap-2">

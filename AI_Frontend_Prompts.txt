@@ -1374,3 +1374,20 @@ How the output was used:
 5. Repaired 6 broken solar:*-linear SVGs in icons.tsx (MenuIcon, CloseIcon, PlusIcon, DownloadIcon, PrinterIcon, FilterIcon) by removing stray fill="currentColor" from stroke paths inside <g fill="none">.
 6. Verified zero remaining ShieldCheckIcon references (rg exit 1), frontend tsc --noEmit (0 errors), eslint across all 23 modified files (0 errors/warnings), graphify update ., and live Patchright visual screenshots of repaired linear icons and LockIcon auth gate.
 ================================================
+
+
+================================================
+Date: 2026-12-16
+Student: Team Member (sowerinchampion)
+Tool: Antigravity (Gemini)
+Related Requirement: Shared EditorialNumberInput & EditorialSlider Design System Primitives
+Prompt:
+DO we have our custom sliders? -> I want our custom high end sahred one but research and build the plan first to be immaculate for UI and UX -> Alright go ahead as recommended and yes commit the icon fixes
+How the output was used:
+1. Committed prior 23-file icon cleanup locally at 96a143b before starting numeric/slider rollout.
+2. Added global native number-spinner suppression in frontend/src/app/globals.css and built two zero-dependency Voya Swiss-editorial primitives:
+   - frontend/src/components/ui/editorial-number-input.tsx (EditorialNumberInput: controls="none" for exact prices/budgets with prefix/suffix, controls="stepper" for bounded discrete counts with hairline -/+ Solar buttons and press-and-hold acceleration, keyboard Arrow/Shift+Arrow/PageUp/Down/Home/End, wheel-scroll lock, gentle mid-typing draft with clamp on blur).
+   - frontend/src/components/ui/editorial-slider.tsx (EditorialSlider: single-value and true dual-thumb range slider with setPointerCapture 60fps dragging, touch-action: none Lenis safety, edge-clamped live floating dark pill tooltip while dragging/focused, tick marks, terracotta constrained state, and full WAI-ARIA slider keyboard navigation).
+3. Upgraded all 38 native <input type="number"> and 2 <input type="range"> usages across 11 files: flight-filter-groups.tsx (unified dual-thumb EditorialSlider + paired EditorialNumberInput with atomic onPriceRangeChange), hotels-search-parts.tsx, itineraries-search-bar.tsx, cabin-editor-dialog.tsx, schedule-flight-dialog.tsx, airline-policy-cards.tsx (paired EditorialSlider + EditorialNumberInput for Base Refund %), hotel-moderator-rooms-tab.tsx, hotel-moderator-profile-tab.tsx, hotel-moderator-availability-tab.tsx, budget-panels.tsx, and day-card.tsx.
+4. Verified 0 remaining native type="number"/type="range" inputs in TSX, tsc --noEmit (0 errors), eslint across all 13 files (0 errors/warnings), graphify update ., and live Patchright visual + interaction checks on desktop & 390x844 mobile (dual-thumb range sync, edge-clamped pill tooltip, stepper +/- behavior, 0 console errors).
+================================================

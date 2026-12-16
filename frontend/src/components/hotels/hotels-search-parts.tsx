@@ -3,6 +3,7 @@
 import { FormEvent, RefObject, ViewTransition } from "react";
 import Link from "next/link";
 import { AnimatePresence } from "motion/react";
+import { EditorialNumberInput } from "@/components/ui/editorial-number-input";
 import {
   ArrowLeftIcon,
   ArrowUpRightIcon,
@@ -360,30 +361,42 @@ export function HotelFiltersSidebar({
           Nightly Price ({currency})
         </p>
         <div className="grid grid-cols-2 gap-3">
-          <label className="space-y-1.5">
-            <span className="text-xs text-[var(--muted)]">Min</span>
-            <input
-              type="number"
+          <div className="space-y-1.5">
+            <label htmlFor="hotel-filter-min-price" className="block text-xs text-[var(--muted)]">
+              Min
+            </label>
+            <EditorialNumberInput
+              id="hotel-filter-min-price"
+              controls="none"
+              prefix={currency}
+              allowDecimal
               min={0}
-              step="any"
+              step={50}
+              shiftStep={250}
               value={minPrice}
-              onChange={(e) => onMinPriceChange(e.target.value)}
+              onChange={onMinPriceChange}
               placeholder="0"
-              className="w-full h-11 px-3.5 border border-[var(--rule)] focus:border-[var(--ink)] focus:outline-none bg-white text-sm text-[var(--ink)] rounded-none tabular-nums"
+              ariaLabel={`Minimum nightly price in ${currency}`}
             />
-          </label>
-          <label className="space-y-1.5">
-            <span className="text-xs text-[var(--muted)]">Max</span>
-            <input
-              type="number"
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="hotel-filter-max-price" className="block text-xs text-[var(--muted)]">
+              Max
+            </label>
+            <EditorialNumberInput
+              id="hotel-filter-max-price"
+              controls="none"
+              prefix={currency}
+              allowDecimal
               min={0}
-              step="any"
+              step={50}
+              shiftStep={250}
               value={maxPrice}
-              onChange={(e) => onMaxPriceChange(e.target.value)}
+              onChange={onMaxPriceChange}
               placeholder="Any"
-              className="w-full h-11 px-3.5 border border-[var(--rule)] focus:border-[var(--ink)] focus:outline-none bg-white text-sm text-[var(--ink)] rounded-none tabular-nums"
+              ariaLabel={`Maximum nightly price in ${currency}`}
             />
-          </label>
+          </div>
         </div>
       </div>
 

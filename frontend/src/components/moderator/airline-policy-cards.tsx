@@ -2,6 +2,8 @@
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
+import { EditorialNumberInput } from "@/components/ui/editorial-number-input";
+import { EditorialSlider } from "@/components/ui/editorial-slider";
 import { AirlineRecord, BaggagePolicy, CancellationPolicy } from "@/types/flights";
 import { updateBaggagePolicy, updateCancellationPolicy } from "@/lib/moderator-airline-api";
 
@@ -70,23 +72,23 @@ export function BaggagePolicyCard({
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div>
             <label htmlFor="baggage-cabin" className="block text-xs font-semibold text-[var(--muted)] mb-1">Cabin Baggage (kg)</label>
-            <input id="baggage-cabin" type="number" min={0} max={25} required value={cabinStr} onChange={(e) => setCabinStr(e.target.value)} className="w-full h-11 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+            <EditorialNumberInput id="baggage-cabin" tone="panel" controls="stepper" suffix="kg" min={0} max={25} required value={cabinStr} onChange={setCabinStr} />
           </div>
           <div>
             <label htmlFor="baggage-checked" className="block text-xs font-semibold text-[var(--muted)] mb-1">Checked Baggage (kg)</label>
-            <input id="baggage-checked" type="number" min={0} max={50} required value={checkedStr} onChange={(e) => setCheckedStr(e.target.value)} className="w-full h-11 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+            <EditorialNumberInput id="baggage-checked" tone="panel" controls="stepper" suffix="kg" min={0} max={50} required value={checkedStr} onChange={setCheckedStr} />
           </div>
           <div>
             <label htmlFor="baggage-excess" className="block text-xs font-semibold text-[var(--muted)] mb-1">Excess Fee (EGP / kg)</label>
-            <input id="baggage-excess" type="number" min={0} max={1000} required value={excessStr} onChange={(e) => setExcessStr(e.target.value)} className="w-full h-11 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+            <EditorialNumberInput id="baggage-excess" tone="panel" controls="none" prefix="EGP" suffix="/ kg" min={0} max={1000} step={5} shiftStep={50} required value={excessStr} onChange={setExcessStr} />
           </div>
           <div>
             <label htmlFor="baggage-extra-price" className="block text-xs font-semibold text-[var(--muted)] mb-1">Extra Bag Price (EGP, optional)</label>
-            <input id="baggage-extra-price" type="number" min={0.01} step="any" max={10000} placeholder="e.g. 200" value={extraBagPriceStr} onChange={(e) => setExtraBagPriceStr(e.target.value)} className="w-full h-11 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+            <EditorialNumberInput id="baggage-extra-price" tone="panel" controls="none" prefix="EGP" allowDecimal min={0.01} max={10000} step={10} shiftStep={100} placeholder="e.g. 200" value={extraBagPriceStr} onChange={setExtraBagPriceStr} />
           </div>
           <div>
             <label htmlFor="baggage-extra-max" className="block text-xs font-semibold text-[var(--muted)] mb-1">Max Extra Bags / Traveler</label>
-            <input id="baggage-extra-max" type="number" min={0} max={10} value={maxExtraBagsStr} onChange={(e) => setMaxExtraBagsStr(e.target.value)} className="w-full h-11 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+            <EditorialNumberInput id="baggage-extra-max" tone="panel" controls="stepper" min={0} max={10} value={maxExtraBagsStr} onChange={setMaxExtraBagsStr} />
           </div>
         </div>
         <div className="pt-2">
@@ -179,14 +181,24 @@ export function CancellationPolicyCard({
         </button>
       </div>
       <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
           <div>
             <label htmlFor="cancel-hours" className="block text-xs font-semibold text-[var(--muted)] mb-1">Base Cancellation Window (Hours)</label>
-            <input id="cancel-hours" type="number" min={0} max={720} required value={freeHoursStr} onChange={(e) => setFreeHoursStr(e.target.value)} className="w-full h-11 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+            <EditorialNumberInput id="cancel-hours" tone="panel" controls="stepper" suffix="hrs" min={0} max={720} step={6} shiftStep={24} required value={freeHoursStr} onChange={setFreeHoursStr} />
           </div>
-          <div>
+          <div className="space-y-2">
             <label htmlFor="cancel-refund" className="block text-xs font-semibold text-[var(--muted)] mb-1">Base Refund Percentage (%)</label>
-            <input id="cancel-refund" type="number" min={0} max={100} required value={refundPctStr} onChange={(e) => setRefundPctStr(e.target.value)} className="w-full h-11 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
+            <EditorialNumberInput id="cancel-refund" tone="panel" controls="none" suffix="%" min={0} max={100} step={5} shiftStep={10} required value={refundPctStr} onChange={setRefundPctStr} />
+            <EditorialSlider
+              min={0}
+              max={100}
+              step={5}
+              value={Math.min(100, Math.max(0, parseSafeNumber(refundPctStr, 0)))}
+              onChange={(val) => setRefundPctStr(String(val))}
+              formatValue={(v) => `${v}%`}
+              ticks={[0, 25, 50, 75, 100]}
+              ariaLabel="Base refund percentage"
+            />
           </div>
         </div>
         {tiers.length > 0 && (
@@ -196,39 +208,45 @@ export function CancellationPolicyCard({
               <div key={tier.id} className="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
                 <div>
                   <label htmlFor={`${tier.id}-days`} className="block text-[11px] font-semibold text-[var(--muted)] mb-1">Days Before Departure</label>
-                  <input
+                  <EditorialNumberInput
                     id={`${tier.id}-days`}
-                    type="number"
+                    size="sm"
+                    tone="panel"
+                    controls="stepper"
+                    suffix="days"
                     min={0}
                     max={365}
                     step={1}
                     required
                     value={tier.daysBefore}
-                    onChange={(e) =>
-                      setTiers((prev) => prev.map((row) => (row.id === tier.id ? { ...row, daysBefore: e.target.value } : row)))
+                    onChange={(val) =>
+                      setTiers((prev) => prev.map((row) => (row.id === tier.id ? { ...row, daysBefore: val } : row)))
                     }
-                    className="w-full h-10 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums"
                   />
                 </div>
                 <div>
                   <label htmlFor={`${tier.id}-refund`} className="block text-[11px] font-semibold text-[var(--muted)] mb-1">Refund (%)</label>
-                  <input
+                  <EditorialNumberInput
                     id={`${tier.id}-refund`}
-                    type="number"
+                    size="sm"
+                    tone="panel"
+                    controls="stepper"
+                    suffix="%"
                     min={0}
                     max={100}
+                    step={5}
+                    shiftStep={10}
                     required
                     value={tier.refundPercentage}
-                    onChange={(e) =>
-                      setTiers((prev) => prev.map((row) => (row.id === tier.id ? { ...row, refundPercentage: e.target.value } : row)))
+                    onChange={(val) =>
+                      setTiers((prev) => prev.map((row) => (row.id === tier.id ? { ...row, refundPercentage: val } : row)))
                     }
-                    className="w-full h-10 px-3 text-xs bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums"
                   />
                 </div>
                 <button
                   type="button"
                   onClick={() => setTiers((prev) => prev.filter((row) => row.id !== tier.id))}
-                  className="h-10 px-3 border border-[var(--rule)] text-xs font-semibold text-[var(--status-alert)] hover:border-[var(--status-alert)] transition-colors cursor-pointer"
+                  className="h-9 px-3 border border-[var(--rule)] text-xs font-semibold text-[var(--status-alert)] hover:border-[var(--status-alert)] transition-colors cursor-pointer"
                 >
                   Remove
                 </button>

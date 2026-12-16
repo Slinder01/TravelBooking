@@ -9,6 +9,7 @@ import {
 import { BackendCabinClass, CabinInventory, CreateCabinInput, FlightDetail } from "@/types/flights";
 import { addFlightCabin, updateFlightCabin } from "@/lib/moderator-airline-api";
 import { CABIN_LABELS, toBackendCabinClass } from "@/lib/flights";
+import { EditorialNumberInput } from "@/components/ui/editorial-number-input";
 import { EditorialModal } from "@/components/ui/micro-interactions";
 import { PlusIcon } from "@/components/ui/icons";
 
@@ -87,22 +88,74 @@ function CabinRowEditor({
         <span className="text-[10px] font-semibold text-[var(--muted)]">Reserved/Held: {(cabin.bookedSeats || 0) + (cabin.heldSeats || 0)}</span>
       </div>
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Seats (Min: {minSeats})
-          <input type="number" min={minSeats} max={600} required value={seats} onChange={(e) => setSeats(e.target.value)} aria-label="Seat count" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
-        </label>
-        <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Price (EGP)
-          <input type="number" min={1} max={25000} required value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Cabin price" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
-        </label>
-        <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Free Bags
-          <input type="number" min={0} max={5} required value={bags} onChange={(e) => setBags(e.target.value)} aria-label="Free baggage bags" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
-        </label>
-        <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Max Kg/Bag
-          <input type="number" min={1} max={50} required value={kg} onChange={(e) => setKg(e.target.value)} aria-label="Max baggage weight kg" className="mt-1 w-full h-8 px-2 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
-        </label>
+        <div>
+          <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">
+            Seats (Min: {minSeats})
+          </span>
+          <EditorialNumberInput
+            size="sm"
+            controls="stepper"
+            min={minSeats}
+            max={600}
+            step={1}
+            shiftStep={10}
+            required
+            value={seats}
+            onChange={setSeats}
+            ariaLabel="Seat count"
+          />
+        </div>
+        <div>
+          <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">
+            Price (EGP)
+          </span>
+          <EditorialNumberInput
+            size="sm"
+            controls="none"
+            prefix="EGP"
+            min={1}
+            max={25000}
+            step={10}
+            shiftStep={100}
+            required
+            value={price}
+            onChange={setPrice}
+            ariaLabel="Cabin price"
+          />
+        </div>
+        <div>
+          <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">
+            Free Bags
+          </span>
+          <EditorialNumberInput
+            size="sm"
+            controls="stepper"
+            min={0}
+            max={5}
+            step={1}
+            required
+            value={bags}
+            onChange={setBags}
+            ariaLabel="Free baggage bags"
+          />
+        </div>
+        <div>
+          <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">
+            Max Kg/Bag
+          </span>
+          <EditorialNumberInput
+            size="sm"
+            controls="stepper"
+            suffix="kg"
+            min={1}
+            max={50}
+            step={1}
+            required
+            value={kg}
+            onChange={setKg}
+            ariaLabel="Max baggage weight kg"
+          />
+        </div>
       </div>
       <div className="flex justify-end pt-1">
         <button type="submit" disabled={isSaving} className="px-4 py-1.5 bg-[var(--ink)] text-white text-[11px] font-semibold rounded-full hover:bg-[var(--ink-hover)] transition-colors disabled:opacity-50">
@@ -191,22 +244,70 @@ function AddCabinTierForm({
             onChange={(val) => setSelectedClass(val as BackendCabinClass)}
           />
         </div>
-        <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Seats
-          <input type="number" min={1} max={600} required value={seats} onChange={(e) => setSeats(e.target.value)} aria-label="Seat count" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
-        </label>
-        <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Price (EGP)
-          <input type="number" min={1} max={25000} required value={price} onChange={(e) => setPrice(e.target.value)} aria-label="Price in EGP" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
-        </label>
-        <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Free Bags
-          <input type="number" min={0} max={5} required value={bags} onChange={(e) => setBags(e.target.value)} aria-label="Free baggage count" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
-        </label>
-        <label className="block text-[11px] font-bold text-[var(--muted)]">
-          Max Kg
-          <input type="number" min={1} max={50} required value={kg} onChange={(e) => setKg(e.target.value)} aria-label="Max weight in kg" className="mt-1 w-full h-11 px-3 text-xs bg-white border border-[var(--rule)] rounded-none font-semibold text-[var(--ink)] tabular-nums" />
-        </label>
+        <div>
+          <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">
+            Seats
+          </span>
+          <EditorialNumberInput
+            controls="stepper"
+            min={1}
+            max={600}
+            step={1}
+            shiftStep={10}
+            required
+            value={seats}
+            onChange={setSeats}
+            ariaLabel="Seat count"
+          />
+        </div>
+        <div>
+          <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">
+            Price (EGP)
+          </span>
+          <EditorialNumberInput
+            controls="none"
+            prefix="EGP"
+            min={1}
+            max={25000}
+            step={10}
+            shiftStep={100}
+            required
+            value={price}
+            onChange={setPrice}
+            ariaLabel="Price in EGP"
+          />
+        </div>
+        <div>
+          <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">
+            Free Bags
+          </span>
+          <EditorialNumberInput
+            controls="stepper"
+            min={0}
+            max={5}
+            step={1}
+            required
+            value={bags}
+            onChange={setBags}
+            ariaLabel="Free baggage count"
+          />
+        </div>
+        <div>
+          <span className="block text-[11px] font-bold text-[var(--muted)] mb-1">
+            Max Kg
+          </span>
+          <EditorialNumberInput
+            controls="stepper"
+            suffix="kg"
+            min={1}
+            max={50}
+            step={1}
+            required
+            value={kg}
+            onChange={setKg}
+            ariaLabel="Max weight in kg"
+          />
+        </div>
       </div>
       <div className="flex justify-end pt-1">
         <button type="submit" disabled={isAdding} className="px-4 py-1.5 bg-[var(--ink)] text-white text-[11px] font-semibold rounded-full hover:bg-[var(--ink-hover)] transition-colors disabled:opacity-50">
