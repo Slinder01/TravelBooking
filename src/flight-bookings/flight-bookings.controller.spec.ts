@@ -22,6 +22,7 @@ describe('FlightBookingsController', () => {
   };
 
   let mockBookingsService: {
+    cancellationRefunds: jest.Mock<() => Promise<unknown>>;
     cancelBooking: jest.Mock<() => Promise<unknown>>;
     updateCancellationReason: jest.Mock<() => Promise<unknown>>;
     findOneById: jest.Mock<() => Promise<unknown>>;
@@ -32,6 +33,7 @@ describe('FlightBookingsController', () => {
 
   beforeEach(() => {
     mockBookingsService = {
+      cancellationRefunds: jest.fn<() => Promise<unknown>>(),
       cancelBooking: jest.fn<() => Promise<unknown>>(),
       updateCancellationReason: jest.fn<() => Promise<unknown>>(),
       findOneById: jest.fn<() => Promise<unknown>>(),
@@ -68,7 +70,7 @@ describe('FlightBookingsController', () => {
     const mockRefundDoc = {
       _id: 'pay-refund-1',
       status: 'succeeded',
-      amount: 425,
+      amount: 300,
       currency: 'USD',
       stripeRefundId: 're_test_123',
       policyApplied: { freeCancellationHours: 24, refundPercentage: 100 },
@@ -81,6 +83,8 @@ describe('FlightBookingsController', () => {
       policySnapshot: { freeCancellationHours: 24, refundPercentage: 100 },
     };
 
+    const legs = [mockRefundDoc, { ...mockRefundDoc, _id: 'pay-refund-2', amount: 125 }];
+    mockBookingsService.cancellationRefunds.mockResolvedValueOnce(legs);
     mockRefundsService.processCancellation.mockResolvedValueOnce(mockRefundDoc);
     mockBookingsService.updateCancellationReason.mockResolvedValueOnce(
       cancelledBooking,
@@ -112,6 +116,7 @@ describe('FlightBookingsController', () => {
       refundAmount: 425,
       policyApplied: { freeCancellationHours: 24, refundPercentage: 100 },
       refund: mockRefundDoc,
+      refunds: legs,
     });
   });
 
