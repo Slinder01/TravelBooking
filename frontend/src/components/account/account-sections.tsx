@@ -5,9 +5,9 @@ import {
   ArrowUpRightIcon,
   CheckIcon,
   DangerTriangleIcon,
+  KeyIcon,
   MailIcon,
   RestartIcon,
-  ShieldCheckIcon,
 } from "@/components/ui/icons";
 import {
   EditorialConfirmDialog,
@@ -380,7 +380,7 @@ export function PasswordSecurityForm({
 export function PasswordRequiredBanner() {
   return (
     <div className="border border-[var(--status-hold)] bg-[var(--status-hold-bg)] px-5 py-4 text-sm text-[var(--ink)] flex items-start gap-3">
-      <ShieldCheckIcon className="w-5 h-5 text-[var(--status-hold)] shrink-0 mt-0.5" />
+      <KeyIcon className="w-5 h-5 text-[var(--status-hold)] shrink-0 mt-0.5" />
       <p>
         A password update is required before continuing. Enter your temporary password and
         choose a new personal password below, then sign in again.

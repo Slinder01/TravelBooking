@@ -9,7 +9,7 @@ import {
   useStripe,
 } from "@stripe/react-stripe-js";
 import { m } from "motion/react";
-import { ArrowRightIcon, RestartIcon, ShieldCheckIcon } from "@/components/ui/icons";
+import { ArrowRightIcon, LockIcon, RestartIcon } from "@/components/ui/icons";
 import { getStripe, hasConfiguredStripeKey } from "@/lib/stripe-client";
 import { formatCurrency } from "@/lib/utils";
 
@@ -90,7 +90,7 @@ function PaymentSubmitFooter({
   return (
     <div className="flex flex-wrap items-center justify-between gap-4 pt-1">
       <div className="inline-flex items-center gap-2 text-xs text-[var(--muted)]">
-        <ShieldCheckIcon className="w-4 h-4 text-[var(--status-confirmed)]" />
+        <LockIcon className="w-4 h-4 text-[var(--status-confirmed)]" />
         <span>Encrypted card processing</span>
       </div>
 

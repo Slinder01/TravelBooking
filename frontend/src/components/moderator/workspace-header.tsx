@@ -6,7 +6,7 @@ import {
   type VoyaSelectOption,
 } from "@/components/hotels/hotel-search-popovers";
 import { AirlineRecord } from "@/types/flights";
-import { BuildingsIcon, PlusIcon } from "@/components/ui/icons";
+import { AirplaneIcon, PlusIcon } from "@/components/ui/icons";
 
 interface WorkspaceHeaderProps {
   airline: AirlineRecord | null;
@@ -38,7 +38,7 @@ export function WorkspaceHeader({
           <AirlineLogo airlineName={airline.name} iataCode={airline.iataCode} logoUrl={airline.logoUrl} className="w-14 h-14" />
         ) : (
           <div className="w-14 h-14 bg-[var(--panel-gray)] rounded-none rounded-br-[10px] flex items-center justify-center">
-            <BuildingsIcon className="w-6 h-6 text-[var(--muted)]" />
+            <AirplaneIcon className="w-6 h-6 text-[var(--muted)]" />
           </div>
         )}
         <div>

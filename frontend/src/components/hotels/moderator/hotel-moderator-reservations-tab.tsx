@@ -1,7 +1,7 @@
 "use client";
 
 import { differenceInCalendarDays, parseISO } from "date-fns";
-import { ArrowRightIcon, CheckIcon, MapPinIcon } from "@/components/ui/icons";
+import { ArrowRightIcon, BedIcon, CalendarIcon } from "@/components/ui/icons";
 import { useCurrency } from "@/components/providers/currency-provider";
 import type { HotelReservationRecord } from "@/lib/hotel-moderator";
 import type { HotelRoom } from "@/types/hotels";
@@ -66,7 +66,7 @@ export function HotelModeratorReservationsTab({
 
       {filteredReservations.length === 0 ? (
         <div className="p-12 text-center space-y-2">
-          <CheckIcon className="w-8 h-8 text-[var(--muted)] mx-auto" />
+          <CalendarIcon className="w-8 h-8 text-[var(--muted)] mx-auto" />
           <p className="text-base font-bold text-[var(--ink)]">No reservations in this view</p>
           <p className="text-sm text-[var(--muted)]">
             Try switching the status filter or selecting another property.
@@ -123,7 +123,7 @@ export function HotelModeratorReservationsTab({
                   <tr key={res._id} className="hover:bg-[var(--panel-gray)]/25 transition-colors">
                     <td className="py-4 px-6 font-semibold text-[var(--ink)]">
                       <div className="flex items-center gap-2">
-                        <MapPinIcon className="w-4 h-4 text-[var(--muted)] shrink-0" />
+                        <BedIcon className="w-4 h-4 text-[var(--muted)] shrink-0" />
                         <span>{roomLabel}</span>
                       </div>
                     </td>

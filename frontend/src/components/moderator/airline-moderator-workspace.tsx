@@ -16,7 +16,7 @@ import {
   SessionUser,
 } from "@/types/flights";
 import { fetchManagedFlightsClient } from "@/lib/moderator-airline-api";
-import { BuildingsIcon, PlusIcon } from "@/components/ui/icons";
+import { AirplaneIcon, PlusIcon } from "@/components/ui/icons";
 
 interface AirlineModeratorWorkspaceProps {
   initialManaged: ManagedFlightsResponse;
@@ -155,7 +155,7 @@ export function AirlineModeratorWorkspace({
         </>
       ) : (
         <div className="rounded-none rounded-br-[25px] border border-[var(--rule)] bg-white p-12 text-center space-y-4">
-          <BuildingsIcon className="w-12 h-12 text-[var(--muted)] mx-auto" />
+          <AirplaneIcon className="w-12 h-12 text-[var(--muted)] mx-auto" />
           <h2 className="text-lg font-bold text-[var(--ink)]">No Carrier Configured</h2>
           <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
             {isAdmin ? "Create the first airline to begin operations." : "No carrier is linked to this moderator account. Contact your administrator."}

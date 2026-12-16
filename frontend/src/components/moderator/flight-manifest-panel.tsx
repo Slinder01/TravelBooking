@@ -17,7 +17,7 @@ import {
   fetchFlightBookings,
   fetchManifestJson,
 } from "@/lib/moderator-airline-api";
-import { UsersIcon } from "@/components/ui/icons";
+import { AirplaneIcon } from "@/components/ui/icons";
 import {
   ConfirmedPassengerManifestSection,
   FlightBookingsLedgerSection,
@@ -119,7 +119,7 @@ export function FlightManifestPanel({
   if (flights.length === 0) {
     return (
       <div className="rounded-none rounded-br-[25px] border border-[var(--rule)] bg-white p-12 text-center space-y-3">
-        <UsersIcon className="w-10 h-10 text-[var(--muted)] mx-auto" />
+        <AirplaneIcon className="w-10 h-10 text-[var(--muted)] mx-auto" />
         <h2 className="text-base font-bold text-[var(--ink)]">No Flights Scheduled</h2>
         <p className="text-xs text-[var(--muted)] max-w-sm mx-auto">
           Schedule flights for {airlineName} to view bookings, passenger manifests, and export passenger records.

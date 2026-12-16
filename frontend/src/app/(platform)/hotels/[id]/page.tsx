@@ -8,9 +8,9 @@ import {
   ArrowLeftIcon,
   BedIcon,
   ClockIcon,
+  DocumentTextIcon,
   HotelAmenityIcon,
   MapPinIcon,
-  ShieldCheckIcon,
   StarIcon,
 } from "@/components/ui/icons";
 import { FavouriteButton } from "@/components/ui/favourite-button";
@@ -181,7 +181,7 @@ function HotelOverviewCard({ hotel }: { hotel: HotelItem }) {
               )}
               {cancellationSummary && (
                 <div className="inline-flex items-center gap-2 text-[var(--muted)]">
-                  <ShieldCheckIcon className="w-4 h-4 text-[var(--status-confirmed)] shrink-0" />
+                  <DocumentTextIcon className="w-4 h-4 text-[var(--status-confirmed)] shrink-0" />
                   <span>{cancellationSummary}</span>
                 </div>
               )}

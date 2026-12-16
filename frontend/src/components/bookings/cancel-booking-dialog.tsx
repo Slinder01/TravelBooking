@@ -1,6 +1,6 @@
 "use client";
 
-import { ShieldCheckIcon } from "@/components/ui/icons";
+import { DangerTriangleIcon } from "@/components/ui/icons";
 import { EditorialConfirmDialog } from "@/components/ui/micro-interactions";
 import { BookingPolicySnapshot } from "@/types/flights";
 
@@ -25,7 +25,7 @@ export function CancelBookingDialog({
     <EditorialConfirmDialog
       isOpen={isOpen}
       title="Cancel Flight Reservation"
-      icon={<ShieldCheckIcon className="w-5 h-5 text-[var(--status-alert)] shrink-0" />}
+      icon={<DangerTriangleIcon className="w-5 h-5 text-[var(--status-alert)] shrink-0" />}
       confirmLabel="Confirm Cancellation"
       busyLabel="Cancelling…"
       cancelLabel="Keep Reservation"

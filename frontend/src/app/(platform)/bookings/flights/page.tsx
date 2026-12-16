@@ -2,7 +2,7 @@ import Link from "next/link";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { MyBookingsClient } from "@/components/bookings/my-bookings-client";
 import { fetchMyBookingsServer } from "@/lib/flight-bookings-server";
-import { ShieldCheckIcon } from "@/components/ui/icons";
+import { LockIcon } from "@/components/ui/icons";
 
 async function MyBookingsContent() {
   const result = await fetchMyBookingsServer();
@@ -10,7 +10,7 @@ async function MyBookingsContent() {
   if (!result.success) {
     return (
       <div className="max-w-md mx-auto my-20 p-8 border border-[var(--rule)] rounded-none rounded-br-[25px] bg-white text-center space-y-4">
-        <ShieldCheckIcon className="w-10 h-10 text-[var(--terracotta)] mx-auto" />
+        <LockIcon className="w-10 h-10 text-[var(--terracotta)] mx-auto" />
         <h1 className="text-xl font-bold text-[var(--ink)]">Sign In to View Bookings</h1>
         <p className="text-xs text-[var(--muted)]">An authenticated account is required to view personal itineraries and e-tickets.</p>
         <Link

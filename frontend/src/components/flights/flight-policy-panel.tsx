@@ -1,6 +1,6 @@
 "use client";
 
-import { LuggageIcon, ShieldCheckIcon } from "@/components/ui/icons";
+import { DocumentTextIcon, LuggageIcon } from "@/components/ui/icons";
 import { BaggagePolicy, CancellationPolicy } from "@/types/flights";
 import { useCurrency } from "@/components/providers/currency-provider";
 
@@ -59,7 +59,7 @@ export function FlightPolicyPanel({
       <div className="flex flex-col">
         <div className="flex items-center gap-2.5 mb-4">
           <div className="w-8 h-8 rounded-full bg-[var(--panel-gray)] flex items-center justify-center text-[var(--ink)] flex-shrink-0">
-            <ShieldCheckIcon className="w-4 h-4" />
+            <DocumentTextIcon className="w-4 h-4" />
           </div>
           <h2 className="text-[17px] font-bold text-[var(--ink)] tracking-[-0.01em]">
             Cancellation & Protection

@@ -4,7 +4,7 @@ import Link from "next/link";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { BookingDetailClient } from "@/components/bookings/booking-detail-client";
 import { fetchETicketServer, fetchFlightBookingServer } from "@/lib/flight-bookings-server";
-import { ArrowLeftIcon, ShieldCheckIcon } from "@/components/ui/icons";
+import { ArrowLeftIcon, LockIcon } from "@/components/ui/icons";
 
 interface BookingDetailPageProps {
   params: Promise<{ id: string }>;
@@ -18,7 +18,7 @@ async function BookingDetailContent({ params }: { params: Promise<{ id: string }
     if (bookingRes.reason === "unauthorized") {
       return (
         <div className="max-w-md mx-auto my-20 p-8 border border-[var(--rule)] rounded-none rounded-br-[25px] bg-white text-center space-y-4">
-          <ShieldCheckIcon className="w-10 h-10 text-[var(--terracotta)] mx-auto" />
+          <LockIcon className="w-10 h-10 text-[var(--terracotta)] mx-auto" />
           <h1 className="text-xl font-bold text-[var(--ink)]">Sign in to View Booking</h1>
           <p className="text-xs text-[var(--muted)]">An active traveler account is required to view booking manifests and e-tickets.</p>
           <Link

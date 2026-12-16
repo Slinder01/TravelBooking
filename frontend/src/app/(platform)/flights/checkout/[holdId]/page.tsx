@@ -4,7 +4,7 @@ import { FlightsReturnLink } from "@/components/flights/flights-back-link";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { CheckoutClient } from "@/components/bookings/checkout-client";
 import { fetchFlightBookingServer } from "@/lib/flight-bookings-server";
-import { ArrowLeftIcon, ShieldCheckIcon } from "@/components/ui/icons";
+import { ArrowLeftIcon, LockIcon } from "@/components/ui/icons";
 
 interface FlightCheckoutPageProps {
   params: Promise<{ holdId: string }>;
@@ -18,7 +18,7 @@ async function CheckoutContent({ params }: { params: Promise<{ holdId: string }>
     if (result.reason === "unauthorized") {
       return (
         <div className="max-w-md mx-auto my-20 p-8 border border-[var(--rule)] rounded-none rounded-br-[25px] bg-white text-center space-y-4">
-          <ShieldCheckIcon className="w-10 h-10 text-[var(--terracotta)] mx-auto" />
+          <LockIcon className="w-10 h-10 text-[var(--terracotta)] mx-auto" />
           <h1 className="text-xl font-bold text-[var(--ink)]">Sign in to Complete Reservation</h1>
           <p className="text-xs text-[var(--muted)]">An active traveler account is required to finalize passenger manifests and payments.</p>
           <Link

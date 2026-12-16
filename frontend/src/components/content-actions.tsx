@@ -166,7 +166,16 @@ export function ContentActions({
         isOpen={Boolean(pendingAction)}
         title={activeCfg?.title ?? ""}
         description={activeCfg?.description}
-        icon={<DangerTriangleIcon className="w-5 h-5 text-[var(--terracotta)] shrink-0" />}
+        icon={
+          <DangerTriangleIcon
+            className={cn(
+              "w-5 h-5 shrink-0",
+              activeCfg?.tone === "danger"
+                ? "text-[var(--status-alert)]"
+                : "text-[var(--terracotta)]"
+            )}
+          />
+        }
         confirmLabel={activeCfg?.confirmLabel}
         busyLabel={activeCfg?.busyLabel}
         tone={activeCfg?.tone ?? "default"}

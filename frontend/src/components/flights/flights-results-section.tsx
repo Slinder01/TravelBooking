@@ -11,7 +11,7 @@ import {
   ArrowUpRightIcon,
   CalendarIcon,
   CheckIcon,
-  RestartIcon,
+  FilterIcon,
 } from "@/components/ui/icons";
 import { FlightCard } from "@/components/flights/flight-card";
 import { PaginationControls } from "@/components/ui/pagination-controls";
@@ -359,7 +359,7 @@ export function FlightsResultsList({
       <div className="w-full bg-white rounded-none rounded-br-[25px] p-8 sm:p-12 border border-[var(--rule)] text-center space-y-5">
         <div className="w-12 h-12 rounded-full bg-[var(--panel-gray)] mx-auto flex items-center justify-center text-[var(--ink)]">
           {hasDepartures ? (
-            <RestartIcon className="w-5 h-5" />
+            <FilterIcon className="w-5 h-5" />
           ) : (
             <CalendarIcon className="w-5 h-5" />
           )}

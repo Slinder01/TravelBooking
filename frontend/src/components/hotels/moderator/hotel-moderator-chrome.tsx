@@ -12,8 +12,8 @@ import {
   BedIcon,
   BuildingsIcon,
   CalendarIcon,
-  ClockIcon,
   CloseIcon,
+  DangerCircleIcon,
 } from "@/components/ui/icons";
 import type { HotelItem } from "@/types/hotels";
 import { STUDIO_TABS, type StudioTab } from "./hotel-moderator-shared";
@@ -127,7 +127,7 @@ export function HotelKpiStrip({
       <div className="p-5 sm:p-6">
         <div className="flex items-center justify-between text-xs text-[var(--muted)]">
           <span>Blocked / Full Nights</span>
-          <ClockIcon className="w-4 h-4 text-[var(--terracotta)]" />
+          <DangerCircleIcon className="w-4 h-4 text-[var(--terracotta)]" />
         </div>
         <p className="mt-2 text-3xl font-bold tracking-tight text-[var(--ink)] tabular-nums">
           {blockedDatesCount}

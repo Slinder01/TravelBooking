@@ -4,9 +4,9 @@ import { AnimatePresence, m } from "motion/react";
 import {
   ArrowLeftIcon,
   ArrowRightIcon,
+  CardIcon,
   CheckIcon,
   ClockIcon,
-  ShieldCheckIcon,
 } from "@/components/ui/icons";
 import { StripePaymentForm } from "@/components/bookings/stripe-payment-form";
 import { useCurrency } from "@/components/providers/currency-provider";
@@ -358,7 +358,7 @@ export function CheckoutPaymentStep({
           </p>
         </div>
         <div className="w-10 h-10 rounded-full bg-[var(--status-confirmed-bg)] text-[var(--status-confirmed)] flex items-center justify-center flex-shrink-0">
-          <ShieldCheckIcon className="w-5 h-5" />
+          <CardIcon className="w-5 h-5" />
         </div>
       </div>
 

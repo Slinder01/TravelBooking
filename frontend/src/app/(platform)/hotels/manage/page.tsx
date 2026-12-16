@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { HotelModeratorDashboard } from "@/components/hotels/hotel-moderator-dashboard";
-import { ShieldCheckIcon } from "@/components/ui/icons";
+import { LockIcon } from "@/components/ui/icons";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { fetchAllHotelsServer } from "@/lib/hotels-server";
 import { fetchSessionUserServer } from "@/lib/moderator-airline-server";
@@ -14,7 +14,7 @@ async function ModeratorLoader() {
   ) {
     return (
       <div className="max-w-md mx-auto my-24 p-8 border border-[var(--rule)] rounded-none rounded-br-[25px] bg-white text-center space-y-4">
-        <ShieldCheckIcon className="w-12 h-12 text-[var(--terracotta)] mx-auto" />
+        <LockIcon className="w-12 h-12 text-[var(--terracotta)] mx-auto" />
         <h1 className="text-xl font-bold text-[var(--ink)]">Partner Access Required</h1>
         <p className="text-xs text-[var(--muted)] leading-relaxed">
           The Hospitality Studio is reserved for verified hotel partners and platform administrators.

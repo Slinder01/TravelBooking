@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ShieldCheckIcon } from "@/components/ui/icons";
+import { DangerTriangleIcon } from "@/components/ui/icons";
 import { EditorialConfirmDialog, TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import { useCurrency } from "@/components/providers/currency-provider";
 import { cancelHotelBookingAction } from "@/lib/bookings-server";
@@ -103,7 +103,7 @@ export function BookingCancelButton({
         isOpen={dialogOpen}
         title="Cancel Hotel Reservation"
         description="Cancel this entire stay reservation? This action cannot be undone."
-        icon={<ShieldCheckIcon className="w-5 h-5 text-[var(--status-alert)] shrink-0" />}
+        icon={<DangerTriangleIcon className="w-5 h-5 text-[var(--status-alert)] shrink-0" />}
         confirmLabel="Confirm Cancellation"
         busyLabel="Cancelling…"
         cancelLabel="Keep Reservation"

@@ -6,8 +6,8 @@ import { EditorialCheckbox } from "@/components/ui/editorial-checkbox";
 import {
   AirplaneIcon,
   ArrowRightIcon,
+  DocumentTextIcon,
   LuggageIcon,
-  ShieldCheckIcon,
 } from "@/components/ui/icons";
 import { OFFICIAL_AIRPORTS } from "@/lib/airports-data";
 import {
@@ -230,7 +230,7 @@ function PolicyAcceptanceSection({
     <div className="space-y-4 pt-1">
       <div className="p-4 bg-[var(--panel-gray)]/55 border border-[var(--rule)] text-xs text-[var(--muted)] space-y-1.5">
         <div className="flex items-center gap-2 font-bold text-[var(--ink)]">
-          <ShieldCheckIcon className="w-4 h-4 text-[var(--terracotta)] flex-shrink-0" />
+          <DocumentTextIcon className="w-4 h-4 text-[var(--terracotta)] flex-shrink-0" />
           <span>Included fare terms</span>
         </div>
         {policySnapshot?.tiers && policySnapshot.tiers.length > 0 ? (

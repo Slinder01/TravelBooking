@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, m } from "motion/react";
 import { toast } from "sonner";
-import { ArrowLeftIcon, CalendarIcon, CloseIcon, RestartIcon, SeatIcon, ShieldCheckIcon } from "@/components/ui/icons";
+import { ArrowLeftIcon, CalendarIcon, ClockIcon, CloseIcon, RestartIcon, SeatIcon } from "@/components/ui/icons";
 import { CopyButton, TACTILE_BUTTON } from "@/components/ui/micro-interactions";
 import { ETicketCard } from "@/components/flights/e-ticket-card";
 import { CancelBookingDialog } from "@/components/bookings/cancel-booking-dialog";
@@ -205,7 +205,7 @@ function HeldView({
 }) {
   return (
     <div className="max-w-xl mx-auto border border-[var(--rule)] rounded-none rounded-br-[25px] p-8 bg-white text-center space-y-5">
-      <ShieldCheckIcon className="w-10 h-10 text-[var(--terracotta)] mx-auto" />
+      <ClockIcon className="w-10 h-10 text-[var(--terracotta)] mx-auto" />
       <div>
         <h2 className="text-lg font-bold text-[var(--ink)]">
           Payment Pending

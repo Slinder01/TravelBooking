@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import type { Appearance } from "@stripe/stripe-js";
-import { ShieldCheckIcon } from "@/components/ui/icons";
+import { LockIcon } from "@/components/ui/icons";
 import { btnPrimary, Notice } from "@/components/ui/voya-ui";
 import { getStripe, isStripeConfigured } from "@/lib/stripe-client";
 import { formatPaymentAmount } from "@/lib/payment-format";
@@ -104,7 +104,7 @@ function PaymentFields({ paymentId, amount, currency, onConfirmed }: StripePayme
         {submitting ? "Confirming payment…" : `Pay ${formatPaymentAmount(amount, currency)}`}
       </button>
       <p className="flex items-start gap-2 text-xs leading-snug text-[var(--muted)]">
-        <ShieldCheckIcon className="mt-0.5 h-4 w-4 shrink-0" />
+        <LockIcon className="mt-0.5 h-4 w-4 shrink-0" />
         <span>
           Payments are encrypted and processed directly by Stripe. Voya never stores your card details.
         </span>
