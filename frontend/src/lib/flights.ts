@@ -138,8 +138,8 @@ export function mapBackendFlight(raw: RawBackendFlight): Flight {
     airlineName: raw.airline?.name || raw.airlineName || "Scheduled Airline",
     airlineIata: raw.airline?.iataCode || (raw.flightNumber ? raw.flightNumber.replace(/[^A-Za-z]/g, "").slice(0, 2) : "MS"),
     airlineLogoUrl: raw.airline?.logoUrl || undefined,
-    departureAirportIata: raw.departureAirportIata || "CAI",
-    arrivalAirportIata: raw.arrivalAirportIata || "DXB",
+    departureAirportIata: raw.departureAirportIata?.trim().toUpperCase() || "",
+    arrivalAirportIata: raw.arrivalAirportIata?.trim().toUpperCase() || "",
     departureDateLocal: raw.departureDateLocal || getDefaultFlightDates().departureDate,
     arrivalDateLocal,
     departureTimeLocal: formatTime(raw.departureTimeLocal),
@@ -274,8 +274,8 @@ export function mapBackendFlightDetail(raw: RawFlightDetail): FlightDetail {
     tiers: rawAirline?.cancellationPolicy?.tiers ?? [],
   };
 
-  const departureIata = raw.departureAirportIata || "CAI";
-  const arrivalIata = raw.arrivalAirportIata || "DXB";
+  const departureIata = raw.departureAirportIata?.trim().toUpperCase() || "";
+  const arrivalIata = raw.arrivalAirportIata?.trim().toUpperCase() || "";
   const departureDateLocal = raw.departureDateLocal || getDefaultFlightDates().departureDate;
   const arrivalDateLocal =
     raw.arrivalTimeLocal && raw.arrivalTimeLocal.includes("T")

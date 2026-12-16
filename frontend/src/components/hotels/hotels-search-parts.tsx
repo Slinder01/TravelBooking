@@ -9,6 +9,8 @@ import {
   BuildingsIcon,
   CaretDownIcon,
   FilterIcon,
+  GalleryIcon,
+  HotelAmenityIcon,
   MapPinIcon,
   RestartIcon,
   StarIcon,
@@ -539,8 +541,9 @@ function HotelResultCard({
             className="w-full h-full md:absolute md:inset-0 object-cover transition-transform duration-500 group-hover:scale-[1.04]"
           />
           {photos.length > 1 && (
-            <span className="absolute bottom-3 left-3 px-2.5 py-0.5 rounded-full bg-black/70 text-white text-[11px] font-semibold tabular-nums">
-              {photos.length} photos
+            <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-sm text-white text-[11px] font-semibold tabular-nums">
+              <GalleryIcon className="w-3.5 h-3.5" />
+              <span>{photos.length} photos</span>
             </span>
           )}
         </Link>
@@ -590,13 +593,14 @@ function HotelResultCard({
             )}
 
           {amenities.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 pt-1">
+            <div className="flex flex-wrap items-center gap-2 pt-1">
               {amenities.map((item) => (
                 <span
                   key={item}
-                  className="px-2.5 py-0.5 border border-[var(--rule)] bg-[var(--panel-gray)]/50 text-[11px] font-medium text-[var(--muted)]"
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 border border-[var(--rule)] bg-[var(--panel-gray)]/50 text-[11px] font-medium text-[var(--ink)]/85"
                 >
-                  {item}
+                  <HotelAmenityIcon amenity={item} className="w-3.5 h-3.5 text-[var(--muted)] shrink-0" />
+                  <span>{item}</span>
                 </span>
               ))}
             </div>

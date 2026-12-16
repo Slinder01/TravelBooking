@@ -6,11 +6,15 @@ import { AnimatePresence, m } from "motion/react";
 import { useLenis } from "lenis/react";
 import { toast } from "sonner";
 import {
+  ArrowUpRightIcon,
+  BookmarkIcon,
   CheckIcon,
   CloseIcon,
   CopyIcon,
+  HeartIcon,
   RestartIcon,
   ShareIcon,
+  SparklesIcon,
   StarIcon,
   StarOutlineIcon,
 } from "@/components/ui/icons";
@@ -21,6 +25,246 @@ const emptySubscribe = () => () => {};
 /** Shared tactile press transition for interactive buttons across Voya. */
 export const TACTILE_BUTTON =
   "transition-[transform,color,background-color,border-color,opacity] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] disabled:active:scale-100";
+
+export const KINETIC_EASE = [0.23, 1, 0.32, 1] as const;
+
+export const KINETIC_TAP_SPRING = {
+  type: "spring" as const,
+  stiffness: 600,
+  damping: 30,
+};
+
+const BURST_HEARTS = [
+  { x: -22, y: -26, peakY: -34, rotate: -22, size: 11, delay: 0, duration: 0.56, tone: "text-[var(--terracotta)]" },
+  { x: -8, y: -36, peakY: -44, rotate: -9, size: 13, delay: 0.03, duration: 0.62, tone: "text-[#ef7c5e]" },
+  { x: 10, y: -34, peakY: -42, rotate: 12, size: 10, delay: 0.015, duration: 0.58, tone: "text-[var(--terracotta)]" },
+  { x: 25, y: -22, peakY: -28, rotate: 24, size: 12, delay: 0.045, duration: 0.54, tone: "text-[#f29b82]" },
+  { x: 2, y: -22, peakY: -30, rotate: 6, size: 9, delay: 0.06, duration: 0.5, tone: "text-[var(--terracotta)]" },
+] as const;
+
+const BURST_STARS = [
+  { x: -18, y: -18, rotate: -28, size: 10, delay: 0, tone: "text-[var(--terracotta)]" },
+  { x: 18, y: -16, rotate: 24, size: 11, delay: 0.02, tone: "text-[#f29b82]" },
+  { x: -14, y: 15, rotate: -18, size: 9, delay: 0.04, tone: "text-[#ef7c5e]" },
+  { x: 15, y: 14, rotate: 22, size: 9, delay: 0.03, tone: "text-[var(--terracotta)]" },
+] as const;
+
+const BURST_BOOKMARKS = [
+  { x: -14, y: -22, rotate: -16, size: 10, delay: 0, icon: "sparkle" as const, tone: "text-[var(--terracotta)]" },
+  { x: 14, y: -24, rotate: 18, size: 11, delay: 0.025, icon: "sparkle" as const, tone: "text-[#f29b82]" },
+  { x: 0, y: -28, rotate: 0, size: 10, delay: 0.04, icon: "bookmark" as const, tone: "text-[var(--terracotta)]" },
+] as const;
+
+const BURST_SPARKS = [
+  { x: 16, y: -6, size: 3.5, accent: true },
+  { x: 9, y: -15, size: 2.5, accent: false },
+  { x: -9, y: -15, size: 3.5, accent: true },
+  { x: -16, y: -5, size: 2.5, accent: false },
+  { x: -11, y: 13, size: 3, accent: true },
+  { x: 11, y: 13, size: 2.5, accent: false },
+] as const;
+
+/**
+ * Click-triggered shockwave ring + bespoke Solar icon particles (hearts, stars, bookmarks, or sparks).
+ * Never animates on mount (burstId === 0); pure GPU transform + opacity.
+ */
+export function KineticBurst({
+  burstId,
+  variant = "sparks",
+  ringClassName = "border-[var(--terracotta)]",
+  primarySparkClassName = "bg-[var(--terracotta)]",
+  secondarySparkClassName = "bg-[var(--cloud-blue)]",
+}: {
+  burstId: number;
+  variant?: "hearts" | "stars" | "bookmarks" | "sparks";
+  ringClassName?: string;
+  primarySparkClassName?: string;
+  secondarySparkClassName?: string;
+}) {
+  return (
+    <AnimatePresence>
+      {burstId > 0 && (
+        <span
+          key={burstId}
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-visible z-20"
+        >
+          <m.span
+            initial={{ scale: 0.45, opacity: 0.85 }}
+            animate={{ scale: 2.05, opacity: 0 }}
+            transition={{ duration: 0.32, ease: KINETIC_EASE }}
+            className={cn(
+              "absolute w-5 h-5 rounded-full border-[1.5px]",
+              ringClassName
+            )}
+          />
+          {variant === "hearts"
+            ? BURST_HEARTS.map((heart, idx) => (
+                <m.span
+                  key={idx}
+                  initial={{ x: 0, y: 2, scale: 0.4, rotate: 0, opacity: 0 }}
+                  animate={{
+                    x: [0, heart.x * 0.72, heart.x],
+                    y: [2, heart.y, heart.peakY],
+                    scale: [0.4, 1.12, 0.55],
+                    rotate: [0, heart.rotate * 0.7, heart.rotate],
+                    opacity: [0, 1, 0],
+                  }}
+                  transition={{
+                    duration: heart.duration,
+                    delay: heart.delay,
+                    times: [0, 0.38, 1],
+                    ease: KINETIC_EASE,
+                  }}
+                  className={cn(
+                    "absolute inline-flex items-center justify-center drop-shadow-[0_2px_4px_rgba(0,13,16,0.18)]",
+                    heart.tone
+                  )}
+                >
+                  <HeartIcon style={{ width: heart.size, height: heart.size }} />
+                </m.span>
+              ))
+            : variant === "stars"
+              ? BURST_STARS.map((star, idx) => (
+                  <m.span
+                    key={idx}
+                    initial={{ x: 0, y: 0, scale: 0.35, rotate: 0, opacity: 0 }}
+                    animate={{
+                      x: [0, star.x * 0.8, star.x],
+                      y: [0, star.y * 0.8, star.y],
+                      scale: [0.35, 1.15, 0.4],
+                      rotate: [0, star.rotate, star.rotate * 1.4],
+                      opacity: [0, 1, 0],
+                    }}
+                    transition={{
+                      duration: 0.46,
+                      delay: star.delay,
+                      times: [0, 0.4, 1],
+                      ease: KINETIC_EASE,
+                    }}
+                    className={cn("absolute inline-flex items-center justify-center", star.tone)}
+                  >
+                    <StarIcon style={{ width: star.size, height: star.size }} />
+                  </m.span>
+                ))
+              : variant === "bookmarks"
+                ? BURST_BOOKMARKS.map((item, idx) => (
+                    <m.span
+                      key={idx}
+                      initial={{ x: 0, y: 0, scale: 0.4, rotate: 0, opacity: 0 }}
+                      animate={{
+                        x: [0, item.x * 0.75, item.x],
+                        y: [0, item.y * 0.75, item.y],
+                        scale: [0.4, 1.1, 0.45],
+                        rotate: [0, item.rotate, item.rotate],
+                        opacity: [0, 1, 0],
+                      }}
+                      transition={{
+                        duration: 0.48,
+                        delay: item.delay,
+                        times: [0, 0.38, 1],
+                        ease: KINETIC_EASE,
+                      }}
+                      className={cn("absolute inline-flex items-center justify-center", item.tone)}
+                    >
+                      {item.icon === "bookmark" ? (
+                        <BookmarkIcon style={{ width: item.size, height: item.size }} />
+                      ) : (
+                        <SparklesIcon style={{ width: item.size, height: item.size }} />
+                      )}
+                    </m.span>
+                  ))
+                : BURST_SPARKS.map((spark, idx) => (
+                    <m.span
+                      key={idx}
+                      initial={{ x: 0, y: 0, scale: 1, opacity: 1 }}
+                      animate={{ x: spark.x, y: spark.y, scale: 0.2, opacity: 0 }}
+                      transition={{ duration: 0.36, ease: KINETIC_EASE }}
+                      style={{ width: spark.size, height: spark.size }}
+                      className={cn(
+                        "absolute rounded-full",
+                        spark.accent ? primarySparkClassName : secondarySparkClassName
+                      )}
+                    />
+                  ))}
+        </span>
+      )}
+    </AnimatePresence>
+  );
+}
+
+/**
+ * Dual-arrow takeoff conveyor for primary Voya CTAs (place inside a `group` button/link).
+ * Lead arrow exits top-right while a trailing arrow glides in from bottom-left on pointer hover.
+ */
+export function KineticTakeoffArrow({
+  className = "w-4 h-4",
+}: {
+  className?: string;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn("relative inline-flex items-center justify-center overflow-hidden shrink-0", className)}
+    >
+      <ArrowUpRightIcon
+        className="w-full h-full transition-[transform,opacity] duration-[220ms] ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-full [@media(hover:hover)_and_(pointer:fine)]:group-hover:-translate-y-full [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-0"
+      />
+      <ArrowUpRightIcon
+        className="w-full h-full absolute inset-0 -translate-x-full translate-y-full opacity-0 transition-[transform,opacity] duration-[220ms] ease-[cubic-bezier(0.23,1,0.32,1)] [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-x-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:translate-y-0 [@media(hover:hover)_and_(pointer:fine)]:group-hover:opacity-100"
+      />
+    </span>
+  );
+}
+
+/**
+ * Directional rolling counter (rolls up on increment, down on decrement).
+ * Uses initial={false} so page hydration stays completely still.
+ */
+export function RollingCount({
+  value,
+  className,
+}: {
+  value: number;
+  className?: string;
+}) {
+  const [tracker, setTracker] = useState<{ prev: number; dir: 1 | -1 }>({
+    prev: value,
+    dir: 1,
+  });
+
+  if (tracker.prev !== value) {
+    setTracker({
+      prev: value,
+      dir: value > tracker.prev ? 1 : -1,
+    });
+  }
+
+  const dir = tracker.dir;
+
+  return (
+    <span
+      className={cn(
+        "relative inline-flex items-center justify-center overflow-hidden h-[1.2em] leading-[1.2] tabular-nums",
+        className
+      )}
+    >
+      <AnimatePresence mode="popLayout" initial={false} custom={dir}>
+        <m.span
+          key={value}
+          custom={dir}
+          initial={{ y: dir * 10, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          exit={{ y: dir * -10, opacity: 0 }}
+          transition={{ duration: 0.18, ease: KINETIC_EASE }}
+          className="inline-block"
+        >
+          {value}
+        </m.span>
+      </AnimatePresence>
+    </span>
+  );
+}
 
 const RATING_LABELS: Record<number, string> = {
   1: "Very Poor",
@@ -51,6 +295,7 @@ export function CopyButton({
   className?: string;
 }) {
   const [copied, setCopied] = useState(false);
+  const [stampId, setStampId] = useState(0);
 
   useEffect(() => {
     if (!copied) return;
@@ -64,10 +309,12 @@ export function CopyButton({
     if (variant === "share" && text.startsWith("/") && typeof window !== "undefined") {
       text = `${window.location.origin}${text}`;
     }
+    const toastId = `copy-${variant}`;
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
-      if (toastMessage) toast.success(toastMessage);
+      setStampId((n) => n + 1);
+      if (toastMessage) toast.success(toastMessage, { id: toastId });
     } catch {
       try {
         const helper = document.createElement("textarea");
@@ -81,46 +328,91 @@ export function CopyButton({
         document.body.removeChild(helper);
         if (ok) {
           setCopied(true);
-          if (toastMessage) toast.success(toastMessage);
+          setStampId((n) => n + 1);
+          if (toastMessage) toast.success(toastMessage, { id: toastId });
           return;
         }
       } catch {
         // fall through to error toast
       }
-      toast.error("Could not copy to clipboard.");
+      toast.error("Could not copy to clipboard.", { id: toastId });
     }
   }
 
   const IdleIcon = variant === "share" ? ShareIcon : CopyIcon;
+  const activeText = copied ? copiedLabel : label;
 
   return (
-    <button
+    <m.button
       type="button"
       onClick={() => void handleCopy()}
+      whileTap={{ scale: 0.92 }}
+      transition={KINETIC_TAP_SPRING}
       aria-label={ariaLabel || (label ? `${label}` : "Copy to clipboard")}
       className={cn(
-        "inline-flex items-center justify-center gap-1.5 cursor-pointer",
-        TACTILE_BUTTON,
+        "relative overflow-visible inline-flex items-center justify-center gap-1.5 cursor-pointer select-none transition-[color,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)]",
         className
       )}
     >
-      <m.span
-        key={copied ? "copied" : "idle"}
-        initial={{ scale: 0.72, opacity: 0.6 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 520, damping: 22 }}
-        className="inline-flex items-center justify-center"
-      >
-        {copied ? (
-          <CheckIcon className="w-3.5 h-3.5 text-[var(--status-confirmed)]" />
-        ) : (
-          <IdleIcon className="w-3.5 h-3.5" />
-        )}
-      </m.span>
-      {(label || copied) && (
-        <span>{copied ? copiedLabel : label}</span>
+      <span className="relative inline-flex items-center justify-center w-3.5 h-3.5 overflow-visible">
+        <AnimatePresence>
+          {stampId > 0 && copied && (
+            <m.span
+              key={stampId}
+              aria-hidden="true"
+              initial={{ scale: 0.55, opacity: 0.8 }}
+              animate={{ scale: 1.9, opacity: 0 }}
+              transition={{ duration: 0.3, ease: KINETIC_EASE }}
+              className="pointer-events-none absolute w-4 h-4 rounded-full border-[1.5px] border-[var(--status-confirmed)]"
+            />
+          )}
+        </AnimatePresence>
+        <AnimatePresence mode="popLayout" initial={false}>
+          <m.span
+            key={copied ? "copied" : "idle"}
+            initial={
+              copied
+                ? { scale: 0.55, rotate: -22, opacity: 0 }
+                : { y: 6, opacity: 0 }
+            }
+            animate={
+              copied
+                ? { scale: [0.55, 1.24, 1], rotate: [-22, 6, 0], opacity: 1 }
+                : { y: 0, opacity: 1 }
+            }
+            exit={
+              copied
+                ? { scale: 0.75, opacity: 0 }
+                : { y: -6, rotate: -14, opacity: 0 }
+            }
+            transition={{ duration: 0.22, ease: KINETIC_EASE }}
+            className="inline-flex items-center justify-center"
+          >
+            {copied ? (
+              <CheckIcon className="w-3.5 h-3.5 text-[var(--status-confirmed)]" />
+            ) : (
+              <IdleIcon className="w-3.5 h-3.5" />
+            )}
+          </m.span>
+        </AnimatePresence>
+      </span>
+      {activeText && (
+        <span className="relative inline-flex overflow-hidden h-[1.25em] leading-[1.25]">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <m.span
+              key={copied ? "copied-label" : "idle-label"}
+              initial={{ y: copied ? 8 : -8, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: copied ? -8 : 8, opacity: 0 }}
+              transition={{ duration: 0.16, ease: KINETIC_EASE }}
+              className="inline-block whitespace-nowrap"
+            >
+              {activeText}
+            </m.span>
+          </AnimatePresence>
+        </span>
       )}
-    </button>
+    </m.button>
   );
 }
 
@@ -189,7 +481,13 @@ export function StarRatingPicker({
   className?: string;
 }) {
   const [hovered, setHovered] = useState<number | null>(null);
+  const [wave, setWave] = useState<{ id: number; target: number }>({ id: 0, target: 0 });
   const displayValue = hovered ?? value;
+
+  function handleSelectStar(star: number) {
+    setWave((prev) => ({ id: prev.id + 1, target: star }));
+    onChange(star);
+  }
 
   return (
     <div className={cn("flex flex-wrap items-center gap-3", className)}>
@@ -197,31 +495,46 @@ export function StarRatingPicker({
         role="radiogroup"
         aria-label="Rating out of 5 stars"
         onMouseLeave={() => setHovered(null)}
-        className="inline-flex items-center gap-1"
+        className="inline-flex items-center gap-1 overflow-visible"
       >
         {[1, 2, 3, 4, 5].map((star) => {
           const filled = star <= displayValue;
           const isSelected = star === value;
+          const inWave = wave.id > 0 && star <= wave.target;
+          const isWaveTip = wave.id > 0 && star === wave.target;
+
           return (
-            <button
+            <m.button
               key={star}
               type="button"
               role="radio"
               aria-checked={isSelected}
               aria-label={`${star} ${star === 1 ? "star" : "stars"} — ${RATING_LABELS[star]}`}
               disabled={disabled}
+              whileTap={{ scale: 0.86 }}
+              transition={KINETIC_TAP_SPRING}
               onMouseEnter={() => setHovered(star)}
               onFocus={() => setHovered(star)}
               onBlur={() => setHovered(null)}
-              onClick={() => onChange(star)}
-              className="p-1 cursor-pointer disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] transition-transform duration-150 hover:scale-110 active:scale-95"
+              onClick={() => handleSelectStar(star)}
+              className="relative overflow-visible p-1 cursor-pointer disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:scale-110 transition-transform duration-150"
             >
+              {isWaveTip && <KineticBurst burstId={wave.id} variant="stars" />}
               <m.span
-                key={`${star}-${isSelected ? "sel" : filled ? "on" : "off"}`}
-                initial={isSelected ? { scale: 0.78 } : false}
-                animate={{ scale: 1 }}
-                transition={{ type: "spring", stiffness: 520, damping: 20 }}
-                className="inline-flex"
+                key={inWave ? `wave-${wave.id}-${star}` : `idle-${star}`}
+                initial={inWave ? { scale: 0.78, rotate: -14 } : false}
+                animate={
+                  inWave
+                    ? { scale: [0.78, 1.34, 0.96, 1], rotate: [-14, 7, -2, 0] }
+                    : { scale: 1, rotate: 0 }
+                }
+                transition={{
+                  duration: 0.34,
+                  delay: inWave ? (star - 1) * 0.038 : 0,
+                  times: [0, 0.42, 0.76, 1],
+                  ease: KINETIC_EASE,
+                }}
+                className="relative z-10 inline-flex"
               >
                 {filled ? (
                   <StarIcon className="w-6 h-6 text-[var(--terracotta)]" />
@@ -229,12 +542,27 @@ export function StarRatingPicker({
                   <StarOutlineIcon className="w-6 h-6 text-[var(--rule)]" />
                 )}
               </m.span>
-            </button>
+            </m.button>
           );
         })}
       </div>
-      <span className="text-xs font-semibold text-[var(--ink)] tabular-nums min-w-[100px]">
-        {displayValue} / 5 · {RATING_LABELS[displayValue] ?? ""}
+      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink)] tabular-nums min-w-[116px]">
+        <RollingCount value={displayValue} />
+        <span>/ 5 ·</span>
+        <span className="relative inline-flex overflow-hidden h-[1.25em] leading-[1.25]">
+          <AnimatePresence mode="popLayout" initial={false}>
+            <m.span
+              key={displayValue}
+              initial={{ y: 8, opacity: 0 }}
+              animate={{ y: 0, opacity: 1 }}
+              exit={{ y: -8, opacity: 0 }}
+              transition={{ duration: 0.16, ease: KINETIC_EASE }}
+              className="inline-block whitespace-nowrap"
+            >
+              {RATING_LABELS[displayValue] ?? ""}
+            </m.span>
+          </AnimatePresence>
+        </span>
       </span>
     </div>
   );

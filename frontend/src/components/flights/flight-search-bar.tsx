@@ -2,13 +2,14 @@
 
 import { useState, useRef, useEffect, useMemo } from "react";
 import { m, AnimatePresence } from "motion/react";
+import { toast } from "sonner";
 import {
   ArrowsLeftRightIcon,
-  ArrowUpRightIcon,
   CaretDownIcon,
   UserIcon,
   UsersIcon,
 } from "@/components/ui/icons";
+import { KINETIC_TAP_SPRING, KineticTakeoffArrow } from "@/components/ui/micro-interactions";
 import { TravelersPopover } from "@/components/flights/travelers-popover";
 import {
   ActiveSearchPopover,
@@ -40,13 +41,15 @@ const COMPACT_CABIN_LABELS: Record<CabinClass, string> = {
 function SearchSubmitButton() {
   return (
     <div className="w-full pt-4 md:pt-0 md:pl-4 md:col-span-2 flex items-center justify-center">
-      <button
+      <m.button
         type="submit"
-        className="w-full h-12 rounded-full bg-[var(--ink)] hover:bg-[#303131] text-white font-bold text-[15px] px-6 flex items-center justify-center gap-2 transition-colors cursor-pointer group whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
+        whileTap={{ scale: 0.94 }}
+        transition={KINETIC_TAP_SPRING}
+        className="w-full h-12 rounded-full bg-[var(--ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[#303131] text-white font-bold text-[15px] px-6 flex items-center justify-center gap-2 transition-colors cursor-pointer group whitespace-nowrap select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
       >
         <span className="whitespace-nowrap">Search Flights</span>
-        <ArrowUpRightIcon className="w-4 h-4 text-white transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-      </button>
+        <KineticTakeoffArrow className="w-4 h-4 text-white" />
+      </m.button>
     </div>
   );
 }
@@ -100,8 +103,13 @@ function useFlightSearchState({
   const [tripType, setTripType] = useState<"one-way" | "round-trip">(
     initialValues?.tripType || "round-trip"
   );
-  const [origin, setOrigin] = useState(initialValues?.origin || "CAI");
-  const [destination, setDestination] = useState(initialValues?.destination || "DXB");
+  const [origin, setOrigin] = useState(
+    initialValues?.origin?.trim().toUpperCase() || ""
+  );
+  const [destination, setDestination] = useState(
+    initialValues?.destination?.trim().toUpperCase() || ""
+  );
+  const [missingField, setMissingField] = useState<"origin" | "destination" | null>(null);
   const [departureDate, setDepartureDate] = useState(
     initialValues?.departureDate || ""
   );
@@ -117,8 +125,8 @@ function useFlightSearchState({
   const [infants, setInfants] = useState(initialValues?.infants ?? 0);
   const passengers = adults + childrenCount;
   const totalTravelers = passengers + infants;
-  const [cabinClass, setCabinClass] = useState<CabinClass>(
-    initialValues?.cabinClass || "ECONOMY"
+  const [cabinClass, setCabinClass] = useState<CabinClass | undefined>(
+    initialValues?.cabinClass
   );
   const [activePopover, setActivePopover] = useState<ActiveSearchPopover>(null);
   const [airportQuery, setAirportQuery] = useState("");
@@ -158,14 +166,37 @@ function useFlightSearchState({
     };
   }, []);
 
+  const canSwap = Boolean(origin || destination);
+
   const handleSwap = () => {
+    if (!canSwap) return;
     setSwapRotation((r) => r + 180);
     setOrigin(destination);
     setDestination(origin);
+    setMissingField(null);
   };
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!origin) {
+      setMissingField("origin");
+      openHubPopover("origin", "", true);
+      toast.info("Select a departure airport to search.", { id: "flight-search-validation" });
+      return;
+    }
+    if (!destination) {
+      setMissingField("destination");
+      openHubPopover("destination", "", true);
+      toast.info("Select a destination airport to search.", { id: "flight-search-validation" });
+      return;
+    }
+    if (origin === destination) {
+      setMissingField("destination");
+      openHubPopover("destination", destination, true);
+      toast.error("Departure and destination airports must be different.", { id: "flight-search-validation" });
+      return;
+    }
+    setMissingField(null);
     setActivePopover(null);
     const defaults = getDefaultFlightDates(1, 7);
     const effectiveDep = departureDate || defaults.departureDate;
@@ -188,11 +219,11 @@ function useFlightSearchState({
   };
 
   const originAirport = useMemo(
-    () => availableAirports.find((a) => a.iataCode === origin) || availableAirports[0] || OFFICIAL_AIRPORTS[0],
+    () => (origin ? availableAirports.find((a) => a.iataCode === origin) || null : null),
     [availableAirports, origin]
   );
   const destAirport = useMemo(
-    () => availableAirports.find((a) => a.iataCode === destination) || availableAirports[1] || OFFICIAL_AIRPORTS[1],
+    () => (destination ? availableAirports.find((a) => a.iataCode === destination) || null : null),
     [availableAirports, destination]
   );
 
@@ -204,10 +235,10 @@ function useFlightSearchState({
   const getPreviewAirport = (selectedIata: string): Airport | undefined =>
     resolvePreviewAirport(filteredAirports, availableAirports, selectedIata, hoveredIata);
 
-  const openHubPopover = (target: "origin" | "destination", currentIata: string) => {
+  const openHubPopover = (target: "origin" | "destination", currentIata: string, forceOpen = false) => {
     setAirportQuery("");
-    setHoveredIata(currentIata);
-    setActivePopover(activePopover === target ? null : target);
+    setHoveredIata(currentIata || availableAirports[0]?.iataCode || null);
+    setActivePopover(forceOpen ? target : activePopover === target ? null : target);
     if (!airports && !clientAirports) {
       fetch("/api/airports")
         .then((res) => (res.ok ? res.json() : null))
@@ -237,6 +268,9 @@ function useFlightSearchState({
     setOrigin,
     destination,
     setDestination,
+    missingField,
+    setMissingField,
+    canSwap,
     departureDate,
     setDepartureDate,
     returnDate,
@@ -277,6 +311,9 @@ export function FlightSearchBar(props: FlightSearchBarProps) {
     setOrigin,
     destination,
     setDestination,
+    missingField,
+    setMissingField,
+    canSwap,
     departureDate,
     setDepartureDate,
     returnDate,
@@ -347,14 +384,14 @@ export function FlightSearchBar(props: FlightSearchBarProps) {
               <UsersIcon className="w-3.5 h-3.5 opacity-70 flex-shrink-0" />
             )}
             <span className="sm:hidden font-semibold truncate max-w-[105px]">
-              {formatTravelerSummary({ adults, children: childrenCount, infants }, true)} · {COMPACT_CABIN_LABELS[cabinClass]}
+              {formatTravelerSummary({ adults, children: childrenCount, infants }, true)} · {cabinClass ? COMPACT_CABIN_LABELS[cabinClass] : "All cabins"}
             </span>
             <span className="hidden sm:inline whitespace-nowrap">
               {formatTravelerSummary({ adults, children: childrenCount, infants })}
             </span>
             <span className="hidden sm:inline opacity-35">/</span>
             <span className="hidden sm:inline font-semibold truncate">
-              {CABIN_LABELS[cabinClass]}
+              {cabinClass ? CABIN_LABELS[cabinClass] : "All cabins"}
             </span>
             <m.div
               animate={{ rotate: activePopover === "travelers" ? 180 : 0 }}
@@ -392,20 +429,36 @@ export function FlightSearchBar(props: FlightSearchBarProps) {
       >
         <HubBay
           label="From"
+          dropdownTitle="Departure Airport"
           airport={originAirport}
+          placeholderTitle="Origin"
+          placeholderSubtitle="Select departure airport"
+          hasError={missingField === "origin"}
           isOpen={activePopover === "origin"}
           filteredAirports={filteredAirports}
           previewAirport={getPreviewAirport(origin)}
           airportQuery={airportQuery}
           onOpen={() => openHubPopover("origin", origin)}
+          onClose={() => setActivePopover(null)}
           onQueryChange={setAirportQuery}
           onHoverAirport={setHoveredIata}
           onSelectAirport={(iata) => {
+            if (!iata) {
+              setActivePopover(null);
+              return;
+            }
+            const nextDest = iata === destination ? origin : destination;
             if (iata === destination) setDestination(origin);
             setOrigin(iata);
-            setActivePopover(null);
+            setMissingField(null);
+            if (!nextDest) {
+              openHubPopover("destination", "", true);
+            } else {
+              setActivePopover(null);
+            }
           }}
           onSwap={handleSwap}
+          canSwap={canSwap}
           swapRotation={swapRotation}
           containerClassName="relative w-full py-2.5 md:py-2 md:col-span-3 md:pr-6 md:border-r border-[var(--rule)]"
         />
@@ -417,9 +470,15 @@ export function FlightSearchBar(props: FlightSearchBarProps) {
           <button
             type="button"
             onClick={handleSwap}
+            disabled={!canSwap}
             title="Swap departure and destination"
             aria-label="Swap departure and arrival hubs"
-            className="relative z-10 w-9 h-9 rounded-full border border-[var(--rule)] bg-white hover:border-[var(--ink)] hover:bg-[var(--panel-gray)] text-[var(--ink)] flex items-center justify-center transition-colors active:scale-90 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
+            className={cn(
+              "relative z-10 w-9 h-9 rounded-full border border-[var(--rule)] bg-white text-[var(--ink)] flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2",
+              canSwap
+                ? "hover:border-[var(--ink)] hover:bg-[var(--panel-gray)] active:scale-90 cursor-pointer"
+                : "opacity-40 cursor-not-allowed"
+            )}
           >
             <m.div
               animate={{ rotate: swapRotation }}
@@ -432,18 +491,33 @@ export function FlightSearchBar(props: FlightSearchBarProps) {
 
         <HubBay
           label="To"
+          dropdownTitle="Destination Airport"
           airport={destAirport}
+          placeholderTitle="Where to?"
+          placeholderSubtitle="Choose arrival airport"
+          hasError={missingField === "destination"}
           isOpen={activePopover === "destination"}
           filteredAirports={filteredAirports}
           previewAirport={getPreviewAirport(destination)}
           airportQuery={airportQuery}
           onOpen={() => openHubPopover("destination", destination)}
+          onClose={() => setActivePopover(null)}
           onQueryChange={setAirportQuery}
           onHoverAirport={setHoveredIata}
           onSelectAirport={(iata) => {
+            if (!iata) {
+              setActivePopover(null);
+              return;
+            }
+            const nextOrigin = iata === origin ? destination : origin;
             if (iata === origin) setOrigin(destination);
             setDestination(iata);
-            setActivePopover(null);
+            setMissingField(null);
+            if (!nextOrigin) {
+              openHubPopover("origin", "", true);
+            } else {
+              setActivePopover(null);
+            }
           }}
           containerClassName="relative w-full py-2.5 md:py-2 border-b md:border-b-0 md:border-r border-[var(--rule)] md:col-span-3 md:pl-6 md:pr-4"
         />

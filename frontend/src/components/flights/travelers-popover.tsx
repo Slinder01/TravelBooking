@@ -26,17 +26,18 @@ export interface TravelersPopoverProps {
   adults: number;
   childrenCount: number;
   infants: number;
-  cabinClass: CabinClass;
+  cabinClass?: CabinClass;
   travelersPlacement: "top" | "bottom";
   align?: "left" | "right";
   showCabinSelection?: boolean;
   maxSeatedSeats?: number;
   onCountsChange: (next: { adults: number; childrenCount: number; infants: number }) => void;
-  onCabinSelect: (tier: CabinClass) => void;
+  onCabinSelect?: (tier: CabinClass | undefined) => void;
   onClose: () => void;
 }
 
-const CABIN_TIERS: { tier: CabinClass; label: string; desc: string }[] = [
+const CABIN_TIERS: { tier: CabinClass | undefined; label: string; desc: string }[] = [
+  { tier: undefined, label: "All cabins", desc: "Compare every available class" },
   { tier: "ECONOMY", label: "Economy", desc: "Standard seating" },
   { tier: "PREMIUM_ECONOMY", label: "Premium Economy", desc: "Extra legroom & perks" },
   { tier: "BUSINESS", label: "Business Class", desc: "Lie-flat beds & lounge" },
@@ -276,11 +277,12 @@ export function TravelersPopover({
                 const isSelected = cabinClass === tier;
                 return (
                   <button
-                    key={tier}
+                    key={tier ?? "ALL"}
                     type="button"
-                    onClick={() => onCabinSelect(tier)}
+                    onClick={() => onCabinSelect?.(tier)}
                     className={cn(
                       "p-3 border text-left transition-all cursor-pointer flex flex-col justify-between min-h-[76px]",
+                      tier === undefined && "col-span-2 min-h-[60px]",
                       isSelected
                         ? "bg-[var(--ink)] text-white border-[var(--ink)] rounded-none rounded-br-[14px]"
                         : "bg-white hover:bg-[var(--panel-gray)]/60 border-[var(--rule)] text-[var(--ink)] rounded-none"
@@ -318,7 +320,7 @@ export function TravelersPopover({
           {showCabinSelection && (
             <>
               <span className="opacity-40">·</span>
-              <span>{CABIN_LABELS[cabinClass]}</span>
+              <span>{cabinClass ? CABIN_LABELS[cabinClass] : "All cabins"}</span>
             </>
           )}
         </button>
@@ -361,9 +363,9 @@ export function TravelersPopover({
                   const isSelected = cabinClass === tier;
                   return (
                     <button
-                      key={tier}
+                      key={tier ?? "ALL"}
                       type="button"
-                      onClick={() => onCabinSelect(tier)}
+                      onClick={() => onCabinSelect?.(tier)}
                       className={cn(
                         "w-full flex items-center justify-between px-3 py-2 text-left transition-all cursor-pointer",
                         isSelected

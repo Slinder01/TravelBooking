@@ -26,17 +26,23 @@ export function useFlightHoldFlow(
 
   const handleHoldSeats = async (flight: Flight, cabin: CabinClass) => {
     if (flight._id.startsWith("fallback-")) {
-      toast.info("Live booking requires connection to the reservation service");
+      toast.info("Live booking requires connection to the reservation service", {
+        id: "flight-hold-status",
+      });
       return;
     }
     if (hasReturnLeg && effectiveLeg === "outbound") {
       setSelectedOutbound({ flight, cabin });
       setActiveLeg("return");
-      toast.success(`Outbound ${flight.flightNumber} selected. Choose your return flight.`);
+      toast.success(`Outbound ${flight.flightNumber} selected. Choose your return flight.`, {
+        id: "flight-hold-status",
+      });
       return;
     }
     if (hasReturnLeg && effectiveLeg === "return" && !selectedOutbound) {
-      toast.info("Select your outbound flight first");
+      toast.info("Select your outbound flight first", {
+        id: "flight-hold-status",
+      });
       setActiveLeg("outbound");
       return;
     }
@@ -59,7 +65,9 @@ export function useFlightHoldFlow(
       });
 
       setActiveHold(createHoldSessionFromRecord(booking, outbound, outboundCabin, passengers, retFlight, retCabin));
-      toast.success("Seats reserved for 10 minutes");
+      toast.success("Seats reserved for 10 minutes", {
+        id: "flight-hold-status",
+      });
     } catch (err) {
       handleHoldError(err, router, window.location.pathname + window.location.search);
     } finally {
@@ -72,7 +80,6 @@ export function useFlightHoldFlow(
 
 export function useFlightSearchFilterState(currentPoolFlights: Flight[], cabinClassParam?: CabinClass) {
   const [filters, setFilters] = useState<FilterState>({
-    directOnly: false,
     selectedAirlines: [],
     selectedCabins: cabinClassParam ? [cabinClassParam] : [],
     minPrice: null,
@@ -106,7 +113,6 @@ export function useFlightSearchFilterState(currentPoolFlights: Flight[], cabinCl
 
   const handleResetFilters = () =>
     setFilters({
-      directOnly: false,
       selectedAirlines: [],
       selectedCabins: [],
       minPrice: null,
@@ -115,7 +121,6 @@ export function useFlightSearchFilterState(currentPoolFlights: Flight[], cabinCl
     });
 
   const activeFilterCount =
-    (filters.directOnly ? 1 : 0) +
     filters.selectedAirlines.length +
     filters.selectedCabins.length +
     (effectiveMinPrice > priceBounds.min ? 1 : 0) +

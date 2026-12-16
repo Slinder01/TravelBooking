@@ -2,7 +2,9 @@
 
 import { ViewTransition } from "react";
 import Link from "next/link";
-import { AirplaneIcon, ArrowUpRightIcon } from "@/components/ui/icons";
+import { m } from "motion/react";
+import { AirplaneIcon, RestartIcon } from "@/components/ui/icons";
+import { KINETIC_TAP_SPRING, KineticTakeoffArrow } from "@/components/ui/micro-interactions";
 import { AirlineLogo } from "@/components/airlines/airline-logo";
 import { calculateGroupFare, formatTravelerSummary } from "@/lib/flight-search-persistence";
 import type { FlightTemperatureDelta } from "@/lib/route-weather";
@@ -271,20 +273,24 @@ export function FlightCardFooter({
             href={`/flights/${flight._id}?${detailQuery}`}
             prefetch={true}
             transitionTypes={["nav-forward"]}
-            className="h-11 sm:h-12 px-4 sm:px-5 rounded-full border border-[var(--rule)] bg-white text-[var(--ink)] text-xs sm:text-[14px] font-bold hover:border-[var(--ink)] transition-colors inline-flex items-center gap-1.5"
+            className="group h-11 sm:h-12 px-4 sm:px-5 rounded-full border border-[var(--rule)] bg-white text-[var(--ink)] text-xs sm:text-[14px] font-bold [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--ink)] active:scale-[0.95] transition-[transform,border-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] inline-flex items-center gap-1.5"
           >
             <span>View details</span>
-            <ArrowUpRightIcon className="w-3.5 h-3.5" />
+            <KineticTakeoffArrow className="w-3.5 h-3.5" />
           </Link>
 
-          <button
+          <m.button
             type="button"
             disabled={isHolding}
             onClick={() => onSelectHold?.(flight, selectedCabin)}
-            className="h-11 sm:h-12 px-5 sm:px-6 rounded-full bg-[var(--ink)] text-white text-xs sm:text-[15px] font-bold hover:bg-[#303131] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-wait"
+            whileTap={{ scale: 0.94 }}
+            transition={KINETIC_TAP_SPRING}
+            className="group h-11 sm:h-12 px-5 sm:px-6 rounded-full bg-[var(--ink)] text-white text-xs sm:text-[15px] font-bold [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[#303131] transition-colors cursor-pointer select-none disabled:opacity-50 disabled:cursor-wait inline-flex items-center gap-2"
           >
-            {isHolding ? "Reserving..." : holdButtonLabel || "Hold Seats"}
-          </button>
+            {isHolding && <RestartIcon className="w-4 h-4 animate-spin" />}
+            <span>{isHolding ? "Reserving..." : holdButtonLabel || "Hold Seats"}</span>
+            {!isHolding && <KineticTakeoffArrow className="w-4 h-4 text-white" />}
+          </m.button>
         </div>
       </div>
     </div>

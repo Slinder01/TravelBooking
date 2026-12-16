@@ -61,13 +61,6 @@ export function FlightFilterSidebar({
 
   const activeChips: { key: string; label: string; chipClass?: string; onRemove: () => void }[] = [];
 
-  if (filters.directOnly) {
-    activeChips.push({
-      key: "direct",
-      label: "Direct only",
-      onRemove: () => onFilterChange({ ...filters, directOnly: false }),
-    });
-  }
   for (const airline of filters.selectedAirlines) {
     activeChips.push({
       key: `airline-${airline}`,

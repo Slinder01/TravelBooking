@@ -26,7 +26,9 @@ export function useFlightDetailHold(
 
   const handleHold = async () => {
     if (flight._id.startsWith("fallback-")) {
-      toast.info("Live booking requires connection to the reservation service");
+      toast.info("Live booking requires connection to the reservation service", {
+        id: "flight-hold-status",
+      });
       return;
     }
 
@@ -41,7 +43,9 @@ export function useFlightDetailHold(
         infants,
       });
 
-      toast.success("Seats reserved for 10 minutes");
+      toast.success("Seats reserved for 10 minutes", {
+        id: "flight-hold-status",
+      });
       router.push(`/flights/checkout/${booking._id}`, {
         transitionTypes: ["nav-forward"],
       });
@@ -171,7 +175,9 @@ export function FlightReserveBar({
               showCabinSelection={false}
               maxSeatedSeats={maxSeatLimit}
               onCountsChange={onChangeCounts}
-              onCabinSelect={onCabinSelect}
+              onCabinSelect={(tier) => {
+                if (tier) onCabinSelect(tier);
+              }}
               onClose={() => setIsPopoverOpen(false)}
             />
           )}

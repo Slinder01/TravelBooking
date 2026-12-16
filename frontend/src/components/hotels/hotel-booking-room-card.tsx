@@ -1,15 +1,23 @@
 "use client";
 
-import { m } from "motion/react";
+import { useState } from "react";
+import { AnimatePresence, m } from "motion/react";
 import {
+  BedIcon,
   CheckIcon,
   ChildPassengerIcon,
+  GalleryIcon,
+  MaximizeIcon,
   MinusIcon,
   PlusIcon,
   UserIcon,
   UsersIcon,
 } from "@/components/ui/icons";
-import { CollapsibleSection, TACTILE_BUTTON } from "@/components/ui/micro-interactions";
+import {
+  CollapsibleSection,
+  KINETIC_EASE,
+  KINETIC_TAP_SPRING,
+} from "@/components/ui/micro-interactions";
 import { HotelSelectDropdown, type VoyaSelectOption } from "@/components/hotels/hotel-search-popovers";
 import { useCurrency } from "@/components/providers/currency-provider";
 import { RoomGuestAssignment } from "@/types/bookings";
@@ -39,11 +47,13 @@ interface HotelBookingRoomCardProps {
   roomKey: string;
   roomTitle: string;
   roomThumb: string;
+  photoCount: number;
   nights: number;
   maxOccupancy: number;
   isSelected: boolean;
   assignment: RoomGuestAssignment;
   childAges: number[];
+  onPreviewPhoto: () => void;
   onToggle: () => void;
   onUpdateGuests: (field: "adults" | "children", nextValue: number) => void;
   onChangeChildAge: (childIndex: number, age: number) => void;
@@ -54,18 +64,28 @@ export function HotelBookingRoomCard({
   roomKey,
   roomTitle,
   roomThumb,
+  photoCount,
   nights,
   maxOccupancy,
   isSelected,
   assignment,
   childAges,
+  onPreviewPhoto,
   onToggle,
   onUpdateGuests,
   onChangeChildAge,
 }: HotelBookingRoomCardProps) {
   const { formatPrice } = useCurrency();
+  const [lockPulseId, setLockPulseId] = useState(0);
   const roomTotal = Number(room.pricePerNight || 0) * nights;
   const childSlots = buildChildSlots(roomKey, assignment.children);
+
+  function handleSelectClick() {
+    if (!isSelected) {
+      setLockPulseId((id) => id + 1);
+    }
+    onToggle();
+  }
 
   return (
     <article
@@ -78,24 +98,55 @@ export function HotelBookingRoomCard({
     >
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
         <div className="flex flex-col sm:flex-row sm:items-center gap-4 min-w-0">
-          <div className="relative w-full sm:w-44 h-40 sm:h-28 overflow-hidden rounded-none rounded-br-[18px] bg-[var(--panel-gray)] shrink-0">
+          <button
+            type="button"
+            onClick={onPreviewPhoto}
+            aria-label={`View ${roomTitle} photos`}
+            className="relative w-full sm:w-48 h-44 sm:h-32 overflow-hidden rounded-none rounded-br-[18px] bg-[var(--panel-gray)] shrink-0 cursor-pointer group text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
+          >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={roomThumb}
               alt={roomTitle}
               loading="lazy"
-              className="absolute inset-0 w-full h-full object-cover"
+              className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.06]"
             />
-          </div>
-          <div className="space-y-1.5 min-w-0">
-            <h3 className="text-xl font-bold text-[var(--ink)]">{roomTitle}</h3>
+            <span className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black/70 backdrop-blur-sm text-white text-[11px] font-semibold transition-colors group-hover:bg-[var(--ink)]">
+              {photoCount > 1 ? (
+                <>
+                  <GalleryIcon className="w-3 h-3" />
+                  <span className="tabular-nums">{photoCount}</span>
+                </>
+              ) : (
+                <>
+                  <MaximizeIcon className="w-3 h-3" />
+                  <span>View</span>
+                </>
+              )}
+            </span>
+          </button>
+          <div className="space-y-2 min-w-0">
+            <h3 className="text-xl font-bold tracking-[-0.015em] text-[var(--ink)]">
+              {roomTitle}
+            </h3>
             {room.description && (
-              <p className="text-sm text-[var(--muted)]">{room.description}</p>
+              <p className="text-sm leading-relaxed text-[var(--muted)]">{room.description}</p>
             )}
-            <p className="text-xs font-medium text-[var(--muted)] flex items-center gap-1.5 tabular-nums">
-              <UsersIcon className="w-3.5 h-3.5" />
-              <span>Up to {maxOccupancy} guests</span>
-            </p>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs font-medium text-[var(--muted)] tabular-nums">
+              <span className="inline-flex items-center gap-1.5 text-[var(--ink)]">
+                <UsersIcon className="w-3.5 h-3.5 text-[var(--muted)]" />
+                <span>Up to {maxOccupancy} guests</span>
+              </span>
+              {(room.roomType || room.type) &&
+                !roomTitle
+                  .toLowerCase()
+                  .includes((room.roomType || room.type || "").toLowerCase()) && (
+                  <span className="inline-flex items-center gap-1.5">
+                    <BedIcon className="w-3.5 h-3.5 text-[var(--muted)]" />
+                    <span>{room.roomType || room.type}</span>
+                  </span>
+                )}
+            </div>
           </div>
         </div>
 
@@ -110,30 +161,73 @@ export function HotelBookingRoomCard({
             </p>
           </div>
 
-          <button
+          <m.button
             type="button"
-            onClick={onToggle}
+            onClick={handleSelectClick}
             aria-pressed={isSelected}
+            whileTap={{ scale: 0.95 }}
+            transition={KINETIC_TAP_SPRING}
             className={cn(
-              "inline-flex items-center gap-2 h-10 px-5 text-sm font-bold rounded-full cursor-pointer",
-              TACTILE_BUTTON,
+              "relative overflow-visible inline-flex items-center justify-center gap-2 h-10 min-w-[146px] px-5 text-sm font-bold rounded-full cursor-pointer select-none transition-[color,background-color,border-color] duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2",
               isSelected
-                ? "bg-[var(--ink)] text-white"
-                : "border border-[var(--ink)] text-[var(--ink)] hover:bg-[var(--ink)] hover:text-white"
+                ? "bg-[var(--ink)] text-white border border-[var(--ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--midnight)]"
+                : "border border-[var(--ink)] bg-white text-[var(--ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--panel-gray)]"
             )}
           >
-            {isSelected && (
-              <m.span
-                initial={{ scale: 0.65, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                transition={{ type: "spring", stiffness: 520, damping: 20 }}
-                className="inline-flex"
-              >
-                <CheckIcon className="w-4 h-4" />
-              </m.span>
-            )}
-            <span>{isSelected ? "Selected" : "Select Room"}</span>
-          </button>
+            <span className="relative inline-flex items-center justify-center w-4 h-4 overflow-visible shrink-0">
+              <AnimatePresence>
+                {lockPulseId > 0 && isSelected && (
+                  <m.span
+                    key={lockPulseId}
+                    aria-hidden="true"
+                    initial={{ scale: 0.55, opacity: 0.75 }}
+                    animate={{ scale: 1.9, opacity: 0 }}
+                    transition={{ duration: 0.28, ease: KINETIC_EASE }}
+                    className="pointer-events-none absolute w-4 h-4 rounded-full border-[1.5px] border-white/80"
+                  />
+                )}
+              </AnimatePresence>
+              <AnimatePresence mode="popLayout" initial={false}>
+                <m.span
+                  key={isSelected ? "selected-icon" : "idle-icon"}
+                  initial={
+                    isSelected
+                      ? { scale: 0.6, rotate: -40, opacity: 0 }
+                      : { scale: 0.7, rotate: 45, opacity: 0 }
+                  }
+                  animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                  exit={
+                    isSelected
+                      ? { scale: 0.6, rotate: -30, opacity: 0 }
+                      : { scale: 0.6, rotate: 90, opacity: 0 }
+                  }
+                  transition={{ duration: 0.2, ease: KINETIC_EASE }}
+                  className="inline-flex items-center justify-center"
+                >
+                  {isSelected ? (
+                    <CheckIcon className="w-4 h-4" />
+                  ) : (
+                    <PlusIcon className="w-3.5 h-3.5" />
+                  )}
+                </m.span>
+              </AnimatePresence>
+            </span>
+
+            <span className="relative inline-flex overflow-hidden h-[1.25em] leading-[1.25]">
+              <AnimatePresence mode="popLayout" initial={false}>
+                <m.span
+                  key={isSelected ? "selected-label" : "idle-label"}
+                  initial={{ y: isSelected ? 8 : -8, opacity: 0 }}
+                  animate={{ y: 0, opacity: 1 }}
+                  exit={{ y: isSelected ? -8 : 8, opacity: 0 }}
+                  transition={{ duration: 0.16, ease: KINETIC_EASE }}
+                  className="inline-block whitespace-nowrap"
+                >
+                  {isSelected ? "Selected" : "Select Room"}
+                </m.span>
+              </AnimatePresence>
+            </span>
+          </m.button>
         </div>
       </div>
 

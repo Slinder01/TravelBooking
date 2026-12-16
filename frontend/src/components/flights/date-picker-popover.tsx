@@ -131,7 +131,11 @@ export function DatePickerPopover({
       <div
         ref={desktopPopoverRef}
         style={shiftX !== 0 ? { transform: `translateX(${shiftX}px)` } : undefined}
-        className="hidden sm:block absolute left-0 top-full mt-2.5 z-50 w-[min(420px,calc(100vw-2rem))]"
+        className={`hidden sm:block absolute left-0 top-full mt-2.5 z-50 ${
+          tripType === "round-trip"
+            ? "w-[min(660px,calc(100vw-2rem))]"
+            : "w-[min(380px,calc(100vw-2rem))]"
+        }`}
       >
         <m.div
           role="dialog"

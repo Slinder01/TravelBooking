@@ -9,11 +9,10 @@ import { useViewportPopoverShift } from "@/lib/use-viewport-popover";
 import { Airport } from "@/types/flights";
 import { cn } from "@/lib/utils";
 
-const TOP_HUBS = ["CAI", "DXB", "LXR", "LHR", "JFK", "CDG", "HND"];
-
 interface AirportSearchInputProps {
   query: string;
   onQueryChange: (val: string) => void;
+  onSubmitFirst?: () => void;
   containerClassName: string;
   clearButtonClassName: string;
   autoFocus?: boolean;
@@ -22,6 +21,7 @@ interface AirportSearchInputProps {
 function AirportSearchInput({
   query,
   onQueryChange,
+  onSubmitFirst,
   containerClassName,
   clearButtonClassName,
   autoFocus = false,
@@ -36,6 +36,12 @@ function AirportSearchInput({
         placeholder="Search by city, airport, or code..."
         value={query}
         onChange={(e) => onQueryChange(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && onSubmitFirst) {
+            e.preventDefault();
+            onSubmitFirst();
+          }
+        }}
         className="w-full bg-transparent text-xs font-medium outline-none text-[var(--ink)] placeholder:text-[var(--muted)]"
       />
       {query.length > 0 && (
@@ -135,17 +141,21 @@ export interface AirportDropdownViewProps {
   selectedIata: string;
   previewAirport: Airport | undefined;
   query: string;
+  title?: string;
   onQueryChange: (val: string) => void;
   onHoverAirport: (iata: string) => void;
   onSelectAirport: (iata: string) => void;
+  onClose: () => void;
 }
 
 export function AirportMobileSheet({
   airports,
   selectedIata,
   query,
+  title,
   onQueryChange,
   onSelectAirport,
+  onClose,
 }: Omit<AirportDropdownViewProps, "previewAirport" | "onHoverAirport">) {
   return (
     <div data-search-portal="true" className="sm:hidden">
@@ -157,14 +167,15 @@ export function AirportMobileSheet({
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
         transition={{ duration: 0.2 }}
-        onClick={() => onSelectAirport(selectedIata)}
+        onClick={onClose}
         className="fixed inset-0 bg-[var(--ink)]/50 backdrop-blur-sm z-[100] border-0 p-0 cursor-pointer w-full h-full"
       />
 
       <m.div
         role="dialog"
         aria-modal="true"
-        aria-label="Select airport hub"
+        aria-label={title || "Select airport hub"}
+        data-lenis-prevent
         initial={{ y: "100%" }}
         animate={{ y: 0 }}
         exit={{ y: "100%" }}
@@ -176,16 +187,16 @@ export function AirportMobileSheet({
         <div className="flex items-center justify-between pb-3.5 mb-3 border-b border-[var(--rule)] flex-shrink-0">
           <div>
             <span className="text-base font-bold text-[var(--ink)] tracking-tight">
-              Select Hub
+              {title || "Select Airport"}
             </span>
             <p className="text-[11px] text-[var(--muted)] mt-0.5">
-              Choose departure or destination airport
+              Search by city, airport name, or IATA code
             </p>
           </div>
           <button
             type="button"
             aria-label="Close airport selector"
-            onClick={() => onSelectAirport(selectedIata)}
+            onClick={onClose}
             className="w-8 h-8 rounded-full border border-[var(--rule)] hover:border-[var(--ink)] flex items-center justify-center text-[var(--ink)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
           >
             <CloseIcon className="w-3.5 h-3.5" />
@@ -195,33 +206,37 @@ export function AirportMobileSheet({
         <AirportSearchInput
           query={query}
           onQueryChange={onQueryChange}
+          onSubmitFirst={airports[0] ? () => onSelectAirport(airports[0].iataCode) : undefined}
           containerClassName="p-2.5 bg-[var(--panel-gray)] border border-[var(--rule)] rounded-none flex items-center gap-2 mb-2 flex-shrink-0 transition-colors focus-within:border-[var(--ink)]"
           clearButtonClassName="w-5 h-5 rounded-full bg-[var(--rule)] flex items-center justify-center text-[var(--ink)] flex-shrink-0 cursor-pointer"
         />
 
-        <div className="flex items-center gap-1.5 py-1.5 overflow-x-auto no-scrollbar flex-shrink-0 border-b border-[var(--rule)] mb-1">
-          <span className="text-[11px] font-bold text-[var(--muted)] flex-shrink-0 mr-0.5">
-            Top hubs:
-          </span>
-          {TOP_HUBS.map((code) => {
-            const isSelected = code === selectedIata;
-            return (
-              <button
-                key={code}
-                type="button"
-                onClick={() => onSelectAirport(code)}
-                className={cn(
-                  "px-2.5 py-1 text-xs font-bold rounded-full border transition-colors cursor-pointer flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2",
-                  isSelected
-                    ? "bg-[var(--ink)] text-white border-[var(--ink)]"
-                    : "bg-[var(--panel-gray)]/60 text-[var(--ink)] border-[var(--rule)] hover:border-[var(--ink)]"
-                )}
-              >
-                {code}
-              </button>
-            );
-          })}
-        </div>
+        {!query.trim() && airports.length > 0 && (
+          <div className="flex items-center gap-1.5 py-1.5 overflow-x-auto no-scrollbar flex-shrink-0 border-b border-[var(--rule)] mb-1">
+            <span className="text-[11px] font-bold text-[var(--muted)] flex-shrink-0 mr-0.5">
+              Top hubs:
+            </span>
+            {airports.slice(0, 9).map((hub) => {
+              const code = hub.iataCode;
+              const isSelected = code === selectedIata;
+              return (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => onSelectAirport(code)}
+                  className={cn(
+                    "px-2.5 py-1 text-xs font-bold rounded-full border transition-colors cursor-pointer flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2",
+                    isSelected
+                      ? "bg-[var(--ink)] text-white border-[var(--ink)]"
+                      : "bg-[var(--panel-gray)]/60 text-[var(--ink)] border-[var(--rule)] hover:border-[var(--ink)]"
+                  )}
+                >
+                  {code}
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         <div
           data-lenis-prevent
@@ -252,6 +267,7 @@ export function AirportDesktopPopover({
   selectedIata,
   previewAirport,
   query,
+  title,
   onQueryChange,
   onHoverAirport,
   onSelectAirport,
@@ -296,7 +312,8 @@ export function AirportDesktopPopover({
     >
       <m.div
         role="dialog"
-        aria-label="Select airport hub"
+        aria-label={title || "Select airport hub"}
+        data-lenis-prevent
         initial={{ opacity: 0, y: placement.openUpward ? 6 : -6, scale: 0.97 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: placement.openUpward ? 4 : -4, scale: 0.98 }}
@@ -312,6 +329,7 @@ export function AirportDesktopPopover({
             <AirportSearchInput
               query={query}
               onQueryChange={onQueryChange}
+              onSubmitFirst={airports[0] ? () => onSelectAirport(airports[0].iataCode) : undefined}
               autoFocus
               containerClassName="p-3 bg-[var(--panel-gray)] border-b border-[var(--rule)] flex items-center gap-2 flex-shrink-0 transition-colors focus-within:border-[var(--ink)]"
               clearButtonClassName="w-4 h-4 rounded-full bg-[var(--rule)] flex items-center justify-center text-[var(--ink)] flex-shrink-0 cursor-pointer"

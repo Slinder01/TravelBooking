@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { FlightsSearchClient } from "@/components/flights/flights-search-client";
 import { fetchAirportsServer } from "@/lib/airports-server";
-import { fetchFlightsForSearch } from "@/lib/flights-server";
+import { fetchFlightsForSearch, fetchUpcomingFlightsServer } from "@/lib/flights-server";
 import {
   addIsoDays,
   getDefaultFlightDates,
@@ -12,6 +12,7 @@ import {
 } from "@/lib/flight-search-persistence";
 import { parseCabinClassParam } from "@/lib/flights";
 import { fetchRouteWeatherServer } from "@/lib/route-weather";
+import { Flight } from "@/types/flights";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
 
@@ -19,6 +20,8 @@ function readParam(params: RawSearchParams, key: string): string | undefined {
   const val = params[key];
   return Array.isArray(val) ? val[0] : val;
 }
+
+const IATA_RE = /^[A-Z]{3}$/;
 
 const EXPLICIT_KEYS = [
   "origin",
@@ -31,6 +34,7 @@ const EXPLICIT_KEYS = [
   "children",
   "infants",
   "cabinClass",
+  "browse",
 ] as const;
 
 function clampInt(raw: string | number | undefined, min: number, max: number, fallback: number): number {
@@ -38,9 +42,16 @@ function clampInt(raw: string | number | undefined, min: number, max: number, fa
   return Math.min(max, Math.max(min, parsed));
 }
 
+function parseIata(raw?: string): string {
+  const normalized = raw?.trim().toUpperCase() || "";
+  return IATA_RE.test(normalized) ? normalized : "";
+}
+
 function parseFlightSearchRequest(resolved: RawSearchParams, cookieValue?: string) {
+  const browseAll = readParam(resolved, "browse") === "all";
   const hasExplicit = EXPLICIT_KEYS.some((key) => Boolean(readParam(resolved, key)));
-  const savedSearch = hasExplicit ? {} : parseFlightSearchQueryString(cookieValue);
+  const savedSearch =
+    hasExplicit || browseAll ? {} : parseFlightSearchQueryString(cookieValue);
   const defaults = getDefaultFlightDates(1, 7);
 
   const safeSavedDeparture =
@@ -53,17 +64,30 @@ function parseFlightSearchRequest(resolved: RawSearchParams, cookieValue?: strin
       ? savedSearch.returnDate
       : undefined;
 
-  const explicitOrigin = readParam(resolved, "origin")?.trim().toUpperCase();
-  const explicitDestination = readParam(resolved, "destination")?.trim().toUpperCase();
-  let origin = explicitOrigin || savedSearch.origin || "CAI";
-  let destination = explicitDestination || savedSearch.destination || "DXB";
-  if (origin === destination) {
-    if (!explicitOrigin) {
-      origin = destination === "CAI" ? "DXB" : "CAI";
-    } else if (!explicitDestination) {
-      destination = origin === "DXB" ? "CAI" : "DXB";
-    }
+  const explicitOrigin = parseIata(readParam(resolved, "origin"));
+  const explicitDestination = parseIata(readParam(resolved, "destination"));
+
+  let origin = "";
+  let destination = "";
+  if (browseAll) {
+    origin = "";
+    destination = "";
+  } else if (hasExplicit) {
+    origin = explicitOrigin;
+    destination = explicitDestination;
+  } else if (
+    savedSearch.origin &&
+    savedSearch.destination &&
+    savedSearch.origin !== savedSearch.destination
+  ) {
+    origin = savedSearch.origin;
+    destination = savedSearch.destination;
   }
+
+  const hasActiveRouteSearch = Boolean(
+    origin && destination && origin !== destination
+  );
+
   const departureDate =
     readParam(resolved, "departureDate") || safeSavedDeparture || defaults.departureDate;
   const tripTypeParam =
@@ -112,6 +136,7 @@ function parseFlightSearchRequest(resolved: RawSearchParams, cookieValue?: strin
   return {
     origin,
     destination,
+    hasActiveRouteSearch,
     departureDate,
     returnDate,
     tripType,
@@ -158,6 +183,46 @@ async function FlightsSearchLoader({
     cookieStore.get(LAST_FLIGHT_SEARCH_COOKIE)?.value
   );
 
+  const searchKey = JSON.stringify(parsed);
+
+  if (!parsed.hasActiveRouteSearch) {
+    const [{ flights: upcomingFlights, unavailable }, airports] = await Promise.all([
+      fetchUpcomingFlightsServer({
+        origin: parsed.origin || undefined,
+        destination: parsed.destination || undefined,
+        limit: 12,
+        passengers: parsed.passengers,
+      }),
+      fetchAirportsServer(),
+    ]);
+
+    if (unavailable) {
+      return <UnavailableSearchState resolved={resolved} />;
+    }
+
+    return (
+      <FlightsSearchClient
+        key={searchKey}
+        mode="explore"
+        origin={parsed.origin}
+        destination={parsed.destination}
+        departureDate={parsed.departureDate}
+        returnDate={parsed.returnDate}
+        tripType={parsed.tripType}
+        passengers={parsed.passengers}
+        adults={parsed.adults}
+        childrenCount={parsed.childrenCount}
+        infants={parsed.infants}
+        cabinClassParam={parsed.cabinClassParam}
+        searchKey={searchKey}
+        outboundFlights={[]}
+        returnFlights={[]}
+        upcomingFlights={upcomingFlights}
+        airports={airports}
+      />
+    );
+  }
+
   const [{ outboundFlights, returnFlights, unavailable }, airports, outboundWeather, returnWeather] =
     await Promise.all([
       fetchFlightsForSearch({
@@ -182,11 +247,39 @@ async function FlightsSearchLoader({
     return <UnavailableSearchState resolved={resolved} />;
   }
 
-  const searchKey = JSON.stringify(parsed);
+  let alternateOutboundFlights: Flight[] = [];
+  let alternateReturnFlights: Flight[] = [];
+
+  if (
+    outboundFlights.length === 0 ||
+    (parsed.tripType === "round-trip" && returnFlights.length === 0)
+  ) {
+    const [altOut, altRet] = await Promise.all([
+      outboundFlights.length === 0
+        ? fetchUpcomingFlightsServer({
+            origin: parsed.origin,
+            destination: parsed.destination,
+            limit: 8,
+            passengers: parsed.passengers,
+          })
+        : Promise.resolve({ flights: [] as Flight[] }),
+      parsed.tripType === "round-trip" && returnFlights.length === 0
+        ? fetchUpcomingFlightsServer({
+            origin: parsed.destination,
+            destination: parsed.origin,
+            limit: 8,
+            passengers: parsed.passengers,
+          })
+        : Promise.resolve({ flights: [] as Flight[] }),
+    ]);
+    alternateOutboundFlights = altOut.flights;
+    alternateReturnFlights = altRet.flights;
+  }
 
   return (
     <FlightsSearchClient
       key={searchKey}
+      mode="search"
       origin={parsed.origin}
       destination={parsed.destination}
       departureDate={parsed.departureDate}
@@ -200,6 +293,8 @@ async function FlightsSearchLoader({
       searchKey={searchKey}
       outboundFlights={outboundFlights}
       returnFlights={returnFlights}
+      alternateOutboundFlights={alternateOutboundFlights}
+      alternateReturnFlights={alternateReturnFlights}
       outboundWeather={outboundWeather}
       returnWeather={returnWeather}
       airports={airports}

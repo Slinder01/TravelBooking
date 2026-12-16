@@ -4,7 +4,15 @@ import { HotelBookingPanel } from "@/components/hotels/hotel-booking-panel";
 import { HotelDateRangeBar } from "@/components/hotels/hotel-date-range-bar";
 import { HotelPhotoGallery } from "@/components/hotels/hotel-photo-gallery";
 import { HotelReviewsSection } from "@/components/hotels/hotel-reviews-section";
-import { ArrowLeftIcon, ClockIcon, MapPinIcon, StarIcon } from "@/components/ui/icons";
+import {
+  ArrowLeftIcon,
+  BedIcon,
+  ClockIcon,
+  HotelAmenityIcon,
+  MapPinIcon,
+  ShieldCheckIcon,
+  StarIcon,
+} from "@/components/ui/icons";
 import { FavouriteButton } from "@/components/ui/favourite-button";
 import { PageTransition, SuspenseReveal } from "@/components/ui/page-transition";
 import { resolveHotelImages } from "@/lib/hotel-media";
@@ -91,46 +99,96 @@ function HotelHeader({
   );
 }
 
+function formatCancellationSummary(hotel: HotelItem): string | null {
+  const tiers = hotel.policies?.cancellationTiers;
+  if (tiers && tiers.length > 0) {
+    const fullRefundTier = [...tiers]
+      .filter((t) => t.refundPercentage === 100)
+      .sort((a, b) => (a.hoursBefore ?? (a.daysBefore ?? 0) * 24) - (b.hoursBefore ?? (b.daysBefore ?? 0) * 24))[0];
+    if (fullRefundTier) {
+      const days =
+        fullRefundTier.daysBefore ??
+        fullRefundTier.daysBeforeCheckIn ??
+        (fullRefundTier.hoursBefore ? Math.round(fullRefundTier.hoursBefore / 24) : undefined);
+      if (days && days > 0) {
+        return `Free cancellation up to ${days} ${days === 1 ? "day" : "days"} before check-in`;
+      }
+    }
+  }
+  const freeHours = hotel.policies?.freeCancellationHours;
+  if (typeof freeHours === "number" && freeHours > 0) {
+    if (freeHours >= 24 && freeHours % 24 === 0) {
+      const days = freeHours / 24;
+      return `Free cancellation up to ${days} ${days === 1 ? "day" : "days"} before check-in`;
+    }
+    return `Free cancellation up to ${freeHours}h before check-in`;
+  }
+  return null;
+}
+
 function HotelOverviewCard({ hotel }: { hotel: HotelItem }) {
   const checkInTime =
     hotel.policies?.checkInTime ?? hotel.checkInTime;
   const checkOutTime =
     hotel.policies?.checkOutTime ?? hotel.checkOutTime;
+  const cancellationSummary = formatCancellationSummary(hotel);
   const hasAmenities = Boolean(hotel.amenities && hotel.amenities.length > 0);
-  if (!hotel.description && !hasAmenities && !checkInTime && !checkOutTime) return null;
+  if (!hotel.description && !hasAmenities && !checkInTime && !checkOutTime && !cancellationSummary) {
+    return null;
+  }
 
   return (
-    <div className="border border-[var(--rule)] bg-white p-6 rounded-none rounded-br-[25px] space-y-5">
+    <div className="border border-[var(--rule)] bg-white p-6 sm:p-7 rounded-none rounded-br-[25px] space-y-6">
       {hotel.description && (
-        <p className="text-base leading-relaxed text-[var(--ink)]/90">{hotel.description}</p>
+        <p className="text-[15px] sm:text-base leading-relaxed text-[var(--ink)]/90 max-w-4xl">
+          {hotel.description}
+        </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-[var(--rule)]">
-        {hasAmenities && (
-          <div className="flex flex-wrap items-center gap-2">
-            {hotel.amenities!.map((amenity) => (
-              <span
-                key={amenity}
-                className="px-3 py-1 border border-[var(--rule)] bg-[var(--panel-gray)]/50 text-xs font-medium text-[var(--ink)]"
-              >
-                {amenity}
-              </span>
-            ))}
-          </div>
-        )}
-        {(checkInTime || checkOutTime) && (
-          <div className="inline-flex items-center gap-2 text-xs font-medium text-[var(--muted)] tabular-nums">
-            <ClockIcon className="w-4 h-4 text-[var(--ink)]" />
-            <span>
-              {[
-                checkInTime ? `Check-in ${checkInTime}` : "",
-                checkOutTime ? `Check-out ${checkOutTime}` : "",
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-            </span>
-          </div>
-        )}
-      </div>
+
+      {(hasAmenities || checkInTime || checkOutTime || cancellationSummary) && (
+        <div className="pt-5 border-t border-[var(--rule)] flex flex-col lg:flex-row lg:items-start lg:justify-between gap-5">
+          {hasAmenities && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              {hotel.amenities!.map((amenity) => (
+                <span
+                  key={amenity}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 border border-[var(--rule)] bg-[var(--panel-gray)]/45 text-xs font-semibold text-[var(--ink)]"
+                >
+                  <HotelAmenityIcon
+                    amenity={amenity}
+                    className="w-4 h-4 text-[var(--ink)]/80 shrink-0"
+                  />
+                  <span>{amenity}</span>
+                </span>
+              ))}
+            </div>
+          )}
+
+          {(checkInTime || checkOutTime || cancellationSummary) && (
+            <div className="flex flex-col sm:flex-row lg:flex-col sm:items-center lg:items-end gap-2.5 text-xs font-medium text-[var(--muted)] tabular-nums shrink-0">
+              {(checkInTime || checkOutTime) && (
+                <div className="inline-flex items-center gap-2 text-[var(--ink)]">
+                  <ClockIcon className="w-4 h-4 text-[var(--ink)] shrink-0" />
+                  <span>
+                    {[
+                      checkInTime ? `Check-in ${checkInTime}` : "",
+                      checkOutTime ? `Check-out ${checkOutTime}` : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                </div>
+              )}
+              {cancellationSummary && (
+                <div className="inline-flex items-center gap-2 text-[var(--muted)]">
+                  <ShieldCheckIcon className="w-4 h-4 text-[var(--status-confirmed)] shrink-0" />
+                  <span>{cancellationSummary}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -194,9 +252,17 @@ async function HotelDetailLoader({
       />
 
       <div className="space-y-4">
-        <h2 className="text-2xl font-bold tracking-tight text-[var(--ink)]">
-          {hasFullDateRange ? "Available Rooms" : "Rooms"}
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <h2 className="text-2xl font-bold tracking-tight text-[var(--ink)] inline-flex items-center gap-2.5">
+            <BedIcon className="w-5 h-5 text-[var(--ink)]" />
+            <span>{hasFullDateRange ? "Available Rooms" : "Rooms"}</span>
+          </h2>
+          {roomsToDisplay.length > 0 && (
+            <span className="text-xs font-medium text-[var(--muted)] tabular-nums">
+              {roomsToDisplay.length} {roomsToDisplay.length === 1 ? "room" : "rooms"}
+            </span>
+          )}
+        </div>
 
         {roomsToDisplay.length === 0 ? (
           <div className="border border-[var(--rule)] bg-white p-8 rounded-none rounded-br-[25px]">

@@ -336,7 +336,9 @@ export function FavouritesClient() {
     setRemovingKey(key);
     try {
       await removeFavourite(entry.itemType, entry.itemId);
-      toast.success("Removed from your favourites.");
+      toast.success("Removed from your favourites.", {
+        id: `favourite-${entry.itemType}`,
+      });
       const nextPage = data.items.length === 1 && page > 1 ? page - 1 : page;
       if (nextPage !== page) {
         setPage(nextPage);
@@ -345,7 +347,8 @@ export function FavouritesClient() {
       }
     } catch (err) {
       toast.error(
-        err instanceof Error ? err.message : "Could not remove this item."
+        err instanceof Error ? err.message : "Could not remove this item.",
+        { id: `favourite-${entry.itemType}` }
       );
     } finally {
       setRemovingKey(null);

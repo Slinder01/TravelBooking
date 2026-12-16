@@ -52,8 +52,10 @@ export function getDefaultFlightDates(
 export function buildFlightSearchQueryString(
   params: Partial<FlightSearchParams>
 ): string {
-  const origin = (params.origin || "CAI").trim().toUpperCase();
-  const destination = (params.destination || "DXB").trim().toUpperCase();
+  const rawOrigin = params.origin?.trim().toUpperCase() || "";
+  const rawDestination = params.destination?.trim().toUpperCase() || "";
+  const origin = IATA_RE.test(rawOrigin) ? rawOrigin : "";
+  const destination = IATA_RE.test(rawDestination) ? rawDestination : "";
   const defaults = getDefaultFlightDates(1, 7);
   const departureDate =
     params.departureDate &&
@@ -85,16 +87,15 @@ export function buildFlightSearchQueryString(
       ? "round-trip"
       : "one-way";
 
-  const query = new URLSearchParams({
-    origin,
-    destination,
-    departureDate,
-    passengers: String(passengers),
-    adults: String(adults),
-    children: String(children),
-    infants: String(infants),
-    tripType,
-  });
+  const query = new URLSearchParams();
+  if (origin) query.set("origin", origin);
+  if (destination) query.set("destination", destination);
+  query.set("departureDate", departureDate);
+  query.set("passengers", String(passengers));
+  query.set("adults", String(adults));
+  query.set("children", String(children));
+  query.set("infants", String(infants));
+  query.set("tripType", tripType);
 
   if (tripType === "round-trip") {
     const validReturn =
@@ -203,6 +204,11 @@ function readCookieClient(name: string): string | null {
 
 export function saveLastFlightSearch(params: Partial<FlightSearchParams>): void {
   if (typeof window === "undefined") return;
+  const origin = params.origin?.trim().toUpperCase() || "";
+  const destination = params.destination?.trim().toUpperCase() || "";
+  if (!IATA_RE.test(origin) || !IATA_RE.test(destination) || origin === destination) {
+    return;
+  }
   const qs = buildFlightSearchQueryString(params);
   try {
     window.sessionStorage.setItem(LAST_FLIGHT_SEARCH_COOKIE, qs);
@@ -225,7 +231,7 @@ export function getLastFlightSearchHref(): string {
     raw = readCookieClient(LAST_FLIGHT_SEARCH_COOKIE);
   }
   const parsed = parseFlightSearchQueryString(raw);
-  if (!parsed.origin && !parsed.destination && !parsed.departureDate && !parsed.tripType) {
+  if (!parsed.origin || !parsed.destination || parsed.origin === parsed.destination) {
     return "/flights";
   }
   const defaults = getDefaultFlightDates(1, 7);

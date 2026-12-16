@@ -182,7 +182,7 @@ function DiscussionPanel({ postId, userId }: { postId: string; userId?: string }
         );
         const msg = err instanceof Error ? err.message : "Could not update like.";
         setError(msg);
-        toast.error(msg);
+        toast.error(msg, { id: "story-like-status" });
       }
     } finally {
       setLikeBusy(false);

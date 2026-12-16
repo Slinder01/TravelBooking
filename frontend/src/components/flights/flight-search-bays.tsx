@@ -39,32 +39,44 @@ function calculateNights(depStr: string, retStr: string): number {
 
 interface HubBayProps {
   label: string;
-  airport: Airport;
+  dropdownTitle: string;
+  airport: Airport | null;
+  placeholderTitle: string;
+  placeholderSubtitle: string;
+  hasError?: boolean;
   isOpen: boolean;
   filteredAirports: Airport[];
   previewAirport: Airport | undefined;
   airportQuery: string;
   onOpen: () => void;
+  onClose: () => void;
   onQueryChange: (val: string) => void;
   onHoverAirport: (iata: string) => void;
   onSelectAirport: (iata: string) => void;
   onSwap?: () => void;
+  canSwap?: boolean;
   swapRotation?: number;
   containerClassName: string;
 }
 
 export function HubBay({
   label,
+  dropdownTitle,
   airport,
+  placeholderTitle,
+  placeholderSubtitle,
+  hasError = false,
   isOpen,
   filteredAirports,
   previewAirport,
   airportQuery,
   onOpen,
+  onClose,
   onQueryChange,
   onHoverAirport,
   onSelectAirport,
   onSwap,
+  canSwap = true,
   swapRotation = 0,
   containerClassName,
 }: HubBayProps) {
@@ -77,18 +89,52 @@ export function HubBay({
         aria-haspopup="dialog"
         className="w-full text-left flex flex-col justify-between py-1 group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
       >
-        <span className="text-xs font-medium text-[var(--muted)]">{label}</span>
-        <div className="flex items-baseline gap-2.5 mt-1 mb-0.5 min-w-0">
-          <span className="font-sans font-bold text-[24px] sm:text-[28px] leading-tight tracking-[-0.02em] text-[var(--ink)] group-hover:opacity-75 transition-opacity truncate">
-            {airport.city}
-          </span>
-          <span className="font-sans font-semibold text-xs text-[var(--muted)] flex-shrink-0">
-            {airport.iataCode}
-          </span>
-        </div>
-        <span className="text-[13px] text-[var(--muted)] truncate font-normal">
-          {airport.name}
+        <span
+          className={cn(
+            "text-xs font-medium transition-colors",
+            hasError ? "text-[var(--terracotta)]" : "text-[var(--muted)]"
+          )}
+        >
+          {label}
         </span>
+        {airport ? (
+          <>
+            <div className="flex items-baseline gap-2.5 mt-1 mb-0.5 min-w-0">
+              <span className="font-sans font-bold text-[24px] sm:text-[28px] leading-tight tracking-[-0.02em] text-[var(--ink)] group-hover:opacity-75 transition-opacity truncate">
+                {airport.city}
+              </span>
+              <span className="font-sans font-semibold text-xs text-[var(--muted)] flex-shrink-0">
+                {airport.iataCode}
+              </span>
+            </div>
+            <span className="text-[13px] text-[var(--muted)] truncate font-normal">
+              {airport.name}
+            </span>
+          </>
+        ) : (
+          <>
+            <div className="flex items-baseline gap-2.5 mt-1 mb-0.5 min-w-0">
+              <span
+                className={cn(
+                  "font-sans font-bold text-[24px] sm:text-[28px] leading-tight tracking-[-0.02em] transition-colors truncate",
+                  hasError
+                    ? "text-[var(--terracotta)]"
+                    : "text-[var(--muted)]/60 group-hover:text-[var(--ink)]"
+                )}
+              >
+                {placeholderTitle}
+              </span>
+            </div>
+            <span
+              className={cn(
+                "text-[13px] truncate font-normal transition-colors",
+                hasError ? "text-[var(--terracotta)]/85" : "text-[var(--muted)]"
+              )}
+            >
+              {placeholderSubtitle}
+            </span>
+          </>
+        )}
       </button>
 
       {onSwap && (
@@ -96,9 +142,15 @@ export function HubBay({
           <button
             type="button"
             onClick={onSwap}
+            disabled={!canSwap}
             title="Swap departure and destination"
             aria-label="Swap departure and arrival hubs"
-            className="w-10 h-10 rounded-full border border-[var(--rule)] bg-white hover:border-[var(--ink)] hover:bg-[var(--panel-gray)] text-[var(--ink)] flex items-center justify-center transition-[transform,color,background-color,border-color] duration-150 active:scale-90 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
+            className={cn(
+              "w-10 h-10 rounded-full border border-[var(--rule)] bg-white text-[var(--ink)] flex items-center justify-center transition-[transform,color,background-color,border-color,opacity] duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2",
+              canSwap
+                ? "hover:border-[var(--ink)] hover:bg-[var(--panel-gray)] active:scale-90 cursor-pointer"
+                : "opacity-40 cursor-not-allowed"
+            )}
           >
             <m.div
               animate={{ rotate: swapRotation }}
@@ -114,12 +166,14 @@ export function HubBay({
         {isOpen && (
           <AirportSplitDropdown
             airports={filteredAirports}
-            selectedIata={airport.iataCode}
+            selectedIata={airport?.iataCode || ""}
             previewAirport={previewAirport}
             query={airportQuery}
+            title={dropdownTitle}
             onQueryChange={onQueryChange}
             onHoverAirport={onHoverAirport}
             onSelectAirport={onSelectAirport}
+            onClose={onClose}
           />
         )}
       </AnimatePresence>

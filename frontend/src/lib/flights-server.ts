@@ -90,6 +90,43 @@ export async function fetchFlightsForSearch({
   return { unavailable: true, outboundFlights: [], returnFlights: [] };
 }
 
+export async function fetchUpcomingFlightsServer(params?: {
+  origin?: string;
+  destination?: string;
+  limit?: number;
+  passengers?: number;
+}): Promise<{ unavailable?: boolean; flights: Flight[] }> {
+  const backendBase = process.env.BACKEND_URL || "http://localhost:3001";
+  const query = new URLSearchParams();
+  if (params?.origin) query.set("origin", params.origin);
+  if (params?.destination) query.set("destination", params.destination);
+  if (params?.limit) query.set("limit", String(params.limit));
+  if (params?.passengers) query.set("passengers", String(params.passengers));
+
+  const qs = query.toString();
+  try {
+    const res = await fetch(
+      `${backendBase}/api/flights/upcoming${qs ? `?${qs}` : ""}`,
+      { cache: "no-store" }
+    );
+    if (!res.ok) {
+      if (res.status >= 400 && res.status < 500) {
+        return { flights: [] };
+      }
+      throw new Error(`Upcoming flights responded with status ${res.status}`);
+    }
+    const data = await res.json();
+    if (Array.isArray(data)) {
+      return {
+        flights: data.map((item: RawBackendFlight) => mapBackendFlight(item)),
+      };
+    }
+    return { flights: [] };
+  } catch {
+    return { unavailable: true, flights: [] };
+  }
+}
+
 export async function fetchFlightByIdServer(id: string): Promise<FlightDetail | null> {
   if (!id || typeof id !== "string") {
     return null;

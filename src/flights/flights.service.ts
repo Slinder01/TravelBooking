@@ -337,6 +337,130 @@ export class FlightsService {
     };
   }
 
+  async findUpcoming(params?: {
+    origin?: string;
+    destination?: string;
+    limit?: number;
+    passengers?: number;
+  }): Promise<any[]> {
+    const iataPattern = /^[A-Z]{3}$/;
+    const origin = params?.origin?.trim().toUpperCase();
+    const destination = params?.destination?.trim().toUpperCase();
+
+    if (origin && !iataPattern.test(origin)) {
+      throw new BadRequestException('origin must be a 3-letter IATA airport code');
+    }
+    if (destination && !iataPattern.test(destination)) {
+      throw new BadRequestException('destination must be a 3-letter IATA airport code');
+    }
+    if (origin && destination && origin === destination) {
+      throw new BadRequestException(
+        'Origin and destination airports cannot be identical',
+      );
+    }
+
+    const rawLimit = params?.limit;
+    const limit =
+      rawLimit !== undefined && Number.isFinite(rawLimit)
+        ? Math.min(24, Math.max(1, Math.floor(rawLimit)))
+        : 12;
+
+    const passengerCounts = resolvePassengerCounts({
+      passengers: params?.passengers,
+    });
+
+    await this.sweepExpiredHoldsIfAvailable();
+    await this.syncDepartedFlights();
+
+    const now = new Date();
+    const filter: Record<string, any> = {
+      status: FlightStatus.SCHEDULED,
+      departureTimeUtc: { $gt: now },
+    };
+    if (origin) filter.departureAirportIata = origin;
+    if (destination) filter.arrivalAirportIata = destination;
+
+    const flights = await this.flightModel
+      .find(filter)
+      .sort({ departureTimeUtc: 1, _id: 1 })
+      .limit(limit * 3)
+      .populate(
+        'airlineId',
+        'name iataCode logoUrl baggagePolicy cancellationPolicy isActive',
+      )
+      .exec();
+
+    const results = [];
+    for (const flight of flights) {
+      if (results.length >= limit) break;
+
+      const airlineObj = flight.airlineId as unknown as {
+        isActive?: boolean;
+      };
+      if (!airlineObj || airlineObj.isActive === false) {
+        continue;
+      }
+
+      const qualifyingCabins = flight.cabins
+        .map((cabin) => {
+          const availableSeats =
+            cabin.seatCount - (cabin.bookedSeats || 0) - (cabin.heldSeats || 0);
+          const fare = calculateFlightFareBreakdown(
+            cabin.price,
+            passengerCounts,
+          );
+          return {
+            cabinClass: cabin.cabinClass,
+            seatCount: cabin.seatCount,
+            availableSeats,
+            price: cabin.price,
+            infantPricePerPassenger: fare.infantFarePerPassenger,
+            totalPrice: fare.baseTotal,
+            freeBaggageBags: cabin.freeBaggageBags,
+            baggageMaxWeightKg: cabin.baggageMaxWeightKg,
+          };
+        })
+        .filter((c) => c.availableSeats >= passengerCounts.seatedCount)
+        .sort((a, b) => a.price - b.price);
+
+      if (qualifyingCabins.length === 0) {
+        continue;
+      }
+
+      const selectedCabin = qualifyingCabins[0];
+      const durationMinutes = Math.round(
+        (flight.arrivalTimeUtc.getTime() - flight.departureTimeUtc.getTime()) /
+          (1000 * 60),
+      );
+
+      results.push({
+        id: flight._id.toString(),
+        flightNumber: flight.flightNumber,
+        airline: flight.airlineId,
+        departureAirportIata: flight.departureAirportIata,
+        arrivalAirportIata: flight.arrivalAirportIata,
+        departureTimeLocal: flight.departureTimeLocal,
+        arrivalTimeLocal: flight.arrivalTimeLocal,
+        departureTimeUtc: flight.departureTimeUtc,
+        arrivalTimeUtc: flight.arrivalTimeUtc,
+        departureDateLocal: flight.departureDateLocal,
+        durationMinutes,
+        selectedCabin: {
+          cabinClass: selectedCabin.cabinClass,
+          pricePerPassenger: selectedCabin.price,
+          infantPricePerPassenger: selectedCabin.infantPricePerPassenger,
+          totalPrice: selectedCabin.totalPrice,
+          availableSeats: selectedCabin.availableSeats,
+          freeBaggageBags: selectedCabin.freeBaggageBags,
+          baggageMaxWeightKg: selectedCabin.baggageMaxWeightKg,
+        },
+        availableCabins: qualifyingCabins,
+      });
+    }
+
+    return results;
+  }
+
   async findById(id: string): Promise<FlightDocument> {
     if (!isValidObjectId(id)) {
       throw new BadRequestException(`Invalid flight ID format: '${id}'`);

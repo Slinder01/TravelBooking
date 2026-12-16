@@ -3,9 +3,12 @@
 import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRightIcon } from "@/components/ui/icons";
+import { m } from "motion/react";
+import { BedIcon, RestartIcon } from "@/components/ui/icons";
+import { KINETIC_TAP_SPRING, KineticTakeoffArrow } from "@/components/ui/micro-interactions";
 import { useCurrency } from "@/components/providers/currency-provider";
 import { HotelBookingRoomCard } from "@/components/hotels/hotel-booking-room-card";
+import { PhotoLightboxModal } from "@/components/hotels/hotel-photo-gallery";
 import { createHotelBookingsBatchAction } from "@/lib/bookings-server";
 import { resolveRoomImage } from "@/lib/hotel-media";
 import { RoomGuestAssignment } from "@/types/bookings";
@@ -95,6 +98,11 @@ export function HotelBookingPanel({
   const [requiresAuth, setRequiresAuth] = useState(false);
   const router = useRouter();
   const [ages, setAges] = useState<Record<string, number[]>>({});
+  const [lightboxState, setLightboxState] = useState<{
+    title: string;
+    images: string[];
+    index: number;
+  } | null>(null);
   const [isPending, startTransition] = useTransition();
   const { formatPrice } = useCurrency();
 
@@ -229,19 +237,33 @@ export function HotelBookingPanel({
       <div className="space-y-4">
         {rooms.map((room, index) => {
           const key = getRoomKey(room, index);
+          const title = getRoomTitle(room, index);
           const maxOccupancy = getRoomMaxOccupancy(room);
+          const thumb = resolveRoomImage(room.images, index, hotelImages);
+          const roomPhotos = (room.images ?? []).filter(
+            (u) => typeof u === "string" && u.trim().length > 0
+          );
+          const lightboxImages = roomPhotos.length > 0 ? roomPhotos : [thumb];
           return (
             <HotelBookingRoomCard
               key={key}
               room={room}
               roomKey={key}
-              roomTitle={getRoomTitle(room, index)}
-              roomThumb={resolveRoomImage(room.images, index, hotelImages)}
+              roomTitle={title}
+              roomThumb={thumb}
+              photoCount={lightboxImages.length}
               nights={nights}
               maxOccupancy={maxOccupancy}
               isSelected={selectedIdSet.has(key)}
               assignment={ensureAssignment(key)}
               childAges={ages[key] ?? []}
+              onPreviewPhoto={() =>
+                setLightboxState({
+                  title,
+                  images: lightboxImages,
+                  index: 0,
+                })
+              }
               onToggle={() => toggleRoomSelection(room, index)}
               onUpdateGuests={(field, val) => updateGuests(key, maxOccupancy, field, val)}
               onChangeChildAge={(childIndex, age) => updateChildAge(key, childIndex, age)}
@@ -250,12 +272,25 @@ export function HotelBookingPanel({
         })}
       </div>
 
+      <PhotoLightboxModal
+        title={lightboxState?.title ?? hotelName}
+        images={lightboxState?.images ?? []}
+        activeIndex={lightboxState ? lightboxState.index : null}
+        onChangeIndex={(next) =>
+          setLightboxState((prev) => (prev ? { ...prev, index: next } : null))
+        }
+        onClose={() => setLightboxState(null)}
+      />
+
       <div className="border border-[var(--ink)] bg-white p-6 rounded-none rounded-br-[25px] flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div className="space-y-1 tabular-nums">
-          <p className="text-xs font-medium text-[var(--muted)]">
-            {hotelName} · {selectedRooms.length}{" "}
-            {selectedRooms.length === 1 ? "room" : "rooms"} selected · {nights}{" "}
-            {nights === 1 ? "night" : "nights"}
+          <p className="text-xs font-medium text-[var(--muted)] inline-flex items-center gap-1.5">
+            <BedIcon className="w-3.5 h-3.5 text-[var(--ink)] shrink-0" />
+            <span>
+              {hotelName} · {selectedRooms.length}{" "}
+              {selectedRooms.length === 1 ? "room" : "rooms"} selected · {nights}{" "}
+              {nights === 1 ? "night" : "nights"}
+            </span>
           </p>
           <p className="text-2xl font-bold text-[var(--ink)]">
             {formatPrice(totalPrice)}
@@ -269,15 +304,18 @@ export function HotelBookingPanel({
           >
             My Bookings
           </Link>
-          <button
+          <m.button
             type="button"
             disabled={isPending || selectedRooms.length === 0}
             onClick={handleReserve}
-            className="h-11 px-6 bg-[var(--ink)] hover:bg-[#303131] text-white text-sm font-bold rounded-full inline-flex items-center gap-2 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed transition-colors group"
+            whileTap={selectedRooms.length > 0 ? { scale: 0.94 } : undefined}
+            transition={KINETIC_TAP_SPRING}
+            className="h-11 px-6 bg-[var(--ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[#303131] text-white text-sm font-bold rounded-full inline-flex items-center gap-2 cursor-pointer select-none disabled:opacity-40 disabled:cursor-not-allowed transition-colors group"
           >
+            {isPending && <RestartIcon className="w-4 h-4 animate-spin" />}
             <span>{isPending ? "Reserving..." : "Continue to payment"}</span>
-            <ArrowUpRightIcon className="w-4 h-4 text-white transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-          </button>
+            {!isPending && <KineticTakeoffArrow className="w-4 h-4 text-white" />}
+          </m.button>
         </div>
       </div>
 

@@ -92,6 +92,43 @@ export class FlightsController {
     return this.flightsService.search(query);
   }
 
+  @Get('upcoming')
+  @ApiOperation({
+    summary: 'List upcoming scheduled flights for discovery or alternate-date suggestions',
+    description:
+      'Public endpoint returning soonest scheduled departures with available seats, optionally filtered by origin and/or destination IATA codes.',
+  })
+  @ApiQuery({ name: 'origin', required: false, description: 'Optional 3-letter origin IATA code' })
+  @ApiQuery({ name: 'destination', required: false, description: 'Optional 3-letter destination IATA code' })
+  @ApiQuery({ name: 'limit', required: false, description: 'Max flights to return (1-24, default 12)' })
+  @ApiQuery({ name: 'passengers', required: false, description: 'Minimum seated passengers required (default 1)' })
+  @ApiOkResponse({ description: 'Upcoming scheduled flights ordered by departure time' })
+  @ApiBadRequestResponse({ description: 'Invalid query parameters' })
+  findUpcoming(
+    @Query('origin') origin?: string | string[],
+    @Query('destination') destination?: string | string[],
+    @Query('limit') limit?: string | string[],
+    @Query('passengers') passengers?: string | string[],
+  ) {
+    if (
+      Array.isArray(origin) ||
+      Array.isArray(destination) ||
+      Array.isArray(limit) ||
+      Array.isArray(passengers)
+    ) {
+      throw new BadRequestException('Query parameters must be single values');
+    }
+    const parsedLimit = limit !== undefined && limit !== '' ? Number(limit) : undefined;
+    const parsedPassengers =
+      passengers !== undefined && passengers !== '' ? Number(passengers) : undefined;
+    return this.flightsService.findUpcoming({
+      origin,
+      destination,
+      limit: parsedLimit,
+      passengers: parsedPassengers,
+    });
+  }
+
   @Get('managed')
   @ApiCookieAuth('access_token')
   @UseGuards(JwtAuthGuard, RolesGuard)

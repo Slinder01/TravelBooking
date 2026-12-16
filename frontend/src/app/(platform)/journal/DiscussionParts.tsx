@@ -1,10 +1,18 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { AnimatePresence, m } from "motion/react";
+import { AnimatePresence, m, useAnimate } from "motion/react";
 import { ContentActions } from "@/components/content-actions";
 import { ChatIcon, HeartIcon, HeartOutlineIcon, RestartIcon } from "@/components/ui/icons";
-import { CopyButton, TACTILE_BUTTON } from "@/components/ui/micro-interactions";
+import {
+  CopyButton,
+  KINETIC_EASE,
+  KINETIC_TAP_SPRING,
+  KineticBurst,
+  RollingCount,
+  TACTILE_BUTTON,
+} from "@/components/ui/micro-interactions";
 import { cn } from "@/lib/utils";
 
 export type DiscussionComment = {
@@ -45,40 +53,71 @@ function LikeToggleButton({
   likeCount: number;
   onToggleLike: () => void;
 }) {
+  const [burstId, setBurstId] = useState(0);
+  const [heartScope, animateHeart] = useAnimate<HTMLSpanElement>();
+
+  function handleClick() {
+    if (busy) return;
+    const willLike = !likedByMe;
+    if (willLike) {
+      setBurstId((id) => id + 1);
+      if (heartScope.current) {
+        void animateHeart(
+          heartScope.current,
+          {
+            scale: [0.7, 1.44, 0.88, 1.12, 1],
+            rotate: [0, -16, 9, -3, 0],
+            y: [0, -3.5, 0.5, -1, 0],
+          },
+          { duration: 0.44, times: [0, 0.32, 0.58, 0.8, 1], ease: KINETIC_EASE }
+        );
+      }
+    } else if (heartScope.current) {
+      void animateHeart(
+        heartScope.current,
+        { scale: [0.84, 1], rotate: 0, y: [1.5, 0] },
+        { duration: 0.15, ease: KINETIC_EASE }
+      );
+    }
+    onToggleLike();
+  }
+
   return (
-    <button
+    <m.button
       type="button"
-      disabled={busy}
       aria-pressed={likedByMe}
-      onClick={onToggleLike}
+      aria-busy={busy}
+      onClick={handleClick}
+      whileTap={{ scale: 0.94 }}
+      transition={KINETIC_TAP_SPRING}
       className={cn(
-        "h-11 px-5 rounded-full border text-sm font-semibold inline-flex items-center gap-2 transition-[transform,color,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] disabled:active:scale-100 cursor-pointer disabled:opacity-45 tabular-nums",
+        "relative overflow-visible h-11 min-w-[122px] justify-center px-5 rounded-full border text-sm font-semibold inline-flex items-center gap-2 transition-[color,background-color,border-color] duration-[160ms] ease-[cubic-bezier(0.23,1,0.32,1)] cursor-pointer select-none tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2",
         likedByMe
-          ? "bg-[var(--ink)] text-white border-[var(--ink)]"
-          : "bg-white text-[var(--ink)] border-[var(--rule)] hover:border-[var(--ink)]"
+          ? "bg-[var(--ink)] text-white border-[var(--ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[var(--midnight)]"
+          : "bg-white text-[var(--ink)] border-[var(--rule)] [@media(hover:hover)_and_(pointer:fine)]:hover:border-[var(--ink)]"
       )}
     >
-      <m.span
-        key={likedByMe ? "liked" : "unliked"}
-        initial={{ scale: likedByMe ? 0.78 : 1.06 }}
-        animate={{ scale: 1 }}
-        transition={
-          likedByMe
-            ? { type: "spring", stiffness: 520, damping: 20, mass: 0.7 }
-            : { duration: 0.14, ease: [0.23, 1, 0.32, 1] }
-        }
-        className="inline-flex items-center justify-center"
-      >
-        {likedByMe ? (
-          <HeartIcon className="w-4 h-4 text-[var(--terracotta)]" />
-        ) : (
-          <HeartOutlineIcon className="w-4 h-4" />
-        )}
-      </m.span>
-      <span>
-        {likedByMe ? "Liked" : "Like"} · {likeCount}
+      <span className="relative inline-flex items-center justify-center w-4 h-4 overflow-visible">
+        <KineticBurst burstId={burstId} variant="hearts" />
+        <span
+          ref={heartScope}
+          className="relative z-10 inline-flex items-center justify-center will-change-transform"
+        >
+          {likedByMe ? (
+            <HeartIcon className="w-4 h-4 text-[var(--terracotta)]" />
+          ) : (
+            <HeartOutlineIcon className="w-4 h-4" />
+          )}
+        </span>
       </span>
-    </button>
+      <span className="inline-flex items-center gap-1.5">
+        <span>{likedByMe ? "Liked" : "Like"}</span>
+        <span aria-hidden="true" className="opacity-50">
+          ·
+        </span>
+        <RollingCount value={likeCount} />
+      </span>
+    </m.button>
   );
 }
 

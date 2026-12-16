@@ -457,8 +457,8 @@ interface HotelDateRangePopoverProps {
 
 function computeCalendarPopoverPosition(
   rect: DOMRect,
-  preferredWidth = 390,
-  estimatedHeight = 490
+  preferredWidth = 660,
+  estimatedHeight = 440
 ): FloatingMenuPosition {
   const viewportPadding = 12;
   const gap = 10;
@@ -469,8 +469,8 @@ function computeCalendarPopoverPosition(
   const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
 
   const maxHeight = Math.max(
-    240,
-    Math.min(540, openUpward ? spaceAbove : spaceBelow)
+    260,
+    Math.min(560, openUpward ? spaceAbove : spaceBelow)
   );
 
   const maxLeft = Math.max(viewportPadding, window.innerWidth - width - viewportPadding);

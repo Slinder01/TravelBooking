@@ -78,7 +78,6 @@ export function FlightFilterDrawer({
       : priceBounds.min;
 
   const hasActiveFilters =
-    filters.directOnly ||
     filters.selectedAirlines.length > 0 ||
     filters.selectedCabins.length > 0 ||
     activeMinPrice > priceBounds.min ||
@@ -124,7 +123,7 @@ export function FlightFilterDrawer({
                   Refine results
                 </h3>
                 <p className="text-xs text-[var(--muted)] mt-0.5">
-                  Filter by stops, airlines, cabins, and flight schedule
+                  Filter by airlines, cabins, price, and departure window
                 </p>
               </div>
 

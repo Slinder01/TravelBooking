@@ -8,7 +8,6 @@ interface FlightsMobileFilterRailProps {
   activeFilterCount: number;
   filters: FilterState;
   onOpenDrawer: () => void;
-  onToggleDirect: () => void;
   onToggleTimeSlot: (slot: "morning" | "afternoon" | "evening") => void;
 }
 
@@ -22,7 +21,6 @@ export function FlightsMobileFilterRail({
   activeFilterCount,
   filters,
   onOpenDrawer,
-  onToggleDirect,
   onToggleTimeSlot,
 }: FlightsMobileFilterRailProps) {
   const timeOfDaySet = new Set(filters.timeOfDay);
@@ -46,19 +44,6 @@ export function FlightsMobileFilterRail({
             {activeFilterCount}
           </span>
         )}
-      </button>
-
-      <button
-        type="button"
-        onClick={onToggleDirect}
-        className={cn(
-          "h-10 px-3.5 rounded-full text-xs font-semibold border transition-colors cursor-pointer flex-shrink-0",
-          filters.directOnly
-            ? "bg-[var(--ink)] text-white border-[var(--ink)]"
-            : "bg-white text-[var(--ink)] border-[var(--rule)] hover:border-[var(--ink)]"
-        )}
-      >
-        Direct only
       </button>
 
       {QUICK_SLOTS.map((slot) => {

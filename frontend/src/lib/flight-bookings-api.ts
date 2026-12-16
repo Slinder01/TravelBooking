@@ -273,16 +273,21 @@ export function handleHoldError(
   if (err instanceof ApiError) {
     if (err.status === 401) {
       toast.error("Sign in to reserve seats on this flight", {
+        id: "flight-hold-status",
         action: {
           label: "Sign In",
           onClick: () => router.push(`/login?returnTo=${encodeURIComponent(returnPath)}`),
         },
       });
     } else {
-      toast.error(err.message || "Failed to reserve seats");
+      toast.error(err.message || "Failed to reserve seats", {
+        id: "flight-hold-status",
+      });
       if (err.status === 409) router.refresh();
     }
   } else {
-    toast.error("Could not complete seat reservation");
+    toast.error("Could not complete seat reservation", {
+      id: "flight-hold-status",
+    });
   }
 }

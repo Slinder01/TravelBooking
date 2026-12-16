@@ -1,22 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { m } from "motion/react";
 import { AirlineLogo } from "@/components/airlines/airline-logo";
-import { AirplaneIcon, CheckIcon, MoonStarsIcon, SunIcon, SunriseIcon } from "@/components/ui/icons";
+import { CheckIcon, MoonStarsIcon, SunIcon, SunriseIcon } from "@/components/ui/icons";
 import { CabinClass, Flight } from "@/types/flights";
 import { cn } from "@/lib/utils";
-import { getEffectiveFlightPrice } from "@/lib/flights-search-utils";
+import { FilterState, getEffectiveFlightPrice } from "@/lib/flights-search-utils";
 import { useCurrency } from "@/components/providers/currency-provider";
 
-export interface FilterState {
-  directOnly: boolean;
-  selectedAirlines: string[];
-  selectedCabins: CabinClass[];
-  minPrice: number | null;
-  maxPrice: number | null;
-  timeOfDay: ("morning" | "afternoon" | "evening")[];
-}
+export type { FilterState };
 
 interface AirlineMeta {
   name: string;
@@ -90,84 +82,6 @@ function getTimeSlotForDeparture(departureTimeLocal: string): TimeSlotId {
   if (hour >= 6 && hour < 12) return "morning";
   if (hour >= 12 && hour < 18) return "afternoon";
   return "evening";
-}
-
-function StopsFilterSection({
-  directOnly,
-  nonStopCount,
-  onToggleDirectOnly,
-}: {
-  directOnly: boolean;
-  nonStopCount: number;
-  onToggleDirectOnly: (checked: boolean) => void;
-}) {
-  return (
-    <div>
-      <div className="flex items-baseline justify-between mb-3">
-        <span className="text-[13px] font-bold text-[var(--ink)] tracking-[-0.01em]">
-          Routing
-        </span>
-        <span className="text-[11px] font-medium text-[var(--muted)]">
-          {nonStopCount} non-stop
-        </span>
-      </div>
-
-      <button
-        type="button"
-        role="switch"
-        aria-checked={directOnly}
-        onClick={() => onToggleDirectOnly(!directOnly)}
-        className={cn(
-          "w-full text-left flex items-center justify-between gap-3 px-3.5 py-3 border transition-all duration-200 cursor-pointer select-none active:scale-[0.99]",
-          directOnly
-            ? "bg-[var(--ink)] text-white border-[var(--ink)] rounded-none rounded-br-[16px]"
-            : "bg-white text-[var(--ink)] border-[var(--rule)] hover:border-[var(--ink)] hover:bg-[var(--panel-gray)]/40 rounded-none"
-        )}
-      >
-        <span className="flex items-center gap-2.5 min-w-0">
-          <span
-            className={cn(
-              "w-7 h-7 flex items-center justify-center flex-shrink-0 border transition-colors",
-              directOnly
-                ? "bg-white/10 border-white/15 text-white rounded-br-[8px]"
-                : "bg-[var(--panel-gray)]/70 border-[var(--rule)] text-[var(--ink)]"
-            )}
-          >
-            <AirplaneIcon className="w-3.5 h-3.5 rotate-45" />
-          </span>
-          <span className="min-w-0">
-            <span className="text-[14px] font-bold block leading-tight">
-              Direct flights only
-            </span>
-            <span
-              className={cn(
-                "text-[11px] block mt-0.5 leading-tight",
-                directOnly ? "text-white/70" : "text-[var(--muted)]"
-              )}
-            >
-              Non-stop departures
-            </span>
-          </span>
-        </span>
-
-        <span
-          aria-hidden="true"
-          className={cn(
-            "w-10 h-5.5 p-0.5 rounded-full flex items-center flex-shrink-0 transition-colors duration-200",
-            directOnly
-              ? "bg-[var(--terracotta)] justify-end"
-              : "bg-[var(--rule)] justify-start"
-          )}
-        >
-          <m.span
-            layout
-            transition={{ type: "spring", stiffness: 540, damping: 34 }}
-            className="w-4.5 h-4.5 rounded-full bg-white block"
-          />
-        </span>
-      </button>
-    </div>
-  );
 }
 
 function AirlinesFilterSection({
@@ -899,25 +813,19 @@ export function FlightFilterGroups({
 
   return (
     <>
-      <StopsFilterSection
-        directOnly={filters.directOnly}
-        nonStopCount={flights.length}
-        onToggleDirectOnly={(directOnly) => onFilterChange({ ...filters, directOnly })}
-      />
-
       <AirlinesFilterSection
         airlinesMeta={airlinesMeta}
         selectedAirlinesSet={selectedAirlinesSet}
         priceBounds={priceBounds}
         onToggleAirline={toggleAirline}
-        sectionBorderClass={sectionBorderClass}
+        sectionBorderClass=""
       />
 
       <CabinsFilterSection
         selectedCabinsSet={selectedCabinsSet}
         cabinMeta={cabinMeta}
         onToggleCabin={toggleCabin}
-        sectionBorderClass={sectionBorderClass}
+        sectionBorderClass={airlinesMeta.length > 0 ? sectionBorderClass : ""}
       />
 
       <PriceFilterSection

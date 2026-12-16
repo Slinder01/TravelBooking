@@ -1,36 +1,35 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useMemo, useState } from "react";
 import {
-  format,
+  addDays,
   addMonths,
-  subMonths,
-  startOfMonth,
-  endOfMonth,
-  startOfWeek,
-  endOfWeek,
+  differenceInCalendarDays,
   eachDayOfInterval,
-  isSameMonth,
-  isSameDay,
-  isBefore,
+  endOfMonth,
+  endOfWeek,
+  format,
   isAfter,
+  isBefore,
+  isSameDay,
+  isSameMonth,
   parseISO,
   startOfDay,
-  addDays,
-  differenceInCalendarDays,
+  startOfMonth,
+  startOfWeek,
+  subMonths,
 } from "date-fns";
 import { CaretLeftIcon, CaretRightIcon, CheckIcon } from "@/components/ui/icons";
-import { getDefaultFlightDates } from "@/lib/flight-search-persistence";
 import { cn } from "@/lib/utils";
 
 export interface CustomFlightCalendarProps {
-  departureDate: string; // "YYYY-MM-DD"
-  returnDate: string;    // "YYYY-MM-DD"
+  departureDate: string; // "YYYY-MM-DD" or ""
+  returnDate: string; // "YYYY-MM-DD" or ""
   tripType: "one-way" | "round-trip";
   onSelectDeparture: (dateStr: string) => void;
   onSelectReturn: (dateStr: string) => void;
   onConfirm: () => void;
-  minDate?: string;      // defaults to local today (YYYY-MM-DD) unless allowPastDates is true
+  minDate?: string; // defaults to local today (YYYY-MM-DD) unless allowPastDates is true
   allowPastDates?: boolean;
   minNights?: number;
   startLabel?: string;
@@ -39,6 +38,29 @@ export interface CustomFlightCalendarProps {
 }
 
 const WEEKDAYS = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+
+function parseSafeDate(raw?: string): Date | null {
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  try {
+    const parsed = startOfDay(parseISO(raw));
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
+function buildMonthGrid(monthDate: Date): Date[] {
+  const monthStart = startOfMonth(monthDate);
+  const monthEnd = endOfMonth(monthStart);
+  return eachDayOfInterval({
+    start: startOfWeek(monthStart, { weekStartsOn: 0 }),
+    end: endOfWeek(monthEnd, { weekStartsOn: 0 }),
+  });
+}
+
+function formatNightCount(count: number): string {
+  return `${count} ${count === 1 ? "night" : "nights"}`;
+}
 
 export function CustomFlightCalendar({
   departureDate,
@@ -55,62 +77,60 @@ export function CustomFlightCalendar({
   className,
 }: CustomFlightCalendarProps) {
   const todayDate = useMemo(() => startOfDay(new Date()), []);
-
-  const depDate = useMemo(() => {
-    try {
-      const parsed = startOfDay(parseISO(departureDate));
-      return Number.isNaN(parsed.getTime()) ? addDays(todayDate, 1) : parsed;
-    } catch {
-      return addDays(todayDate, 1);
-    }
-  }, [departureDate, todayDate]);
-
-  const retDate = useMemo(() => {
-    try {
-      const parsed = startOfDay(parseISO(returnDate));
-      const minReturn = addDays(depDate, minNights);
-      return Number.isNaN(parsed.getTime()) || isBefore(parsed, minReturn)
-        ? addDays(depDate, Math.max(7, minNights))
-        : parsed;
-    } catch {
-      return addDays(depDate, Math.max(7, minNights));
-    }
-  }, [returnDate, depDate, minNights]);
+  const isRangeMode = tripType === "round-trip";
 
   const minSelectableDate = useMemo(() => {
     const floor = allowPastDates ? new Date(1970, 0, 1) : todayDate;
     if (!minDate) return floor;
-    try {
-      const parsed = startOfDay(parseISO(minDate));
-      if (Number.isNaN(parsed.getTime()) || (!allowPastDates && isBefore(parsed, todayDate))) {
-        return floor;
-      }
-      return parsed;
-    } catch {
+    const parsed = parseSafeDate(minDate);
+    if (!parsed || (!allowPastDates && isBefore(parsed, todayDate))) {
       return floor;
     }
+    return parsed;
   }, [minDate, todayDate, allowPastDates]);
 
+  const depDate = useMemo(() => parseSafeDate(departureDate), [departureDate]);
+  const retDate = useMemo(() => {
+    if (!isRangeMode) return null;
+    const parsed = parseSafeDate(returnDate);
+    if (!parsed) return null;
+    if (depDate) {
+      const minRet = addDays(depDate, minNights);
+      if (isBefore(parsed, minRet)) return null;
+    }
+    return parsed;
+  }, [isRangeMode, returnDate, depDate, minNights]);
+
   const [currentMonth, setCurrentMonth] = useState<Date>(() =>
-    startOfMonth(isBefore(depDate, minSelectableDate) ? minSelectableDate : depDate)
+    startOfMonth(
+      depDate && !isBefore(depDate, minSelectableDate) ? depDate : minSelectableDate
+    )
   );
-  const [activeTab, setActiveTab] = useState<"departure" | "return">("departure");
+  const [activeTab, setActiveTab] = useState<"departure" | "return">(() =>
+    isRangeMode && depDate && !retDate ? "return" : "departure"
+  );
   const [hoverDate, setHoverDate] = useState<Date | null>(null);
 
+  const nextMonth = useMemo(() => addMonths(currentMonth, 1), [currentMonth]);
+  const primaryDays = useMemo(() => buildMonthGrid(currentMonth), [currentMonth]);
+  const secondaryDays = useMemo(() => buildMonthGrid(nextMonth), [nextMonth]);
+
+  const isPreviewingEnd = Boolean(
+    isRangeMode &&
+      activeTab === "return" &&
+      depDate &&
+      !retDate &&
+      hoverDate &&
+      !isBefore(hoverDate, addDays(depDate, minNights))
+  );
+
+  const previewEndDate = isPreviewingEnd ? hoverDate : null;
+  const effectiveEndDate = retDate ?? previewEndDate;
+
   const nights = useMemo(() => {
-    if (tripType === "one-way") return 0;
-    const diff = differenceInCalendarDays(retDate, depDate);
-    return Math.max(1, diff);
-  }, [depDate, retDate, tripType]);
-
-  const calendarDays = useMemo(() => {
-    const monthStart = startOfMonth(currentMonth);
-    const monthEnd = endOfMonth(monthStart);
-    const startDate = startOfWeek(monthStart, { weekStartsOn: 0 });
-    const endDate = endOfWeek(monthEnd, { weekStartsOn: 0 });
-
-    return eachDayOfInterval({ start: startDate, end: endDate });
-  }, [currentMonth]);
+    if (!isRangeMode || !depDate || !effectiveEndDate) return 0;
+    return Math.max(0, differenceInCalendarDays(effectiveEndDate, depDate));
+  }, [isRangeMode, depDate, effectiveEndDate]);
 
   const canGoPrev = useMemo(() => {
     const prevMonth = subMonths(currentMonth, 1);
@@ -130,60 +150,206 @@ export function CustomFlightCalendar({
 
     const formatted = format(day, "yyyy-MM-dd");
 
-    if (tripType === "one-way") {
+    if (!isRangeMode) {
       onSelectDeparture(formatted);
       return;
     }
 
-    if (activeTab === "departure") {
+    // Starting a new range: 1st click sets start date only and awaits end date.
+    if (activeTab === "departure" || !depDate) {
       onSelectDeparture(formatted);
-      const minReturn = addDays(day, minNights);
-      const parsedReturn = returnDate ? startOfDay(parseISO(returnDate)) : null;
-      const hasValidReturn =
-        Boolean(parsedReturn) &&
-        !Number.isNaN(parsedReturn!.getTime()) &&
-        !isBefore(parsedReturn!, minReturn);
-      if (
-        !hasValidReturn ||
-        isBefore(retDate, day) ||
-        (minNights > 0 ? isBefore(retDate, minReturn) : isSameDay(retDate, day))
-      ) {
-        const nextReturn = addDays(day, Math.max(7, minNights));
-        onSelectReturn(format(nextReturn, "yyyy-MM-dd"));
-      }
+      onSelectReturn("");
+      setHoverDate(null);
       setActiveTab("return");
-    } else {
-      const minReturn = addDays(depDate, minNights);
-      if (isBefore(day, depDate)) {
-        onSelectDeparture(formatted);
-        const nextReturn = addDays(day, Math.max(7, minNights));
-        onSelectReturn(format(nextReturn, "yyyy-MM-dd"));
-      } else if (minNights > 0 && isBefore(day, minReturn)) {
-        if (!departureDate) {
-          onSelectDeparture(format(depDate, "yyyy-MM-dd"));
-        }
-        onSelectReturn(format(minReturn, "yyyy-MM-dd"));
-      } else {
-        if (!departureDate) {
-          onSelectDeparture(format(depDate, "yyyy-MM-dd"));
-        }
-        onSelectReturn(formatted);
-      }
-    }
-  };
-
-  const isInRange = (day: Date) => {
-    if (tripType === "one-way") return false;
-
-    if (activeTab === "return" && hoverDate && isAfter(hoverDate, depDate)) {
-      return (
-        (isAfter(day, depDate) && isBefore(day, hoverDate)) ||
-        isSameDay(day, hoverDate)
-      );
+      return;
     }
 
-    return isAfter(day, depDate) && isBefore(day, retDate);
+    // Picking the end date: clicking before the minimum end date shifts start date cleanly.
+    const minReturn = addDays(depDate, minNights);
+    if (isBefore(day, minReturn)) {
+      onSelectDeparture(formatted);
+      onSelectReturn("");
+      setHoverDate(null);
+      setActiveTab("return");
+      return;
+    }
+
+    onSelectReturn(formatted);
+    setHoverDate(null);
+    setActiveTab("departure");
   };
+
+  const handleClear = () => {
+    onSelectDeparture("");
+    if (isRangeMode) onSelectReturn("");
+    setHoverDate(null);
+    setActiveTab("departure");
+  };
+
+  const renderMonth = (monthDate: Date, days: Date[], showNavLeft: boolean, showNavRight: boolean) => (
+    <div className="min-w-0">
+      <div className="flex items-center justify-between pb-3">
+        {showNavLeft ? (
+          <button
+            type="button"
+            onClick={handlePrevMonth}
+            disabled={!canGoPrev}
+            title="Previous Month"
+            aria-label="Previous Month"
+            className="w-8 h-8 rounded-full border border-[var(--rule)] flex items-center justify-center text-[var(--ink)] hover:border-[var(--ink)] hover:bg-[var(--panel-gray)] disabled:opacity-20 disabled:cursor-not-allowed transition-colors cursor-pointer"
+          >
+            <CaretLeftIcon className="w-3.5 h-3.5" />
+          </button>
+        ) : (
+          <span className="w-8 h-8" aria-hidden="true" />
+        )}
+
+        <div className="text-[14px] font-bold text-[var(--ink)] tracking-[-0.01em]">
+          {format(monthDate, "MMMM yyyy")}
+        </div>
+
+        {showNavRight ? (
+          <button
+            type="button"
+            onClick={handleNextMonth}
+            title="Next Month"
+            aria-label="Next Month"
+            className="w-8 h-8 rounded-full border border-[var(--rule)] flex items-center justify-center text-[var(--ink)] hover:border-[var(--ink)] hover:bg-[var(--panel-gray)] transition-colors cursor-pointer"
+          >
+            <CaretRightIcon className="w-3.5 h-3.5" />
+          </button>
+        ) : (
+          <span className="w-8 h-8" aria-hidden="true" />
+        )}
+      </div>
+
+      <div className="grid grid-cols-7 mb-1 text-center">
+        {WEEKDAYS.map((day) => (
+          <div
+            key={day}
+            className="text-[11px] font-semibold text-[var(--muted)] py-1"
+          >
+            {day}
+          </div>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 gap-y-0.5">
+        {days.map((day) => {
+          const isCurrentMonth = isSameMonth(day, monthDate);
+          if (!isCurrentMonth) {
+            return <div key={day.toISOString()} aria-hidden="true" className="h-8" />;
+          }
+
+          const isPast = isBefore(day, minSelectableDate);
+          const isToday = isSameDay(day, todayDate);
+          const isDep = Boolean(depDate && isSameDay(day, depDate));
+          const isRet = Boolean(isRangeMode && retDate && isSameDay(day, retDate));
+          const isPreviewEnd = Boolean(previewEndDate && isSameDay(day, previewEndDate));
+
+          const hasRangeSpan = Boolean(
+            isRangeMode && depDate && effectiveEndDate && isAfter(effectiveEndDate, depDate)
+          );
+          const isInSelectedRange = Boolean(
+            hasRangeSpan &&
+              depDate &&
+              effectiveEndDate &&
+              isAfter(day, depDate) &&
+              isBefore(day, effectiveEndDate)
+          );
+          const isRangeStartCap = hasRangeSpan && isDep;
+          const isRangeEndCap = hasRangeSpan && (isRet || isPreviewEnd);
+
+          const isMinBlockedEnd = Boolean(
+            isRangeMode &&
+              activeTab === "return" &&
+              depDate &&
+              !retDate &&
+              minNights > 0 &&
+              isSameDay(day, depDate)
+          );
+
+          return (
+            <div
+              key={day.toISOString()}
+              className={cn(
+                "relative h-8 flex items-center justify-center",
+                isInSelectedRange && "bg-[var(--panel-gray)]",
+                isRangeStartCap &&
+                  "before:content-[''] before:absolute before:inset-y-0 before:right-0 before:w-1/2 before:bg-[var(--panel-gray)]",
+                isRangeEndCap &&
+                  "before:content-[''] before:absolute before:inset-y-0 before:left-0 before:w-1/2 before:bg-[var(--panel-gray)]"
+              )}
+              onMouseEnter={() => {
+                if (isRangeMode && activeTab === "return" && depDate && !retDate && !isPast) {
+                  setHoverDate(day);
+                }
+              }}
+              onMouseLeave={() => {
+                if (hoverDate && isSameDay(hoverDate, day)) {
+                  setHoverDate(null);
+                }
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => handleDateClick(day)}
+                disabled={isPast}
+                aria-label={`${format(day, "EEEE, d MMMM yyyy")}${isToday ? " (Today)" : ""}`}
+                aria-pressed={isDep || isRet}
+                className={cn(
+                  "relative z-10 w-8 h-8 rounded-full text-xs font-semibold flex flex-col items-center justify-center transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-1",
+                  isPast && "text-[var(--muted)]/35 cursor-not-allowed hover:bg-transparent",
+                  (isDep || isRet) && "bg-[var(--ink)] text-white font-bold",
+                  isPreviewEnd &&
+                    !isDep &&
+                    !isRet &&
+                    "border border-[var(--ink)] bg-white text-[var(--ink)] font-bold",
+                  isInSelectedRange &&
+                    !isDep &&
+                    !isRet &&
+                    !isPreviewEnd &&
+                    "text-[var(--ink)] hover:bg-[var(--rule)]/60",
+                  !isPast &&
+                    !isDep &&
+                    !isRet &&
+                    !isPreviewEnd &&
+                    !isInSelectedRange &&
+                    "text-[var(--ink)] hover:bg-[var(--panel-gray)]",
+                  isMinBlockedEnd && "ring-2 ring-[var(--ink)]/20"
+                )}
+              >
+                <span className="leading-none">{format(day, "d")}</span>
+                {isToday && (
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "w-1 h-1 rounded-full mt-0.5",
+                      isDep || isRet ? "bg-[var(--terracotta)]" : "bg-[var(--terracotta)]"
+                    )}
+                  />
+                )}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+
+  const hasAnyDate = Boolean(depDate || retDate);
+  const needsEndDate = Boolean(isRangeMode && depDate && !retDate);
+  const canConfirm = isRangeMode ? !needsEndDate : Boolean(depDate);
+
+  const confirmLabel = !isRangeMode
+    ? depDate
+      ? `Apply · ${format(depDate, "d MMM")}`
+      : `Select ${startLabel.toLowerCase()}`
+    : depDate && retDate
+      ? `Apply (${formatNightCount(nights)})`
+      : depDate
+        ? `Select ${endLabel.toLowerCase()}`
+        : "Done";
 
   return (
     <div
@@ -192,186 +358,136 @@ export function CustomFlightCalendar({
         className
       )}
     >
-      {/* Departure vs Return Selector Strip */}
-      <div className="grid grid-cols-2 border-b border-[var(--rule)] pb-4 gap-3">
+      {/* Active Step Header */}
+      <div
+        className={cn(
+          "grid border-b border-[var(--rule)] pb-3.5 gap-2.5",
+          isRangeMode ? "grid-cols-2" : "grid-cols-1"
+        )}
+      >
         <button
           type="button"
-          onClick={() => setActiveTab("departure")}
+          onClick={() => {
+            setActiveTab("departure");
+            setHoverDate(null);
+          }}
           className={cn(
-            "p-3 text-left border transition-colors cursor-pointer rounded-none",
+            "relative px-3.5 py-2.5 text-left border transition-colors cursor-pointer rounded-none",
             activeTab === "departure"
-              ? "border-[var(--ink)] bg-[var(--panel-gray)]/60"
+              ? "border-[var(--ink)] bg-[var(--panel-gray)]/55"
               : "border-[var(--rule)] bg-white hover:border-[var(--ink)]"
           )}
         >
           <span className="text-[11px] font-medium text-[var(--muted)] block">
             {startLabel}
           </span>
-          <div className="text-sm font-bold text-[var(--ink)] mt-0.5 truncate">
-            {format(depDate, "EEE, d MMM yyyy")}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          disabled={tripType === "one-way"}
-          onClick={() => tripType === "round-trip" && setActiveTab("return")}
-          className={cn(
-            "p-3 text-left border transition-colors rounded-none",
-            tripType === "one-way"
-              ? "opacity-35 border-[var(--rule)] bg-[var(--panel-gray)] cursor-not-allowed"
-              : activeTab === "return"
-              ? "border-[var(--ink)] bg-[var(--panel-gray)]/60 cursor-pointer"
-              : "border-[var(--rule)] bg-white hover:border-[var(--ink)] cursor-pointer"
-          )}
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-[11px] font-medium text-[var(--muted)]">
-              {endLabel}
-            </span>
-            {tripType === "round-trip" && (
-              <span className="text-[11px] font-semibold text-[var(--terracotta)]">
-                {nights} nights
-              </span>
+          <div
+            className={cn(
+              "text-sm font-bold mt-0.5 truncate",
+              depDate ? "text-[var(--ink)]" : "text-[var(--muted)]/65"
             )}
+          >
+            {depDate ? format(depDate, "EEE, d MMM yyyy") : "Select date"}
           </div>
-          <div className="text-sm font-bold text-[var(--ink)] mt-0.5 truncate">
-            {tripType === "round-trip" ? format(retDate, "EEE, d MMM yyyy") : "One way"}
-          </div>
-        </button>
-      </div>
-
-      {/* Month Navigation */}
-      <div className="flex items-center justify-between pt-4 pb-3">
-        <button
-          type="button"
-          onClick={handlePrevMonth}
-          disabled={!canGoPrev}
-          title="Previous Month"
-          aria-label="Previous Month"
-          className="w-9 h-9 rounded-full border border-[var(--rule)] flex items-center justify-center text-[var(--ink)] hover:border-[var(--ink)] hover:bg-[var(--panel-gray)] disabled:opacity-20 disabled:cursor-not-allowed transition-colors cursor-pointer"
-        >
-          <CaretLeftIcon className="w-3.5 h-3.5" />
+          {activeTab === "departure" && (
+            <span
+              aria-hidden="true"
+              className="absolute bottom-0 inset-x-0 h-[2px] bg-[var(--ink)]"
+            />
+          )}
         </button>
 
-        <div className="text-[15px] font-bold text-[var(--ink)] tracking-[-0.01em]">
-          {format(currentMonth, "MMMM yyyy")}
-        </div>
-
-        <button
-          type="button"
-          onClick={handleNextMonth}
-          title="Next Month"
-          aria-label="Next Month"
-          className="w-9 h-9 rounded-full border border-[var(--rule)] flex items-center justify-center text-[var(--ink)] hover:border-[var(--ink)] hover:bg-[var(--panel-gray)] transition-colors cursor-pointer"
-        >
-          <CaretRightIcon className="w-3.5 h-3.5" />
-        </button>
-      </div>
-
-      {/* Calendar Matrix */}
-      <div className="pb-4">
-        <div className="grid grid-cols-7 mb-1.5 text-center">
-          {WEEKDAYS.map((day) => (
-            <div
-              key={day}
-              className="text-[11px] font-semibold text-[var(--muted)] py-1"
-            >
-              {day}
-            </div>
-          ))}
-        </div>
-
-        <div className="grid grid-cols-7 gap-y-1">
-          {calendarDays.map((day) => {
-            const isCurrentMonth = isSameMonth(day, currentMonth);
-            const isPast = isBefore(day, minSelectableDate);
-            const isDep = isSameDay(day, depDate);
-            const isRet = tripType === "round-trip" && isSameDay(day, retDate);
-            const isRange = isInRange(day);
-
-            if (!isCurrentMonth) {
-              return (
-                <div
-                  key={day.toISOString()}
-                  className="h-9 flex items-center justify-center text-xs text-[var(--muted)]/30 pointer-events-none select-none"
-                >
-                  {format(day, "d")}
-                </div>
-              );
-            }
-
-            return (
-              <div
-                key={day.toISOString()}
-                className={cn(
-                  "relative h-9 flex items-center justify-center",
-                  isRange && "bg-[var(--panel-gray)]",
-                  isDep && tripType === "round-trip" && !isSameDay(depDate, retDate) && "rounded-l-full bg-gradient-to-r from-transparent to-[var(--panel-gray)]",
-                  isRet && !isSameDay(depDate, retDate) && "rounded-r-full bg-gradient-to-l from-transparent to-[var(--panel-gray)]"
-                )}
-                onMouseEnter={() => activeTab === "return" && setHoverDate(day)}
-                onMouseLeave={() => setHoverDate(null)}
-              >
-                <button
-                  type="button"
-                  onClick={() => handleDateClick(day)}
-                  disabled={isPast}
-                  className={cn(
-                    "w-8 h-8 rounded-full text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer relative z-10",
-                    isPast && "text-[var(--muted)]/35 cursor-not-allowed hover:bg-transparent",
-                    (isDep || isRet) && "bg-[var(--ink)] text-white font-bold",
-                    isRange && !isDep && !isRet && "text-[var(--ink)] hover:bg-[var(--rule)]/50",
-                    !isPast && !isDep && !isRet && !isRange && "text-[var(--ink)] hover:bg-[var(--panel-gray)]"
-                  )}
-                >
-                  {format(day, "d")}
-                </button>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Confirmation Row */}
-      <div className="pt-4 border-t border-[var(--rule)] flex items-center justify-between">
-        <button
-          type="button"
-          onClick={() => {
-            const defaults = getDefaultFlightDates(1, 7);
-            onSelectDeparture(defaults.departureDate);
-            onSelectReturn(defaults.returnDate);
-            setCurrentMonth(startOfMonth(parseISO(defaults.departureDate)));
-            setActiveTab("departure");
-          }}
-          className="text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] transition-colors cursor-pointer py-1"
-        >
-          Reset dates
-        </button>
-
-        <button
-          type="button"
-          onClick={() => {
-            if (tripType === "round-trip" && minNights > 0) {
-              const parsedDep = departureDate ? startOfDay(parseISO(departureDate)) : null;
-              const parsedRet = returnDate ? startOfDay(parseISO(returnDate)) : null;
-              const hasValidPair =
-                Boolean(parsedDep) &&
-                Boolean(parsedRet) &&
-                !Number.isNaN(parsedDep!.getTime()) &&
-                !Number.isNaN(parsedRet!.getTime()) &&
-                differenceInCalendarDays(parsedRet!, parsedDep!) >= minNights;
-              if (!hasValidPair) {
-                onSelectDeparture(format(depDate, "yyyy-MM-dd"));
-                onSelectReturn(format(retDate, "yyyy-MM-dd"));
+        {isRangeMode && (
+          <button
+            type="button"
+            onClick={() => {
+              if (!depDate) {
+                setActiveTab("departure");
+              } else {
+                setActiveTab("return");
               }
-            }
-            onConfirm();
-          }}
-          className="h-10 px-5 bg-[var(--ink)] hover:bg-[#303131] text-white text-xs font-bold rounded-full transition-colors cursor-pointer flex items-center gap-1.5"
+            }}
+            className={cn(
+              "relative px-3.5 py-2.5 text-left border transition-colors cursor-pointer rounded-none",
+              activeTab === "return"
+                ? "border-[var(--ink)] bg-[var(--panel-gray)]/55"
+                : "border-[var(--rule)] bg-white hover:border-[var(--ink)]"
+            )}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[11px] font-medium text-[var(--muted)]">
+                {endLabel}
+              </span>
+              {nights > 0 && (
+                <span className="text-[11px] font-semibold text-[var(--terracotta)]">
+                  {formatNightCount(nights)}
+                </span>
+              )}
+            </div>
+            <div
+              className={cn(
+                "text-sm font-bold mt-0.5 truncate",
+                retDate
+                  ? "text-[var(--ink)]"
+                  : previewEndDate
+                    ? "text-[var(--ink)]/70"
+                    : "text-[var(--muted)]/65"
+              )}
+            >
+              {retDate
+                ? format(retDate, "EEE, d MMM yyyy")
+                : previewEndDate
+                  ? format(previewEndDate, "EEE, d MMM yyyy")
+                  : depDate
+                    ? `Select ${endLabel.toLowerCase()}`
+                    : "Select date"}
+            </div>
+            {activeTab === "return" && (
+              <span
+                aria-hidden="true"
+                className="absolute bottom-0 inset-x-0 h-[2px] bg-[var(--ink)]"
+              />
+            )}
+          </button>
+        )}
+      </div>
+
+      {/* Month Grids: 2 side-by-side months on sm:+ for range mode, 1 month on mobile or one-way */}
+      <div className="py-3">
+        {isRangeMode ? (
+          <>
+            <div className="sm:hidden">
+              {renderMonth(currentMonth, primaryDays, true, true)}
+            </div>
+            <div className="hidden sm:grid sm:grid-cols-2 sm:gap-6">
+              {renderMonth(currentMonth, primaryDays, true, false)}
+              {renderMonth(nextMonth, secondaryDays, false, true)}
+            </div>
+          </>
+        ) : (
+          renderMonth(currentMonth, primaryDays, true, true)
+        )}
+      </div>
+
+      {/* Footer Actions */}
+      <div className="pt-3 border-t border-[var(--rule)] flex items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={handleClear}
+          disabled={!hasAnyDate}
+          className="text-xs font-medium text-[var(--muted)] hover:text-[var(--ink)] disabled:opacity-35 disabled:cursor-not-allowed transition-colors cursor-pointer py-1"
         >
-          <CheckIcon className="w-3.5 h-3.5" />
-          <span>Confirm {tripType === "round-trip" ? `(${nights} nights)` : "Dates"}</span>
+          Clear dates
+        </button>
+
+        <button
+          type="button"
+          disabled={!canConfirm}
+          onClick={onConfirm}
+          className="h-10 px-5 bg-[var(--ink)] hover:bg-[#303131] text-white text-xs font-bold rounded-full transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
+        >
+          {canConfirm && <CheckIcon className="w-3.5 h-3.5" />}
+          <span>{confirmLabel}</span>
         </button>
       </div>
     </div>

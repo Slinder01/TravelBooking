@@ -1,7 +1,14 @@
 import { FlightSortOption } from "@/components/flights/flight-sort-tabs";
-import { FilterState } from "@/components/flights/flight-filter-groups";
 import { Airport, CabinClass, Flight } from "@/types/flights";
 import { formatMinutes } from "@/lib/utils";
+
+export interface FilterState {
+  selectedAirlines: string[];
+  selectedCabins: CabinClass[];
+  minPrice: number | null;
+  maxPrice: number | null;
+  timeOfDay: ("morning" | "afternoon" | "evening")[];
+}
 
 export function getEffectiveFlightPrice(
   flight: Flight,

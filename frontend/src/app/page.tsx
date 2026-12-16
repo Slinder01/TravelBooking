@@ -51,8 +51,6 @@ export default function LandingPage() {
         <AtmosphericHero
           onSearch={handleSearch}
           initialSearchValues={{
-            origin: "CAI",
-            destination: "DXB",
             tripType: "one-way",
             passengers: 1,
           }}

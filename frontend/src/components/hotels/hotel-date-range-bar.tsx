@@ -3,9 +3,13 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
-import { AnimatePresence } from "motion/react";
-import { ArrowUpRightIcon, CalendarIcon, RestartIcon } from "@/components/ui/icons";
-import { TACTILE_BUTTON } from "@/components/ui/micro-interactions";
+import { AnimatePresence, m } from "motion/react";
+import { CalendarIcon, RestartIcon } from "@/components/ui/icons";
+import {
+  KINETIC_TAP_SPRING,
+  KineticTakeoffArrow,
+  TACTILE_BUTTON,
+} from "@/components/ui/micro-interactions";
 import { HotelDateRangePopover } from "@/components/hotels/hotel-search-popovers";
 
 interface HotelDateRangeBarProps {
@@ -78,20 +82,24 @@ export function HotelDateRangeBar({
   return (
     <div
       ref={containerRef}
-      className="relative bg-white border border-[var(--rule)] rounded-none rounded-br-[28px] p-5 sm:p-6 shadow-[0_8px_28px_rgba(32,33,33,0.04)]"
+      className="relative bg-white border border-[var(--rule)] rounded-none rounded-br-[25px] p-4 sm:px-6 sm:py-5"
     >
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-        <div className="md:col-span-4 relative">
+      <div className="grid grid-cols-1 md:grid-cols-12 gap-0 md:divide-x md:divide-[var(--rule)] items-stretch">
+        <div className="md:col-span-4 relative pb-3.5 md:pb-0 md:pr-6 border-b md:border-b-0 border-[var(--rule)]">
           <button
             type="button"
             onClick={() => setOpen((prev) => !prev)}
-            className="w-full text-left px-4 py-3 border border-[var(--rule)] hover:border-[var(--ink)] transition-colors cursor-pointer bg-white"
+            className="w-full text-left flex flex-col justify-between py-1 group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
           >
-            <div className="flex items-center justify-between text-xs text-[var(--muted)]">
+            <div className="flex items-center justify-between text-xs font-medium text-[var(--muted)]">
               <span>Check-in</span>
-              <CalendarIcon className="w-3.5 h-3.5 text-[var(--muted)]" />
+              <CalendarIcon className="w-4 h-4 text-[var(--muted)] group-hover:text-[var(--ink)] transition-colors" />
             </div>
-            <div className="text-lg font-bold text-[var(--ink)] mt-1 tabular-nums">
+            <div
+              className={`text-xl font-bold mt-1 mb-0.5 leading-tight tracking-[-0.015em] tabular-nums transition-opacity group-hover:opacity-75 ${
+                checkIn ? "text-[var(--ink)]" : "text-[var(--muted)]/65"
+              }`}
+            >
               {inFmt.primary}
             </div>
             <div className="text-xs text-[var(--muted)] tabular-nums">{inFmt.year}</div>
@@ -110,40 +118,46 @@ export function HotelDateRangeBar({
           </AnimatePresence>
         </div>
 
-        <div className="md:col-span-4">
+        <div className="md:col-span-4 py-3.5 md:py-0 md:px-6 border-b md:border-b-0 border-[var(--rule)]">
           <button
             type="button"
             onClick={() => setOpen((prev) => !prev)}
-            className="w-full text-left px-4 py-3 border border-[var(--rule)] hover:border-[var(--ink)] transition-colors cursor-pointer bg-white"
+            className="w-full text-left flex flex-col justify-between py-1 group cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ink)] focus-visible:ring-offset-2"
           >
-            <div className="flex items-center justify-between text-xs text-[var(--muted)]">
+            <div className="flex items-center justify-between text-xs font-medium text-[var(--muted)]">
               <span>Check-out</span>
-              {nights > 0 && (
+              {nights > 0 ? (
                 <span className="font-semibold text-[var(--terracotta)] tabular-nums">
                   {nights} {nights === 1 ? "night" : "nights"}
                 </span>
+              ) : (
+                <CalendarIcon className="w-4 h-4 text-[var(--muted)] group-hover:text-[var(--ink)] transition-colors" />
               )}
             </div>
-            <div className="text-lg font-bold text-[var(--ink)] mt-1 tabular-nums">
+            <div
+              className={`text-xl font-bold mt-1 mb-0.5 leading-tight tracking-[-0.015em] tabular-nums transition-opacity group-hover:opacity-75 ${
+                checkOut ? "text-[var(--ink)]" : "text-[var(--muted)]/65"
+              }`}
+            >
               {outFmt.primary}
             </div>
             <div className="text-xs text-[var(--muted)] tabular-nums">{outFmt.year}</div>
           </button>
         </div>
 
-        <div className="md:col-span-4 flex items-center gap-2.5">
-          <button
+        <div className="md:col-span-4 pt-4 md:pt-0 md:pl-6 flex items-center gap-2.5">
+          <m.button
             type="button"
             disabled={isPending}
             onClick={handleApply}
-            className={`flex-1 h-12 rounded-full bg-[var(--ink)] hover:bg-[#303131] text-white font-bold text-sm px-6 flex items-center justify-center gap-2 cursor-pointer group disabled:opacity-60 ${TACTILE_BUTTON}`}
+            whileTap={{ scale: 0.94 }}
+            transition={KINETIC_TAP_SPRING}
+            className="flex-1 h-12 rounded-full bg-[var(--ink)] [@media(hover:hover)_and_(pointer:fine)]:hover:bg-[#303131] text-white font-bold text-sm px-6 flex items-center justify-center gap-2 cursor-pointer select-none group disabled:opacity-60 transition-colors"
           >
             {isPending && <RestartIcon className="w-4 h-4 animate-spin" />}
             <span>{isPending ? "Checking…" : "Check Availability"}</span>
-            {!isPending && (
-              <ArrowUpRightIcon className="w-4 h-4 text-white transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
-            )}
-          </button>
+            {!isPending && <KineticTakeoffArrow className="w-4 h-4 text-white" />}
+          </m.button>
           {(checkIn || checkOut) && (
             <button
               type="button"

@@ -16,9 +16,11 @@ export function AirportSplitDropdown({
   selectedIata,
   previewAirport,
   query,
+  title,
   onQueryChange,
   onHoverAirport,
   onSelectAirport,
+  onClose,
 }: AirportDropdownViewProps) {
   const isMounted = useSyncExternalStore(
     emptySubscribe,
@@ -27,8 +29,8 @@ export function AirportSplitDropdown({
   );
   const lenis = useLenis();
 
-  const handleEscapeSelect = useEffectEvent(() => {
-    onSelectAirport(selectedIata);
+  const handleEscapeClose = useEffectEvent(() => {
+    onClose();
   });
 
   // Mobile Lenis scroll-lock to prevent background canvas jitter
@@ -47,7 +49,7 @@ export function AirportSplitDropdown({
   // Escape key listener for accessible dismissal
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") handleEscapeSelect();
+      if (e.key === "Escape") handleEscapeClose();
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -61,8 +63,10 @@ export function AirportSplitDropdown({
             airports={airports}
             selectedIata={selectedIata}
             query={query}
+            title={title}
             onQueryChange={onQueryChange}
             onSelectAirport={onSelectAirport}
+            onClose={onClose}
           />,
           document.body
         )}
@@ -72,9 +76,11 @@ export function AirportSplitDropdown({
         selectedIata={selectedIata}
         previewAirport={previewAirport}
         query={query}
+        title={title}
         onQueryChange={onQueryChange}
         onHoverAirport={onHoverAirport}
         onSelectAirport={onSelectAirport}
+        onClose={onClose}
       />
     </>
   );
